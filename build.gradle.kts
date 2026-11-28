@@ -180,3 +180,19 @@ tasks.register<JavaExec>("runAdminBrowserTest") {
     mainClass.set("com.ghostchu.btn.admincheck.AdminBrowserTestApplication")
     maxHeapSize = "1024m"
 }
+
+// Generate both OpenAPI formats from the real MVC mappings without starting backing services.
+tasks.register<Test>("generateOpenApi") {
+    group = "documentation"
+    description = "Exports the current HTTP API contract to build/openapi."
+    dependsOn(tasks.named("testClasses"))
+    testClassesDirs = sourceSets["test"].output.classesDirs
+    classpath = sourceSets["test"].runtimeClasspath
+    useJUnitPlatform()
+    filter {
+        includeTestsMatching("com.ghostchu.btn.sparkle.openapi.OpenApiDocumentTest")
+    }
+    val destination = layout.buildDirectory.dir("openapi")
+    outputs.files(destination.map { listOf(it.file("openapi.json"), it.file("openapi.yaml")) })
+    systemProperty("sparkle.openapi.output", destination.get().asFile.absolutePath)
+}

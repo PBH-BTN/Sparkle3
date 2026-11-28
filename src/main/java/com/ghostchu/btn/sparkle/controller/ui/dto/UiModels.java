@@ -7,6 +7,7 @@ import com.ghostchu.btn.sparkle.entity.User;
 import com.ghostchu.btn.sparkle.entity.UserSwarmStatistic;
 import com.ghostchu.btn.sparkle.security.AdminPolicy;
 import com.ghostchu.btn.sparkle.service.UserPrivacySettings;
+import io.swagger.v3.oas.annotations.media.Schema;
 
 import java.time.OffsetDateTime;
 import java.util.List;
@@ -17,9 +18,13 @@ public final class UiModels {
     }
 
     public record PrivacySettingsView(
+            @Schema(description = "How other users may see the account avatar.", allowableValues = {"ORIGINAL", "BLURRED", "HIDDEN"})
             String avatarVisibility,
+            @Schema(description = "How other users may see the account nickname.", allowableValues = {"FULL", "BLURRED"})
             String usernameVisibility,
+            @Schema(description = "Whether other users may see the account's points.", allowableValues = {"SHOW", "HIDDEN"})
             String pointsVisibility,
+            @Schema(description = "Whether other users may see lifetime traffic totals.", allowableValues = {"SHOW", "HIDDEN"})
             String lifetimeTrafficVisibility
     ) {
         public static PrivacySettingsView from(UserPrivacySettings settings) {
@@ -33,6 +38,7 @@ public final class UiModels {
     }
 
     public record UserView(
+            @Schema(description = "Sparkle account ID as a decimal string.", example = "12345")
             String id,
             String nickname,
             String email,
@@ -41,9 +47,13 @@ public final class UiModels {
             OffsetDateTime bannedAt,
             String bannedReason,
             OffsetDateTime unbanAt,
+            @Schema(description = "Primary Sparkle role. Use roles for the full role list.")
             String role,
+            @Schema(description = "All assigned Sparkle roles, such as user, supporter, moderator or admin.")
             List<String> roles,
+            @Schema(description = "Whether the active account currently has administrator access.")
             boolean admin,
+            @Schema(description = "Whether the active account has moderator access, including administrators.")
             boolean moderator,
             PrivacySettingsView privacy,
             String nicknameModerationStatus,
@@ -76,12 +86,19 @@ public final class UiModels {
     }
 
     public record TrafficSummary(
+            @Schema(description = "Uploaded bytes reported by this account's BTN applications.")
             long sentTrafficSelfReport,
+            @Schema(description = "Downloaded bytes reported by this account's BTN applications.")
             long receivedTrafficSelfReport,
+            @Schema(description = "Uploaded bytes observed and acknowledged by other BTN clients.")
             long sentTrafficOtherAck,
+            @Schema(description = "Downloaded bytes observed and acknowledged by other BTN clients.")
             long receivedTrafficOtherAck,
+            @Schema(description = "Time of the latest statistics update, or null before the first update.", types = {"string", "null"})
             OffsetDateTime lastUpdateAt,
+            @Schema(description = "Configured statistics refresh interval in minutes.")
             int refreshIntervalMinutes,
+            @Schema(description = "Length of the aggregation window in days.")
             int windowDays
     ) {
         public static TrafficSummary from(UserSwarmStatistic statistics,
@@ -107,9 +124,13 @@ public final class UiModels {
     }
 
     public record SessionResponse(
+            @Schema(description = "Whether the request resolved to an existing Sparkle account.")
             boolean authenticated,
+            @Schema(description = "Profile of the current account, or null for an anonymous request.")
             UserView user,
+            @Schema(description = "Traffic statistics, or null for anonymous requests or when the feature is disabled.")
             TrafficSummary traffic,
+            @Schema(description = "Configured navigation visible to the current account. Empty for an anonymous request.")
             List<PublicNavigationItem> navigation
     ) {
         public static SessionResponse anonymous() {
@@ -177,8 +198,11 @@ public final class UiModels {
     }
 
     public record ApplicationCredentials(
+            @Schema(description = "Metadata for the BTN application receiving the credential.")
             UserApplicationDto application,
+            @Schema(description = "Public BTN application identifier used in BTN protocol requests.")
             String appId,
+            @Schema(description = "Secret for the BTN application. This response is returned by application creation and secret reset.")
             String appSecret
     ) {
     }

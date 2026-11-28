@@ -7,6 +7,7 @@ import com.ghostchu.btn.sparkle.exception.UserApplicationNotFoundException;
 import com.ghostchu.btn.sparkle.security.SparkleUserDetails;
 import com.ghostchu.btn.sparkle.service.IUserappService;
 import com.ghostchu.btn.sparkle.service.IUserappsHeartbeatService;
+import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.servlet.http.HttpServletRequest;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
@@ -150,6 +151,10 @@ public class UserApplicationApiController {
         );
     }
 
-    public record CreateUserApplicationRequest(String comment) {
+    public record CreateUserApplicationRequest(
+            @Schema(description = "Application name, with surrounding whitespace removed.", minLength = 1,
+                    maxLength = 100, requiredMode = Schema.RequiredMode.REQUIRED)
+            String comment
+    ) {
     }
 }
