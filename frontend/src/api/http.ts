@@ -79,19 +79,21 @@ async function performRequest<T>(url: string, init: RequestInit = {}): Promise<T
   return payload as T
 }
 
-export async function request<T>(url: string, init: RequestInit = {}): Promise<T> {
+export async function request<T>(url: string, init: RequestInit = {}, { notifyOnError = true } = {}): Promise<T> {
   try {
     return await performRequest<T>(url, init)
   } catch (error) {
     const failure = error instanceof ApiError
       ? error
       : new ApiError(i18n.global.t('common.networkError'), 0)
-    Message.error({
-      id: 'api-request-error',
-      content: failure.message,
-      duration: 5000,
-      closable: true,
-    })
+    if (notifyOnError) {
+      Message.error({
+        id: 'api-request-error',
+        content: failure.message,
+        duration: 5000,
+        closable: true,
+      })
+    }
     throw failure
   }
 }

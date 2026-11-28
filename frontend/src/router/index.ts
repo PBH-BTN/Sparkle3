@@ -106,6 +106,11 @@ const router = createRouter({
           component: () => import('@/views/PrivacyView.vue'),
         },
         {
+          path: 'api-tokens',
+          name: 'api-token-settings',
+          component: () => import('@/views/ApiTokenSettingsView.vue'),
+        },
+        {
           path: 'notifications',
           name: 'notification-settings',
           component: () => import('@/views/NotificationSettingsView.vue'),
