@@ -7,6 +7,7 @@ import org.jetbrains.annotations.NotNull;
 import org.apache.ibatis.annotations.Param;
 import org.apache.ibatis.annotations.Select;
 import org.apache.ibatis.annotations.Result;
+import org.apache.ibatis.annotations.ResultMap;
 import org.apache.ibatis.annotations.Results;
 import org.apache.ibatis.annotations.Update;
 import org.apache.ibatis.type.ArrayTypeHandler;
@@ -29,6 +30,20 @@ public interface UserMapper extends BaseMapper<User> {
     @Results(id = "userWithRoles", value = @Result(column = "roles", property = "roles",
             javaType = String[].class, jdbcType = JdbcType.ARRAY, typeHandler = ArrayTypeHandler.class))
     User selectForUpdate(@Param("id") long id);
+
+    @Select("""
+            SELECT u.*
+            FROM user_api_tokens t
+            JOIN "user" u ON u.id = t.user_id
+            WHERE t.token_hash = #{tokenHash}
+              AND (t.expires_at IS NULL OR t.expires_at > now())
+              AND NOT EXISTS (
+                  SELECT 1 FROM user_account_deletion_request d
+                  WHERE d.user_id = u.id AND d.status IN ('PENDING', 'COMPLETED')
+              )
+            """)
+    @ResultMap("userWithRoles")
+    User selectByApiTokenHash(@Param("tokenHash") String tokenHash);
 
     @Update("""
             UPDATE "user"

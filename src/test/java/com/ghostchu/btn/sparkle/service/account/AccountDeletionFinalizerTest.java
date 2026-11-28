@@ -26,19 +26,21 @@ class AccountDeletionFinalizerTest {
         }
         var requests = mock(UserAccountDeletionRequestMapper.class);
         var users = mock(UserMapper.class);
+        var apiTokens = mock(UserApiTokenMapper.class);
         var career = mock(UserCareerMapper.class);
         var traffic = mock(UserLifetimeTrafficMapper.class);
         var now = OffsetDateTime.now();
         when(requests.selectForUpdate(1L)).thenReturn(new UserAccountDeletionRequest()
                 .setStatus("PENDING").setRequestedAt(now.minusDays(10)).setCoolingEndsAt(now.minusDays(1)));
         when(users.selectForUpdate(1L)).thenReturn(new User().setId(1L).setEmail("test@example.test").setNickname("test"));
-        var service = new AccountDeletionFinalizer(requests, users, career, traffic,
+        var service = new AccountDeletionFinalizer(requests, users, apiTokens, career, traffic,
                 mock(UserappMapper.class), mock(UserRelMapper.class), mock(UserContactEmailDeliveryMapper.class),
                 mock(UserMessageMapper.class), mock(UserPrivacySettingsMapper.class), mock(IpQueryCommentMapper.class),
                 mock(IpQueryCommentRevisionMapper.class), mock(AiModerationJobMapper.class),
                 mock(ApplicationEventPublisher.class), mock(AccountDeletionPendingRegistry.class));
 
         assertTrue(service.finalizeDeletion(1L));
+        verify(apiTokens).revokeAll(1L);
 
         var order = inOrder(career, traffic);
         order.verify(traffic).deleteCheckpoints(1L);

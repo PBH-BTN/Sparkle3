@@ -24,6 +24,7 @@ public class SpaController {
             "/user/privacy-mode",
             "/user/settings",
             "/user/settings/account",
+            "/user/settings/api-tokens",
             "/user/settings/personalization",
             "/user/settings/privacy",
             "/user/settings/notifications",

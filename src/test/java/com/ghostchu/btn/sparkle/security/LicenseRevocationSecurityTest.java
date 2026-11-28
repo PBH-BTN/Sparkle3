@@ -5,6 +5,7 @@ import com.ghostchu.btn.sparkle.controller.admin.AdminLicenseRevocationControlle
 import com.ghostchu.btn.sparkle.entity.User;
 import com.ghostchu.btn.sparkle.service.IUserService;
 import com.ghostchu.btn.sparkle.service.PbhLicenseRevocationService;
+import com.ghostchu.btn.sparkle.service.UserApiTokenService;
 import org.junit.jupiter.api.Test;
 import org.springframework.context.annotation.*;
 import org.springframework.data.redis.core.RedisTemplate;
@@ -27,6 +28,7 @@ class LicenseRevocationSecurityTest {
     @Import({SecurityConfig.class, LicenseRevocationController.class, AdminLicenseRevocationController.class})
     static class Config implements org.springframework.web.servlet.config.annotation.WebMvcConfigurer {
         @Bean IUserService users() { return mock(IUserService.class); }
+        @Bean UserApiTokenService apiTokens() { return mock(UserApiTokenService.class); }
         @Override
         public void addInterceptors(org.springframework.web.servlet.config.annotation.InterceptorRegistry registry) {
             registry.addInterceptor(new AdminAccessInterceptor(users())).addPathPatterns("/api/admin/**");

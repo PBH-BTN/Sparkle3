@@ -2,6 +2,7 @@ package com.ghostchu.btn.sparkle.security;
 
 import com.ghostchu.btn.sparkle.controller.ui.MailUnsubscribeController;
 import com.ghostchu.btn.sparkle.service.MailUnsubscribeService;
+import com.ghostchu.btn.sparkle.service.UserApiTokenService;
 import org.junit.jupiter.api.Test;
 import org.springframework.context.annotation.*;
 import org.springframework.data.redis.core.RedisTemplate;
@@ -24,6 +25,7 @@ class MailUnsubscribeSecurityTest {
     @Import({SecurityConfig.class, MailUnsubscribeController.class})
     static class Config {
         @Bean MailUnsubscribeService unsubscribeService() { return mock(MailUnsubscribeService.class); }
+        @Bean UserApiTokenService apiTokens() { return mock(UserApiTokenService.class); }
         @Bean OAuth2AuthenticationSuccessHandler successHandler() { return mock(OAuth2AuthenticationSuccessHandler.class); }
         @Bean(name = "stringStringRedisTemplate") RedisTemplate<String, String> redis() { return mock(RedisTemplate.class); }
         @Bean FindByIndexNameSessionRepository<?> sessions() { return mock(FindByIndexNameSessionRepository.class); }

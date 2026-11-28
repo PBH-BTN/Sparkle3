@@ -58,6 +58,7 @@ dependencies {
 	implementation("org.springframework.boot:spring-boot-starter-security-oauth2-client")
 	implementation("org.springframework.boot:spring-boot-starter-session-data-redis")
 	implementation("org.springframework.boot:spring-boot-starter-webmvc")
+	implementation("org.springdoc:springdoc-openapi-starter-webmvc-api:3.1.1")
 	implementation("org.springframework.boot:spring-boot-starter-websocket")
     implementation("org.apache.commons:commons-pool2")
 	implementation("com.baomidou:mybatis-plus-spring-boot4-starter")

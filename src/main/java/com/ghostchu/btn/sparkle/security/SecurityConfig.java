@@ -1,5 +1,6 @@
 package com.ghostchu.btn.sparkle.security;
 
+import com.ghostchu.btn.sparkle.service.UserApiTokenService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.context.annotation.Bean;
@@ -14,6 +15,7 @@ import org.springframework.http.MediaType;
 import org.springframework.http.HttpHeaders;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.csrf.CsrfException;
+import org.springframework.security.web.csrf.CsrfFilter;
 
 import java.io.IOException;
 
@@ -31,11 +33,14 @@ public class SecurityConfig {
             org.springframework.security.oauth2.client.registration.ClientRegistrationRepository clients,
             org.springframework.core.env.Environment environment,
             @org.springframework.beans.factory.annotation.Qualifier("stringStringRedisTemplate") org.springframework.data.redis.core.RedisTemplate<String, String> redis,
-            org.springframework.session.FindByIndexNameSessionRepository<? extends org.springframework.session.Session> sessions) {
+            org.springframework.session.FindByIndexNameSessionRepository<? extends org.springframework.session.Session> sessions,
+            UserApiTokenService apiTokens) {
         http.addFilterBefore(new OAuthOriginFilter(redis, clients, environment, sessions),
                 org.springframework.security.oauth2.client.web.OAuth2AuthorizationRequestRedirectFilter.class);
+        http.addFilterBefore(new UserApiTokenAuthenticationFilter(apiTokens), CsrfFilter.class);
         http.csrf(csrf -> csrf
                         .spa()
+                        .ignoringRequestMatchers(UserApiTokenAuthenticationFilter::authenticatedWithToken)
                         .ignoringRequestMatchers(
                                 "/ping/**",
                                 "/api/integrations/memberships/**"
@@ -54,6 +59,7 @@ public class SecurityConfig {
                                 .requestMatchers("/account-deletion", "/account-deletion/**").permitAll()
                                 .requestMatchers("/proxy/**").permitAll()
                                 .requestMatchers("/actuator/**").permitAll()
+                                .requestMatchers("/v3/api-docs", "/v3/api-docs.yaml").permitAll()
                                 .requestMatchers("/api/ui/session").permitAll()
                                 .requestMatchers("/api/ui/footer").permitAll()
                                 .requestMatchers("/mail-unsubscribe", "/api/ui/mail-unsubscribe").permitAll()
@@ -111,7 +117,7 @@ public class SecurityConfig {
         response.sendRedirect("/");
     }
 
-    private static void writeJsonError(
+    static void writeJsonError(
             jakarta.servlet.http.HttpServletResponse response,
             int status,
             String message
