@@ -2281,7 +2281,7 @@ export default {
       windowDays: '统计窗口',
       careerDedupTitle: '生涯统计去重',
       careerDedupDays: '去重保留天数',
-      careerDedupHelp: '默认 7 天，可设置 7–3650 天。持续上报的会话会续期；过期清理保留已累计的生涯和每日统计。',
+      careerDedupHelp: '默认 7 天，可设置 7–3650 天。收到更新的观测或流量增长时，会话去重记录会续期。过期清理保留已累计的生涯和每日统计。',
       careerDedupResume: '会话中断超过保留期且去重记录已被清理后，再次上报会重新计一次会话，流量从本次增量接续。增加保留天数不会恢复已清理的记录。',
       careerDedupInvalid: '请输入 7–3650 之间的整数天数。',
       careerDedupSaved: '已保存，下次去重清理时生效。',

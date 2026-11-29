@@ -2325,7 +2325,7 @@ export default {
       windowDays: 'Statistics window',
       careerDedupTitle: 'Career statistics deduplication',
       careerDedupDays: 'Deduplication retention',
-      careerDedupHelp: 'Defaults to 7 days; accepts 7–3650 days. Sessions that keep reporting are renewed. Cleanup preserves accumulated career and daily statistics.',
+      careerDedupHelp: 'Defaults to 7 days. You can set 7–3650 days. A newer observation or an increase in traffic renews a session’s deduplication record. Cleanup preserves accumulated career and daily statistics.',
       careerDedupResume: 'A session reported again after its retention period and cleanup counts as a new session. Traffic resumes from the current report’s delta. Increasing retention does not restore deleted records.',
       careerDedupInvalid: 'Enter a whole number between 7 and 3650 days.',
       careerDedupSaved: 'Saved. The next deduplication cleanup will use this value.',
