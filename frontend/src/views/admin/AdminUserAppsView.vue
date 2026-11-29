@@ -24,9 +24,12 @@ import type {
   AdminApplicationInput,
 } from '@/api/adminTypes'
 import { errorMessage, useFormatters } from '@/utils/format'
+import { useSessionStore } from '@/stores/session'
 
 const { t, locale } = useI18n()
 const { formatDate } = useFormatters()
+const session = useSessionStore()
+const isAdmin = computed(() => session.user?.admin === true)
 const records = ref<AdminApplication[]>([])
 const loading = ref(false)
 const page = ref(1)
@@ -274,7 +277,7 @@ onMounted(load)
   <div class="page-stack">
     <PageHeader :title="t('admin.apps.title')" :description="t('admin.apps.description')">
       <template #actions>
-        <a-button type="primary" @click="openCreate">
+        <a-button v-if="isAdmin" type="primary" @click="openCreate">
           <template #icon><IconPlus /></template>
           {{ t('admin.apps.create') }}
         </a-button>
@@ -387,11 +390,16 @@ onMounted(load)
               <template #icon><IconLock /></template>
               {{ t('admin.apps.suspend') }}
             </a-button>
-            <a-button type="text" size="small" @click="openEdit(record)">
+            <a-button v-if="!isAdmin && record.bannedAt" type="text" size="small"
+              @click="confirmToggleBanned(record)">
+              <template #icon><IconUnlock /></template>
+              {{ t('admin.apps.restore') }}
+            </a-button>
+            <a-button v-if="isAdmin" type="text" size="small" @click="openEdit(record)">
               <template #icon><IconEdit /></template>
               {{ t('admin.common.edit') }}
             </a-button>
-            <a-dropdown trigger="click" position="br">
+            <a-dropdown v-if="isAdmin" trigger="click" position="br">
               <a-button type="text" size="small">
                 <template #icon><IconDown /></template>
                 {{ t('admin.common.more') }}
@@ -432,6 +440,7 @@ onMounted(load)
     </a-card>
 
     <a-modal
+      v-if="isAdmin"
       v-model:visible="editorVisible"
       :title="editingId == null ? t('admin.apps.create') : t('admin.apps.edit')"
       :footer="false"
@@ -490,6 +499,7 @@ onMounted(load)
     />
 
     <a-modal
+      v-if="isAdmin"
       v-model:visible="credentialsVisible"
       :title="t('admin.apps.credentialsTitle')"
       :footer="false"

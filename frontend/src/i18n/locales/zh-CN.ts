@@ -1964,6 +1964,9 @@ export default {
     users: {
       title: '用户管理',
       description: '查询、创建、编辑、停用或删除 BTN 用户。',
+      moderationDescription: '查找普通用户，停用或恢复账号。',
+      adminSearchPlaceholder: '用户 ID、邮箱或昵称',
+      moderationSearchPlaceholder: '用户 ID 或公开昵称',
       create: '新建用户',
       edit: '编辑用户',
       createHint: '普通用户通常通过 GitHub OAuth 注册。此处创建的用户用于后台数据维护，需绑定 OAuth 关系后才可登录。',

@@ -135,7 +135,7 @@ export const adminPages: AdminPage[] = [
     'name': 'admin-users',
     'label': 'admin.organization.pages.users',
     'view': 'AdminUsersView',
-    'moderator': false,
+    'moderator': true,
     'props': {}
   },
   {
@@ -157,7 +157,7 @@ export const adminPages: AdminPage[] = [
     'name': 'admin-ip-query-comments',
     'label': 'admin.organization.pages.ip-query-comments',
     'view': 'AdminIpQueryCommentsView',
-    'moderator': false,
+    'moderator': true,
     'props': {}
   },
   {
@@ -201,7 +201,7 @@ export const adminPages: AdminPage[] = [
     'name': 'admin-moderation-queue',
     'label': 'admin.organization.pages.moderation-queue',
     'view': 'AdminAiModerationView',
-    'moderator': false,
+    'moderator': true,
     'props': {
       'scope': 'queue'
     }
@@ -303,7 +303,7 @@ export const adminPages: AdminPage[] = [
     'name': 'admin-ban-submissions',
     'label': 'admin.organization.pages.ban-submissions',
     'view': 'AdminBanSubmissionsView',
-    'moderator': false,
+    'moderator': true,
     'props': {}
   },
   {

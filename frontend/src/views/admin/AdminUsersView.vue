@@ -17,7 +17,7 @@ import PageHeader from '@/components/PageHeader.vue'
 import TablePager from '@/components/TablePager.vue'
 import SuspensionModal from '@/components/admin/SuspensionModal.vue'
 import { adminApi } from '@/api/admin'
-import type { AdminUser, AdminUserInput } from '@/api/adminTypes'
+import type { AdminUser, AdminUserInput, ModerationUser } from '@/api/adminTypes'
 import type { UserRole } from '@/api/types'
 import { ApiError } from '@/api/http'
 import { useSessionStore } from '@/stores/session'
@@ -26,6 +26,7 @@ import { errorMessage, useFormatters } from '@/utils/format'
 const { t } = useI18n()
 const { formatDate, formatPointBytes } = useFormatters()
 const session = useSessionStore()
+const isAdmin = computed(() => session.user?.admin === true)
 const editableRoles: UserRole[] = ['supporter', 'moderator', 'admin']
 const roleColors: Record<UserRole, string> = {
   user: 'gray',
@@ -33,7 +34,7 @@ const roleColors: Record<UserRole, string> = {
   moderator: 'purple',
   admin: 'arcoblue',
 }
-const records = ref<AdminUser[]>([])
+const records = ref<ModerationUser[]>([])
 const loading = ref(false)
 const page = ref(1)
 const pageSize = ref(20)
@@ -59,7 +60,7 @@ const editorForm = reactive<AdminUserInput>({
 
 const banVisible = ref(false)
 const banSaving = ref(false)
-const banUser = ref<AdminUser | null>(null)
+const banUser = ref<ModerationUser | null>(null)
 
 const pointsVisible = ref(false)
 const pointsSaving = ref(false)
@@ -81,24 +82,26 @@ function showPointRaw(value: string | number | null | undefined) {
 const columns = computed<TableColumnData[]>(() => [
   { title: 'ID', dataIndex: 'id', width: 70 },
   { title: t('admin.users.nickname'), slotName: 'user', width: 190 },
-  { title: t('admin.users.email'), dataIndex: 'email', slotName: 'email', width: 210 },
-  { title: t('admin.users.access'), slotName: 'access', width: 120 },
-  { title: t('admin.users.points'), slotName: 'points', width: 140 },
+  ...(isAdmin.value ? [{ title: t('admin.users.email'), dataIndex: 'email', slotName: 'email', width: 210 }] : []),
+  { title: t(isAdmin.value ? 'admin.users.access' : 'admin.common.status'), slotName: 'access', width: 120 },
+  ...(isAdmin.value ? [{ title: t('admin.users.points'), slotName: 'points', width: 140 }] : []),
   { title: t('admin.users.registerAt'), slotName: 'registerAt', width: 150 },
-  { title: t('admin.users.lastLoginAt'), slotName: 'lastLoginAt', width: 150 },
-  { title: t('admin.common.actions'), slotName: 'actions', width: 390 },
+  ...(isAdmin.value ? [{ title: t('admin.users.lastLoginAt'), slotName: 'lastLoginAt', width: 150 }] : []),
+  { title: t('admin.common.actions'), slotName: 'actions', width: isAdmin.value ? 390 : 210 },
 ])
 
 async function load() {
   loading.value = true
   try {
-    const result = await adminApi.users({
+    const query = {
       page: page.value,
       size: pageSize.value,
       keyword: filters.keyword.trim() || undefined,
-      role: filters.role || undefined,
       status: filters.status || undefined,
-    })
+    }
+    const result = isAdmin.value
+      ? await adminApi.users({ ...query, role: filters.role || undefined })
+      : await adminApi.moderationUsers(query)
     records.value = result.records
     total.value = result.total
     page.value = result.current
@@ -185,7 +188,7 @@ async function saveUser() {
   }
 }
 
-function openBan(user: AdminUser) {
+function openBan(user: ModerationUser) {
   banUser.value = user
   banVisible.value = true
 }
@@ -194,7 +197,8 @@ async function confirmBan(reason: string, unbanAt: string | null) {
   if (!banUser.value) return
   banSaving.value = true
   try {
-    await adminApi.setUserBanned(banUser.value.id, true, reason, unbanAt)
+    const update = isAdmin.value ? adminApi.setUserBanned : adminApi.moderateUserSuspension
+    await update(banUser.value.id, true, reason, unbanAt)
     Message.success(t('admin.common.updated'))
     banVisible.value = false
     await load()
@@ -205,9 +209,10 @@ async function confirmBan(reason: string, unbanAt: string | null) {
   }
 }
 
-async function restoreUser(user: AdminUser) {
+async function restoreUser(user: ModerationUser) {
   try {
-    await adminApi.setUserBanned(user.id, false)
+    const update = isAdmin.value ? adminApi.setUserBanned : adminApi.moderateUserSuspension
+    await update(user.id, false)
     Message.success(t('admin.common.updated'))
     await load()
   } catch (error) {
@@ -276,9 +281,9 @@ onMounted(load)
 
 <template>
   <div class="page-stack">
-    <PageHeader :title="t('admin.users.title')" :description="t('admin.users.description')">
+    <PageHeader :title="t('admin.users.title')" :description="t(isAdmin ? 'admin.users.description' : 'admin.users.moderationDescription')">
       <template #actions>
-        <a-button type="primary" @click="openCreate">
+        <a-button v-if="isAdmin" type="primary" @click="openCreate">
           <template #icon><IconPlus /></template>
           {{ t('admin.users.create') }}
         </a-button>
@@ -293,11 +298,11 @@ onMounted(load)
               <a-input
                 v-model="filters.keyword"
                 allow-clear
-                :placeholder="`ID / ${t('admin.users.email')} / ${t('admin.users.nickname')}`"
+                :placeholder="isAdmin ? t('admin.users.adminSearchPlaceholder') : t('admin.users.moderationSearchPlaceholder')"
               />
             </a-form-item>
           </a-col>
-          <a-col :xs="12" :md="5">
+          <a-col v-if="isAdmin" :xs="12" :md="5">
             <a-form-item :label="t('admin.users.role')">
               <a-select v-model="filters.role" allow-clear>
                 <a-option value="user">{{ t('admin.users.userOnly') }}</a-option>
@@ -335,7 +340,7 @@ onMounted(load)
         :data="records"
         :loading="loading"
         :pagination="false"
-        :scroll="{ x: 1430 }"
+        :scroll="{ x: isAdmin ? 1430 : 740 }"
         row-key="id"
         stripe
       >
@@ -344,12 +349,12 @@ onMounted(load)
         </template>
         <template #user="{ record }">
           <div class="user-cell">
-            <a-avatar :size="34" :image-url="record.avatarUrl">
+            <a-avatar v-if="isAdmin" :size="34" :image-url="record.avatarUrl">
               <IconUser />
             </a-avatar>
             <div>
               <div class="user-name-row">
-                <strong>{{ record.nickname }}</strong>
+                <strong>{{ record.nickname || t('common.notAvailable') }}</strong>
               </div>
               <span v-if="record.githubLogin">GitHub · {{ record.githubLogin }}</span>
             </div>
@@ -362,12 +367,12 @@ onMounted(load)
         </template>
         <template #access="{ record }">
           <div class="access-cell">
-            <a-space wrap size="mini">
+            <a-space v-if="isAdmin" wrap size="mini">
               <a-tag v-for="role in (record.roles as UserRole[])" :key="role" :color="roleColors[role]">
                 {{ t(`roles.${role}`) }}
               </a-tag>
             </a-space>
-            <span>{{ privacySummary(record) }}</span>
+            <span v-if="isAdmin">{{ privacySummary(record) }}</span>
             <a-tooltip v-if="record.bannedAt" :content="[record.bannedReason, record.unbanAt && t('common.suspensionEndsAt', { time: formatDate(record.unbanAt) })].filter(Boolean).join(' · ')">
               <a-tag color="red" size="small">{{ t('admin.common.banned') }}</a-tag>
             </a-tooltip>
@@ -390,11 +395,11 @@ onMounted(load)
         </template>
         <template #actions="{ record }">
           <a-space>
-            <a-button type="text" size="small" @click="openPoints(record)">
+            <a-button v-if="isAdmin" type="text" size="small" @click="openPoints(record)">
               <template #icon><IconTrophy /></template>
               {{ t('admin.users.adjustPoints') }}
             </a-button>
-            <a-button type="text" size="small" @click="openEdit(record)">
+            <a-button v-if="isAdmin" type="text" size="small" @click="openEdit(record)">
               <template #icon><IconEdit /></template>
               {{ t('admin.common.edit') }}
             </a-button>
@@ -417,7 +422,7 @@ onMounted(load)
               <template #icon><IconLock /></template>
               {{ t(record.bannedAt ? 'admin.suspension.edit' : 'admin.users.suspend') }}
             </a-button>
-            <a-popconfirm :content="t('admin.users.deleteConfirm')" @ok="deleteUser(record)">
+            <a-popconfirm v-if="isAdmin" :content="t('admin.users.deleteConfirm')" @ok="deleteUser(record)">
               <a-button
                 status="danger"
                 type="text"
@@ -441,6 +446,7 @@ onMounted(load)
     </a-card>
 
     <a-modal
+      v-if="isAdmin"
       v-model:visible="editorVisible"
       :title="editingId == null ? t('admin.users.create') : t('admin.users.edit')"
       :footer="false"
@@ -507,7 +513,7 @@ onMounted(load)
     <SuspensionModal
       v-model:visible="banVisible"
       :title="t(banUser?.bannedAt ? 'admin.suspension.edit' : 'admin.users.suspendTitle')"
-      :subject="banUser?.nickname ?? ''"
+      :subject="banUser?.nickname || banUser?.id || ''"
       :submit-label="t(banUser?.bannedAt ? 'admin.common.save' : 'admin.users.suspend')"
       :saving="banSaving"
       :initial-reason="banUser?.bannedReason"
@@ -516,6 +522,7 @@ onMounted(load)
     />
 
     <a-modal
+      v-if="isAdmin"
       v-model:visible="pointsVisible"
       :title="t('admin.users.pointsTitle')"
       :footer="false"

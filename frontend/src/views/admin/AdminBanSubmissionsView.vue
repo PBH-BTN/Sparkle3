@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onMounted, reactive, ref } from 'vue'
+import { computed, onMounted, reactive, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { Message } from '@arco-design/web-vue'
 import { adminApi } from '@/api/admin'
@@ -7,9 +7,12 @@ import type { BanSubmissionAppRank, BanSubmissionEvent } from '@/api/adminTypes'
 import PageHeader from '@/components/PageHeader.vue'
 import TablePager from '@/components/TablePager.vue'
 import { errorMessage, useFormatters } from '@/utils/format'
+import { useSessionStore } from '@/stores/session'
 
 const { t } = useI18n()
 const { formatDate, formatNumber } = useFormatters()
+const session = useSessionStore()
+const isAdmin = computed(() => session.user?.admin === true)
 const rows = ref<BanSubmissionEvent[]>([])
 const loading = ref(false)
 const clearing = ref(false)
@@ -108,13 +111,14 @@ onMounted(() => Promise.all([load(1), loadRanking()]))
   <div class="page-stack">
     <PageHeader :title="t('admin.nav.banSubmissions')" :description="t('admin.banSubmissions.description')">
       <template #actions>
-        <a-button status="danger" :loading="clearing" @click="confirmClear">
+        <a-button v-if="isAdmin" status="danger" :loading="clearing" @click="confirmClear">
           {{ t('admin.banSubmissions.clear') }}
         </a-button>
       </template>
     </PageHeader>
 
     <a-modal
+      v-if="isAdmin"
       v-model:visible="clearVisible"
       :title="t('admin.banSubmissions.clear')"
       :ok-text="t('common.confirm')"

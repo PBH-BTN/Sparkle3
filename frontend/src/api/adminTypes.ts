@@ -171,8 +171,16 @@ export interface HomepageStatisticsConfigUpdate {
   modules: HomepageStatisticsModuleConfig[]
 }
 
-export interface AdminUser {
+export interface ModerationUser {
   id: string
+  nickname: string | null
+  registerAt: string
+  bannedAt: string | null
+  bannedReason: string | null
+  unbanAt: string | null
+}
+
+export interface AdminUser extends ModerationUser {
   email: string
   nickname: string
   avatarUrl: string
@@ -180,11 +188,7 @@ export interface AdminUser {
   avatarVisibility: AvatarVisibility
   usernameVisibility: UsernameVisibility
   pointsVisibility: PointsVisibility
-  registerAt: string
   lastLoginAt: string
-  bannedAt: string | null
-  bannedReason: string | null
-  unbanAt: string | null
   githubLogin: string | null
   scoreBytes: string
 }
@@ -1146,12 +1150,15 @@ export interface ContentModerationSettings {
   banHits: number
 }
 
-export interface AiModerationAdmin {
-  settings: AiModerationSettings
-  comments: IpQueryCommentSettings
+export interface ModerationQueue {
   metrics: AiModerationMetrics
   recentJobs: AiModerationJob[]
   generatedAt: string
+}
+
+export interface AiModerationAdmin extends ModerationQueue {
+  settings: AiModerationSettings
+  comments: IpQueryCommentSettings
 }
 
 export interface AiModerationSettingsInput {

@@ -197,6 +197,90 @@ try {
     const inaccessible = await context.request.get(base + '/api/admin/geoip-city-blacklist')
     assert.equal(inaccessible.status(), 403)
   })
+  await check('moderator sees only permitted controls on shared pages', async () => {
+    for (const [path, hidden, visible] of [
+      ['/admin/users', ['admin.users.create', 'admin.common.edit', 'admin.users.adjustPoints'], 'admin.users.suspend'],
+      ['/admin/ban-submissions', ['admin.banSubmissions.clear'], null],
+      ['/admin/tasks', ['admin.tasks.runNow'], null],
+      ['/admin/userapps', ['admin.apps.create', 'admin.apps.resetSecret'], null],
+      ['/admin/github-sync', ['admin.githubSync.createTarget'], 'admin.githubSync.runAll'],
+      ['/admin/moderation-queue', ['admin.aiModeration.requeueAll', 'admin.aiModeration.retryFailed'], null],
+    ]) {
+      await open(path)
+      const content = page.locator('.admin-content')
+      for (const key of hidden) {
+        assert.ok(label(key), key)
+        await expect(content.getByRole('button', { name: label(key), exact: true })).toHaveCount(0)
+      }
+      if (visible) await expect(content.getByRole('button', { name: label(visible), exact: true })).toBeVisible()
+    }
+  })
+  await check('moderator lookup and suspension are limited to ordinary accounts', async () => {
+    await open('/admin/users')
+    const api = base + '/api/admin/users'
+    const query = async (keyword) => {
+      const response = await context.request.get(api + '/moderation', { params: { keyword } })
+      assert.equal(response.status(), 200, await response.text())
+      return (await response.json()).records
+    }
+    const writeSuspension = async (id, banned) => context.request.post(api + '/moderation/' + id + '/ban', {
+      headers: { 'X-XSRF-TOKEN': await csrf() }, data: { banned, reason: 'Browser fixture moderation' },
+    })
+
+    const accounts = await query('90003')
+    assert.deepEqual(accounts.map((account) => account.id), ['90003'])
+    assert.equal(accounts[0].email, undefined)
+    assert.equal(accounts[0].scoreBytes, undefined)
+    assert.deepEqual(await query('90001'), [])
+    assert.deepEqual(await query('90002'), [])
+    assert.equal((await writeSuspension('90001', true)).status(), 404)
+    assert.equal((await writeSuspension('90002', false)).status(), 404)
+    try {
+      const response = await writeSuspension('90003', true)
+      assert.equal(response.status(), 200, await response.text())
+      assert.ok((await response.json()).bannedAt)
+      assert.ok((await query('90003'))[0].bannedAt)
+    } finally {
+      const response = await writeSuspension('90003', false)
+      assert.equal(response.status(), 200, await response.text())
+      assert.equal((await response.json()).bannedAt, null)
+    }
+  })
+  await check('moderator can review, hide and restore a comment through real APIs', async () => {
+    const path = '/api/admin/ip-query-comments'
+    const write = async (method, suffix, data) => context.request.fetch(base + path + suffix, {
+      method, headers: { 'X-XSRF-TOKEN': await csrf() }, data,
+    })
+    await login('admin')
+    try {
+      await open('/admin/ip-query-comments')
+      const created = await write('POST', '', { network: '192.0.2.0/24', content: 'Moderator browser fixture' })
+      assert.equal(created.status(), 200, await created.text())
+      const { comment } = await created.json()
+
+      await login('moderator')
+      await open('/admin/ip-query-comments')
+      const suffix = '/' + comment.id
+      assert.equal((await write('POST', '', { network: comment.network, content: 'Unauthorized' })).status(), 403)
+      assert.equal((await write('PUT', suffix, { revision: comment.revision, content: 'Unauthorized' })).status(), 403)
+      const review = await write('PUT', suffix, {
+        revision: comment.revision, moderationStatus: 'REJECTED', moderationReason: 'Fixture review',
+      })
+      assert.equal(review.status(), 200, await review.text())
+      const reviewed = (await review.json()).comment
+      assert.equal(reviewed.moderationStatus, 'REJECTED')
+      assert.equal(reviewed.authorIp, null)
+
+      const hidden = await write('DELETE', suffix)
+      assert.equal(hidden.status(), 200, await hidden.text())
+      assert.equal((await hidden.json()).comment.deleted, true)
+      const restored = await write('POST', suffix + '/restore')
+      assert.equal(restored.status(), 200, await restored.text())
+      assert.equal((await restored.json()).comment.deleted, false)
+    } finally {
+      await login('moderator')
+    }
+  })
   await login('user')
   await check('ordinary users cannot access admin pages or APIs', async () => {
     assert.equal((await context.request.get(base + '/api/admin/settings/features')).status(), 403)

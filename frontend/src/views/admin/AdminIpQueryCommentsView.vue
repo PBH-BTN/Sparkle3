@@ -25,9 +25,12 @@ import type {
   AdminCommentUpdateInput,
 } from '@/api/adminTypes'
 import { errorMessage, useFormatters } from '@/utils/format'
+import { useSessionStore } from '@/stores/session'
 
 const { t } = useI18n()
 const { formatDate } = useFormatters()
+const session = useSessionStore()
+const isAdmin = computed(() => session.user?.admin === true)
 
 const loading = ref(true)
 const records = ref<AdminCommentRow[]>([])
@@ -365,7 +368,7 @@ onMounted(load)
       :description="t('admin.ipQueryComments.description')"
     >
       <template #actions>
-        <a-button type="primary" @click="openCreate">
+        <a-button v-if="isAdmin" type="primary" @click="openCreate">
           <template #icon><IconPlus /></template>
           {{ t('admin.ipQueryComments.create') }}
         </a-button>
@@ -492,6 +495,7 @@ onMounted(load)
               {{ t('admin.ipQueryComments.detail') }}
             </a-button>
             <a-button
+              v-if="isAdmin"
               type="text"
               size="small"
               :disabled="record.deleted"
@@ -603,10 +607,11 @@ onMounted(load)
             >
               {{ detail.comment.reviewGeneration }}
             </a-descriptions-item>
-            <a-descriptions-item :label="t('admin.ipQueryComments.authorIp')">
+            <a-descriptions-item v-if="isAdmin" :label="t('admin.ipQueryComments.authorIp')">
               {{ detail.comment.authorIp || t('common.notAvailable') }}
             </a-descriptions-item>
             <a-descriptions-item
+              v-if="isAdmin"
               :label="t('admin.ipQueryComments.authorUserAgent')"
             >
               <span class="wrap-text">
@@ -674,6 +679,7 @@ onMounted(load)
     </a-drawer>
 
     <a-modal
+      v-if="isAdmin"
       v-model:visible="createVisible"
       :title="t('admin.ipQueryComments.createTitle')"
       :footer="false"
@@ -754,6 +760,7 @@ onMounted(load)
     </a-modal>
 
     <a-modal
+      v-if="isAdmin"
       v-model:visible="editorVisible"
       :title="t('admin.ipQueryComments.editTitle', { id: editing?.id ?? '' })"
       :footer="false"

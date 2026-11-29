@@ -17,9 +17,12 @@ import type {
   GithubSyncTargetInput,
 } from '@/api/adminTypes'
 import { errorMessage, useFormatters } from '@/utils/format'
+import { useSessionStore } from '@/stores/session'
 
 const { t } = useI18n()
 const { formatDate } = useFormatters()
+const session = useSessionStore()
+const isAdmin = computed(() => session.user?.admin === true)
 
 const loading = ref(true)
 const savingSettings = ref(false)
@@ -270,7 +273,7 @@ onMounted(load)
     </a-alert>
 
     <a-spin :loading="loading" class="github-sync-spin">
-      <a-card class="surface-card">
+      <a-card v-if="isAdmin" class="surface-card">
         <template #title>{{ t('admin.githubSync.settingsTitle') }}</template>
         <a-form :model="settingsForm" layout="vertical">
           <div class="settings-grid">
@@ -321,7 +324,7 @@ onMounted(load)
 
       <a-card class="surface-card">
         <template #title>{{ t('admin.githubSync.targetsTitle') }}</template>
-        <template #extra>
+        <template v-if="isAdmin" #extra>
           <a-button
             type="outline"
             :disabled="Boolean(loadError) || !settingsData"
@@ -366,11 +369,11 @@ onMounted(load)
                   <template #icon><IconRefresh /></template>
                   {{ t('admin.githubSync.run') }}
                 </a-button>
-                <a-button type="text" size="small" @click="openEdit(target)">
+                <a-button v-if="isAdmin" type="text" size="small" @click="openEdit(target)">
                   <template #icon><IconEdit /></template>
                   {{ t('admin.common.edit') }}
                 </a-button>
-                <a-button type="text" size="small" @click="confirmDelete(target)">
+                <a-button v-if="isAdmin" type="text" size="small" @click="confirmDelete(target)">
                   <template #icon><IconDelete /></template>
                   {{ t('admin.common.delete') }}
                 </a-button>
@@ -416,6 +419,7 @@ onMounted(load)
     </a-spin>
 
     <a-modal
+      v-if="isAdmin"
       v-model:visible="editorVisible"
       :title="
         editingId == null

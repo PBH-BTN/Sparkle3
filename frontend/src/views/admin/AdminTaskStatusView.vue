@@ -25,12 +25,15 @@ import type {
   TaskGroup,
 } from '@/api/adminTypes'
 import { errorMessage, useFormatters } from '@/utils/format'
+import { useSessionStore } from '@/stores/session'
 
 type TaskTypeFilter = 'ALL' | 'SCHEDULED' | 'EVENT' | 'STARTUP'
 
 const route = useRoute()
 const { t } = useI18n()
 const { formatDate, formatDuration, formatNumber } = useFormatters()
+const session = useSessionStore()
+const isAdmin = computed(() => session.user?.admin === true)
 const data = ref<BackgroundTaskStatusResponse | null>(null)
 const loading = ref(true)
 const refreshing = ref(false)
@@ -182,7 +185,7 @@ function ownerPath(task: BackgroundTaskStatus) {
 }
 
 function canEditCron(task: BackgroundTaskStatus) {
-  return task.moduleId != null && task.scheduleType === 'CRON'
+  return isAdmin.value && task.moduleId != null && task.scheduleType === 'CRON'
 }
 
 function cronDraft(task: BackgroundTaskStatus) {
@@ -362,7 +365,7 @@ onBeforeUnmount(() => {
                 <p>{{ t(task.descriptionKey) }}</p>
                 <code>{{ task.schedule }}</code>
                 <AdminRelatedLinks :paths="ownerPath(task)" />
-                <div v-if="task.moduleId" class="module-editor">
+                <div v-if="isAdmin && task.moduleId" class="module-editor">
                   <div class="module-toggle-row">
                     <span>{{ t('admin.tasks.moduleEnabled') }}</span>
                     <a-switch
@@ -398,7 +401,7 @@ onBeforeUnmount(() => {
               <div class="task-actions">
                 <a-tag :color="taskState(task).color">{{ taskState(task).label }}</a-tag>
                 <a-popconfirm
-                  v-if="task.manualExecutable"
+                  v-if="isAdmin && task.manualExecutable"
                   :content="t('admin.tasks.runNowConfirm', { name: t(task.nameKey) })"
                   :ok-text="t('admin.tasks.runNow')"
                   :cancel-text="t('common.cancel')"

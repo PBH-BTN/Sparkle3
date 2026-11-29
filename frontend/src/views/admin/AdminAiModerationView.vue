@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { Message } from '@arco-design/web-vue'
 import type { TableColumnData } from '@arco-design/web-vue'
@@ -17,13 +17,17 @@ import { adminApi } from '@/api/admin'
 import type {
   AiModerationAdmin,
   AiModerationJob,
+  ModerationQueue,
   ModerationTestResult,
 } from '@/api/adminTypes'
 import { errorMessage, useFormatters } from '@/utils/format'
+import { useSessionStore } from '@/stores/session'
 
 const props = defineProps<{ scope: 'provider' | 'comments' | 'queue' }>()
 const { t } = useI18n()
 const { formatDate } = useFormatters()
+const session = useSessionStore()
+const isAdmin = computed(() => session.user?.admin === true)
 const loading = ref(true)
 const failed = ref(false)
 const savingProvider = ref(false)
@@ -32,6 +36,7 @@ const testing = ref(false)
 const requeueing = ref(false)
 const retrying = ref(false)
 const data = ref<AiModerationAdmin | null>(null)
+const queue = ref<ModerationQueue | null>(null)
 const testContent = ref('')
 const testResult = ref<ModerationTestResult | null>(null)
 
@@ -64,12 +69,13 @@ const jobColumns = computed<TableColumnData[]>(() => [
   { title: t('common.createdAt'), slotName: 'createdAt', width: 175 },
 ])
 
-const metrics = computed(() => data.value?.metrics)
+const metrics = computed(() => queue.value?.metrics)
 
 const draft = useAdminDraft(() => props.scope === 'provider' ? providerForm.value : props.scope === 'comments' ? commentForm.value : null)
 
 function applyView(view: AiModerationAdmin) {
   data.value = view
+  queue.value = view
   Object.assign(providerForm.value, {
     enabled: view.settings.enabled,
     baseUrl: view.settings.baseUrl,
@@ -90,7 +96,11 @@ async function load() {
   loading.value = true
   failed.value = false
   try {
-    applyView(await adminApi.aiModeration())
+    if (props.scope === 'queue' && !isAdmin.value) {
+      queue.value = await adminApi.moderationQueue()
+    } else {
+      applyView(await adminApi.aiModeration())
+    }
   } catch (error) {
     failed.value = true
     Message.error(errorMessage(error, t('common.loadFailed')))
@@ -212,7 +222,7 @@ function jobResult(job: AiModerationJob) {
   return job.rejectionReason || job.lastError || '—'
 }
 
-onMounted(load)
+watch(() => props.scope, load, { immediate: true })
 </script>
 
 <template>
@@ -462,7 +472,7 @@ onMounted(load)
         </a-col>
       </a-row>
 
-      <a-card v-if="scope === 'queue'" class="surface-card">
+      <a-card v-if="isAdmin && scope === 'queue'" class="surface-card">
             <div class="review-actions">
               <a-popconfirm
                 :content="t('admin.aiModeration.requeueConfirm')"
@@ -495,9 +505,9 @@ onMounted(load)
           </span>
         </template>
         <a-table
-          v-if="data?.recentJobs.length"
+          v-if="queue?.recentJobs.length"
           :columns="jobColumns"
-          :data="data.recentJobs"
+          :data="queue.recentJobs"
           :pagination="false"
           :scroll="{ x: 1080 }"
           row-key="id"

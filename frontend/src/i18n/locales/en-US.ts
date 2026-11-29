@@ -1995,6 +1995,9 @@ export default {
     users: {
       title: 'User management',
       description: 'Search, create, edit, suspend, and delete BTN users.',
+      moderationDescription: 'Find non-staff accounts and suspend or restore access.',
+      adminSearchPlaceholder: 'User ID, email, or nickname',
+      moderationSearchPlaceholder: 'User ID or public nickname',
       create: 'Create user',
       edit: 'Edit user',
       createHint:

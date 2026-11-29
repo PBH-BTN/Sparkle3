@@ -5,6 +5,7 @@ import type {
   Announcement,
   AnnouncementInput,
   AiModerationAdmin,
+  ModerationQueue,
   ContentModerationSettings,
   AiModerationSettingsInput,
   AnalyseModule,
@@ -28,6 +29,7 @@ import type {
   AdminPage,
   AdminRuleQuery,
   AdminUser,
+  ModerationUser,
   DataExportSettings,
   AdminUserInput,
   AdminUserQuery,
@@ -150,6 +152,13 @@ export const adminApi = {
 
   users: (query: AdminUserQuery) =>
     request<AdminPage<AdminUser>>(`/api/admin/users${queryString(query)}`),
+  moderationUsers: (query: Omit<AdminUserQuery, 'role'>) =>
+    request<AdminPage<ModerationUser>>('/api/admin/users/moderation' + queryString(query)),
+  moderateUserSuspension: (id: string, banned: boolean, reason?: string, unbanAt?: string | null) =>
+    request<ModerationUser>('/api/admin/users/moderation/' + encodeURIComponent(id) + '/ban', {
+      method: 'POST',
+      body: JSON.stringify({ banned, reason, unbanAt }),
+    }),
   createUser: (body: AdminUserInput) =>
     request<AdminUser>('/api/admin/users', {
       method: 'POST',
@@ -648,6 +657,8 @@ export const adminApi = {
     }),
   aiModeration: () =>
     request<AiModerationAdmin>('/api/admin/ai-moderation'),
+  moderationQueue: () =>
+    request<ModerationQueue>('/api/admin/ai-moderation/queue'),
   updateAiModeration: (body: AiModerationSettingsInput) =>
     request<AiModerationAdmin>('/api/admin/ai-moderation/settings', {
       method: 'PUT',
