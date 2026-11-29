@@ -579,6 +579,16 @@ export const adminPages: AdminPage[] = [
     'props': {}
   },
   {
+    'id': 'mail-audit',
+    'category': 'webmaster',
+    'path': '/admin/mail-audit',
+    'name': 'admin-mail-audit',
+    'label': 'admin.organization.pages.mail-audit',
+    'view': 'AdminMailAuditView',
+    'moderator': false,
+    'props': {}
+  },
+  {
     'id': 'contact-template',
     'category': 'webmaster',
     'path': '/admin/contact-template',

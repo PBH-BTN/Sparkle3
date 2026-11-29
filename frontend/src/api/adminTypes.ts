@@ -386,6 +386,20 @@ export interface MailSettings {
   ingestion: MailIngestionStatus
 }
 
+export interface MailAuditSettings {
+  enabled: boolean
+  bccAddress: string
+}
+
+export interface MailAuditEntry {
+  id: string
+  sentAt: string
+  fromAddress: string
+  recipientAddress: string
+  subject: string
+  blindCopied: boolean
+}
+
 export interface MailSettingsUpdate {
   smtpEnabled: boolean
   smtpHost: string

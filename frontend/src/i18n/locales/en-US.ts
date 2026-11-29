@@ -1166,6 +1166,7 @@ export default {
         'homepage-statistics': 'Homepage statistics',
         'traffic-statistics': 'User traffic statistics',
         'mail': 'Mail servers',
+        'mail-audit': 'SMTP email audit',
         'mail-identities': 'Mail sender identities',
         'contact-template': 'Contact email template',
         'user-contact-emails': 'User email audit',
@@ -1586,6 +1587,10 @@ export default {
         'heartbeat-cleanup': {
           name: 'Application heartbeat cleanup',
           description: 'Deletes expired user application heartbeat records in batches.',
+        },
+        'smtp-mail-audit-cleanup': {
+          name: 'Clean up SMTP email audit records',
+          description: 'Deletes SMTP email audit records older than 30 days.',
         },
         'btn-app-geoip-risk-cleanup': {
           name: 'Clean up BTN app location records',
@@ -2431,6 +2436,24 @@ export default {
         'SMTP, POP3, and sender identities are now managed in the database. Database, Redis, OAuth, Sentry, and remaining infrastructure tokens stay in application.yaml and environment variables; mail passwords are stored as sensitive values and are never returned to the browser.',
       invalidRange: 'The protocol version range is invalid.',
       securityTitle: 'Security boundary',
+    },
+    mailAudit: {
+      description: 'View outgoing mail accepted by the SMTP server in the last 30 days.',
+      settings: 'Audit settings',
+      enabled: 'Log outgoing mail',
+      bccAddress: 'Blind-copy address',
+      bccHelp: 'Enter one mailbox to receive a full copy of every outgoing email. Leave it blank to stop copying. This setting is independent of logging.',
+      records: 'Sent mail',
+      sentAt: 'Sent at',
+      sender: 'Sender',
+      recipient: 'Recipient',
+      subject: 'Subject',
+      bcc: 'Blind copy',
+      copied: 'Copied',
+      empty: 'No email audit records yet.',
+      invalidBcc: 'Enter one valid blind-copy email address.',
+      saved: 'Email audit settings saved.',
+      saveFailed: 'Could not save email audit settings. Try again.',
     },
     userContactEmails: {
       title: 'User email audit',

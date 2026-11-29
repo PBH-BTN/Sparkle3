@@ -64,6 +64,8 @@ import type {
   HeartbeatApplicationMatch,
   LicenseSettings,
   SupporterSettings,
+  MailAuditEntry,
+  MailAuditSettings,
   MailIngestionStatus,
   MailSettings,
   MailSettingsUpdate,
@@ -263,6 +265,14 @@ export const adminApi = {
       body: JSON.stringify(body),
     }),
   mailSettings: () => request<MailSettings>('/api/admin/mail/settings'),
+  mailAudit: (page: number, size: number) =>
+    request<AdminPage<MailAuditEntry>>(`/api/admin/mail/audit${queryString({ page, size })}`, {}, { notifyOnError: false }),
+  mailAuditSettings: () => request<MailAuditSettings>('/api/admin/mail/audit/settings', {}, { notifyOnError: false }),
+  updateMailAuditSettings: (body: MailAuditSettings) =>
+    request<MailAuditSettings>('/api/admin/mail/audit/settings', {
+      method: 'PUT',
+      body: JSON.stringify(body),
+    }, { notifyOnError: false }),
   updateMailSettings: (body: MailSettingsUpdate) =>
     request<MailSettings>('/api/admin/mail/settings', {
       method: 'PUT',

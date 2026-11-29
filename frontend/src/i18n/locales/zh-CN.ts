@@ -1144,6 +1144,7 @@ export default {
         'homepage-statistics': '首页统计更新',
         'traffic-statistics': '用户流量统计',
         'mail': '邮件服务器',
+        'mail-audit': 'SMTP 邮件审计',
         'mail-identities': '邮件发件身份',
         'contact-template': '用户邮件模板',
         'user-contact-emails': '用户邮件审计',
@@ -1562,6 +1563,10 @@ export default {
         'heartbeat-cleanup': {
           name: '用户应用心跳清理',
           description: '分批删除超过保留期限的用户应用心跳记录。',
+        },
+        'smtp-mail-audit-cleanup': {
+          name: '清理 SMTP 邮件审计记录',
+          description: '删除超过 30 天的 SMTP 邮件审计记录。',
         },
         'btn-app-geoip-risk-cleanup': {
           name: '清理 BTN 应用归属地记录',
@@ -2380,6 +2385,24 @@ export default {
         'SMTP、POP3 和发件人身份已改为后台数据库配置。数据库、Redis、OAuth、Sentry 和其余基础设施令牌仍由 application.yaml 与环境变量管理；邮件密码只以敏感配置保存，不会回传到浏览器。',
       invalidRange: '协议版本范围无效。',
       securityTitle: '安全边界',
+    },
+    mailAudit: {
+      description: '查看最近 30 天内 SMTP 服务器已接收的出站邮件。',
+      settings: '审计设置',
+      enabled: '记录出站邮件',
+      bccAddress: '固定密送邮箱',
+      bccHelp: '填写一个邮箱即可接收所有出站邮件的完整副本，留空停用。此设置独立于记录开关。',
+      records: '发送记录',
+      sentAt: '发送时间',
+      sender: '发件人',
+      recipient: '收件人',
+      subject: '主题',
+      bcc: '密送',
+      copied: '已密送',
+      empty: '暂无邮件审计记录。',
+      invalidBcc: '请输入一个有效的密送邮箱地址。',
+      saved: '邮件审计设置已保存。',
+      saveFailed: '无法保存邮件审计设置，请重试。',
     },
     userContactEmails: {
       title: '用户邮件审计',

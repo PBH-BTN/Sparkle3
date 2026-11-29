@@ -5,6 +5,7 @@ const groups: Array<[string, string[], string]> = [
   ['sparkle.swarm-statistics-track.', ['enabled', 'refresh-interval-minutes', 'window-days'], '/admin/traffic-statistics'],
   ['sparkle.client-discovery.', ['enabled'], '/admin/site-features'],
   ['sparkle.user-contact-email.', ['subject-template', 'content-template'], '/admin/contact-template'],
+  ['sparkle.mail.', ['audit.enabled', 'smtp.audit-bcc-address'], '/admin/mail-audit'],
   ['sparkle.mail.', ['pop3.connection-timeout-seconds', 'pop3.enabled', 'pop3.host', 'pop3.max-messages-per-poll', 'pop3.password', 'pop3.poll-interval-seconds', 'pop3.port', 'pop3.reply-address', 'pop3.security', 'pop3.username', 'smtp.auth', 'smtp.connection-timeout-seconds', 'smtp.enabled', 'smtp.from-address', 'smtp.from-name', 'smtp.host', 'smtp.password', 'smtp.port', 'smtp.read-timeout-seconds', 'smtp.security', 'smtp.username', 'smtp.write-timeout-seconds'], '/admin/mail'],
   ['sparkle.ai.moderation.', ['api-key', 'base-url', 'enabled', 'max-attempts', 'model', 'moderate-avatars', 'rubric', 'timeout-seconds'], '/admin/ai-moderation'],
   ['sparkle.ip-query.comments.', ['enabled', 'hourly-limit', 'max-length', 'visible'], '/admin/comment-policy'],
