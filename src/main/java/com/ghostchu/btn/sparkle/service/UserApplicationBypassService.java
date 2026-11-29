@@ -1,5 +1,6 @@
 package com.ghostchu.btn.sparkle.service;
 
+import io.swagger.v3.oas.annotations.media.Schema;
 import com.ghostchu.btn.sparkle.entity.Userapp;
 import com.ghostchu.btn.sparkle.util.ipdb.IPDBManager;
 import com.ghostchu.btn.sparkle.util.ipdb.IPGeoData;
@@ -29,5 +30,10 @@ public class UserApplicationBypassService {
         return List.copyOf(result.values());
     }
 
-    public record BypassIp(String ip, IPGeoData peerGeoip) { }
+    public record BypassIp(
+            @Schema(description = "Ip.")
+            String ip,
+            @Schema(description = "Peer Geoip.")
+            IPGeoData peerGeoip
+        ) { }
 }

@@ -1,5 +1,6 @@
 package com.ghostchu.btn.sparkle.controller.ui.clientdiscovery.dto;
 
+import io.swagger.v3.oas.annotations.media.Schema;
 import com.ghostchu.btn.sparkle.entity.ClientDiscovery;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
@@ -14,12 +15,19 @@ import java.time.OffsetDateTime;
 @NoArgsConstructor
 @Builder
 public class ClientDiscoveryDto implements Serializable {
+    @Schema(description = "Hash.")
     private Long hash;
+    @Schema(description = "Peer Id.")
     private String peerId;
+    @Schema(description = "Peer Client Name.")
     private String peerClientName;
+    @Schema(description = "Found At as an ISO 8601 date-time.")
     private OffsetDateTime foundAt;
+    @Schema(description = "Found Userapps Id.")
     private Long foundUserappsId;
+    @Schema(description = "Client Type.")
     private String clientType;
+    @Schema(description = "Client Semver.")
     private String clientSemver;
 
     public ClientDiscoveryDto(ClientDiscovery clientDiscovery) {

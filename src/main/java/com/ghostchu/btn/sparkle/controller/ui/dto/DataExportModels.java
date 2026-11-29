@@ -15,7 +15,16 @@ public final class DataExportModels {
     }
 
     public enum Category {
-        BANS, CLIENTS, SWARM, TRAFFIC, SUBMISSIONS
+        @Schema(description = "Ban history rows matching the export filters.")
+        BANS,
+        @Schema(description = "Discovered client records matching the export filters.")
+        CLIENTS,
+        @Schema(description = "Swarm observations matching the export filters.")
+        SWARM,
+        @Schema(description = "Traffic statistics for the caller.")
+        TRAFFIC,
+        @Schema(description = "Recent BTN submissions from applications owned by the caller.")
+        SUBMISSIONS
     }
 
     public record ExportRequest(
@@ -55,9 +64,24 @@ public final class DataExportModels {
     public record AcceptedExport(@Schema(description = "Identifier of the queued export.", format = "uuid") UUID id) {
     }
 
-    public record Settings(Integer maxRows, Integer maxFileMiB, Integer retentionHours,
-                           Integer downloadMbps, Integer dailySlots, Integer poolMiB,
-                           String promptZh, String promptEn) {
+    public record Settings(
+            @Schema(description = "Maximum number of rows in one export.")
+            Integer maxRows,
+            @Schema(description = "Maximum archive size in MiB.")
+            Integer maxFileMiB,
+            @Schema(description = "Hours before the archive expires.")
+            Integer retentionHours,
+            @Schema(description = "Download speed limit in megabits per second.")
+            Integer downloadMbps,
+            @Schema(description = "Number of exports an eligible account can request per day.")
+            Integer dailySlots,
+            @Schema(description = "Archive storage pool size in MiB. Must be at least maxFileMiB.")
+            Integer poolMiB,
+            @Schema(description = "Chinese user-facing export instructions.")
+            String promptZh,
+            @Schema(description = "English user-facing export instructions.")
+            String promptEn
+    ) {
         public long maxBytes() {
             return maxFileMiB.longValue() * 1_048_576;
         }

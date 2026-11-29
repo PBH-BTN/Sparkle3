@@ -7,6 +7,12 @@ import com.ghostchu.btn.sparkle.exception.BusinessException;
 import com.ghostchu.btn.sparkle.service.AnalyseModuleScheduler;
 import com.ghostchu.btn.sparkle.service.tasks.TaskManualExecutionService;
 import com.ghostchu.btn.sparkle.service.tasks.TaskStatusService;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.Parameter;
+import io.swagger.v3.oas.annotations.enums.ParameterIn;
+import io.swagger.v3.oas.annotations.media.Content;
+import io.swagger.v3.oas.annotations.media.Schema;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -24,12 +30,32 @@ public class AdminTaskStatusController {
     private final AnalyseModuleScheduler analyseModuleScheduler;
 
     @GetMapping
+    @Operation(summary = "List monitored tasks and status",
+            description = "Lists scheduled, event-driven and startup tasks with current activity, last result and recent "
+                    + "execution history on this server.")
+    @ApiResponse(responseCode = "200", description = "Monitored task definitions and their in-memory status snapshots.",
+            useReturnTypeSchema = true)
     public TaskStatusResponse status() {
         return taskStatusService.snapshot();
     }
 
     @PostMapping("/{id}/run")
-    public TaskTriggerResponse run(@PathVariable String id) throws BusinessException {
+    @Operation(summary = "Run a monitored task",
+            description = "Starts an eligible scheduled task immediately. The response confirms acceptance, and subsequent "
+                    + "status requests report execution.")
+    @ApiResponse(responseCode = "200", description = "Result confirming that the selected task was accepted for manual execution.",
+            useReturnTypeSchema = true)
+    @ApiResponse(responseCode = "400", description = "The task is event-driven, a startup task, or otherwise unavailable for manual execution.",
+            content = @Content(mediaType = "application/json", schema = @Schema(ref = "#/components/schemas/ApiError")))
+    @ApiResponse(responseCode = "404", description = "The task ID does not exist.",
+            content = @Content(mediaType = "application/json", schema = @Schema(ref = "#/components/schemas/ApiError")))
+    @ApiResponse(responseCode = "409", description = "The task is disabled or already running.",
+            content = @Content(mediaType = "application/json", schema = @Schema(ref = "#/components/schemas/ApiError")))
+    public TaskTriggerResponse run(
+            @Parameter(name = "id", in = ParameterIn.PATH, required = true,
+                description = "Task identifier from the current task status listing.")
+            @PathVariable String id
+    ) throws BusinessException {
         TaskStatusView task = taskStatusService.task(id);
         if (task == null) {
             throw new BusinessException(HttpStatus.NOT_FOUND, "Task not found");

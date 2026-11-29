@@ -18,6 +18,14 @@ import com.ghostchu.btn.sparkle.service.ai.AiModerationSettingsService;
 import com.ghostchu.btn.sparkle.service.ai.OpenAiModerationClient;
 import com.ghostchu.btn.sparkle.service.ipquery.IpQueryCommentService;
 import com.ghostchu.btn.sparkle.service.ipquery.IpQuerySettingsService;
+import io.swagger.v3.oas.annotations.media.Content;
+import io.swagger.v3.oas.annotations.media.ExampleObject;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.Parameter;
+import io.swagger.v3.oas.annotations.media.Content;
+import io.swagger.v3.oas.annotations.media.Schema;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
+import io.swagger.v3.oas.annotations.tags.Tag;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -32,6 +40,7 @@ import org.springframework.web.bind.annotation.RestController;
 import java.time.OffsetDateTime;
 
 @RestController
+@Tag(name = "AI moderation")
 @RequestMapping("/api/admin/ai-moderation")
 @RequiredArgsConstructor
 public class AdminAiModerationController {
@@ -41,13 +50,45 @@ public class AdminAiModerationController {
     private final IpQuerySettingsService querySettingsService;
     private final IpQueryCommentService commentService;
 
+    @Operation(
+            summary = "Read AI moderation settings and status",
+            description = "Returns AI moderation and IP comment settings, provider credential presence, and queue "
+                    + "metrics."
+    )
+    @ApiResponse(responseCode = "200", description = "Settings, credential presence, and moderation job metrics.",
+            useReturnTypeSchema = true)
     @GetMapping
     public AiModerationAdminView get() {
         return view();
     }
 
+    @Operation(
+            summary = "Update AI moderation provider settings",
+            description = "Updates the moderation provider, review rubric, retry settings, and avatar review options."
+    )
+    @ApiResponse(responseCode = "200", description = "Updated moderation provider settings and current job metrics.",
+            useReturnTypeSchema = true)
+    @ApiResponse(responseCode = "400",
+            description = "The moderation settings, credential, URL, model, rubric, timeout, or retry limit are "
+                    + "invalid.",
+            content = @Content(mediaType = "application/json",
+                    schema = @Schema(ref = "#/components/schemas/ApiError")))
     @PutMapping("/settings")
     public AiModerationAdminView updateSettings(
+            @io.swagger.v3.oas.annotations.parameters.RequestBody(
+                    required = true,
+                    content = @Content(mediaType = "application/json",
+                            examples = @ExampleObject(name = "request", summary = "Example request", value = """
+                    {
+                      "enabled": false,
+                      "baseUrl": "https://moderation.example.invalid/v1",
+                      "model": "comment-review-model",
+                      "rubric": "Approve discussion about IP observations. Reject spam and personal information.",
+                      "timeoutSeconds": 30,
+                      "maxAttempts": 3,
+                      "moderateAvatars": false
+                    }
+                    """)))
             @RequestBody AiModerationSettingsUpdate request,
             @AuthenticationPrincipal SparkleUserDetails principal
     ) throws BusinessException {
@@ -72,8 +113,30 @@ public class AdminAiModerationController {
         return view();
     }
 
+    @Operation(
+            summary = "Update IP query comment settings",
+            description = "Updates whether IP comments can be written or viewed, their maximum length, and the "
+                    + "per-account hourly limit."
+    )
+    @ApiResponse(responseCode = "200", description = "Updated IP query comment settings and current moderation status.",
+            useReturnTypeSchema = true)
+    @ApiResponse(responseCode = "400",
+            description = "The comment settings, maximum length, or hourly limit are invalid.",
+            content = @Content(mediaType = "application/json",
+                    schema = @Schema(ref = "#/components/schemas/ApiError")))
     @PutMapping("/comments")
     public AiModerationAdminView updateComments(
+            @io.swagger.v3.oas.annotations.parameters.RequestBody(
+                    required = true,
+                    content = @Content(mediaType = "application/json",
+                            examples = @ExampleObject(name = "request", summary = "Example request", value = """
+                    {
+                      "commentsEnabled": true,
+                      "commentsVisible": true,
+                      "maxLength": 2000,
+                      "hourlyLimit": 15
+                    }
+                    """)))
             @RequestBody IpQueryCommentSettingsUpdate request,
             @AuthenticationPrincipal SparkleUserDetails principal
     ) throws BusinessException {
@@ -91,8 +154,33 @@ public class AdminAiModerationController {
         return view();
     }
 
+    @Operation(
+            summary = "Test the moderation provider",
+            description = "Reviews sample content against the configured AI moderation provider and returns its decision, "
+                    + "categories, and confidence."
+    )
+    @ApiResponse(responseCode = "200", description = "Moderation verdict for the supplied sample.",
+            useReturnTypeSchema = true)
+    @ApiResponse(responseCode = "400",
+            description = "A non-blank test sample is required.",
+            content = @Content(mediaType = "application/json",
+                    schema = @Schema(ref = "#/components/schemas/ApiError")))
+    @ApiResponse(responseCode = "502",
+            description = "The moderation provider did not return a usable decision.",
+            content = @Content(mediaType = "application/json",
+                    schema = @Schema(ref = "#/components/schemas/ApiError")))
     @PostMapping("/test")
-    public ModerationTestResult test(@RequestBody ModerationTestRequest request)
+    public ModerationTestResult test(
+            @io.swagger.v3.oas.annotations.parameters.RequestBody(
+                    required = true,
+                    content = @Content(mediaType = "application/json",
+                            examples = @ExampleObject(name = "request", summary = "Example request", value = """
+                    {
+                      "content": "This network entry was observed during a maintenance window."
+                    }
+                    """)))
+            @RequestBody ModerationTestRequest request
+    )
             throws BusinessException {
         if (request == null
                 || request.content() == null
@@ -123,13 +211,31 @@ public class AdminAiModerationController {
         );
     }
 
+    @Operation(
+            summary = "Queue all comments for another review",
+            description = "Enqueues IP query comments again for moderation and returns the number enqueued."
+    )
+    @ApiResponse(responseCode = "200", description = "Number of comments queued for review.",
+            useReturnTypeSchema = true)
+    @ApiResponse(responseCode = "409",
+            description = "AI moderation is disabled.",
+            content = @Content(mediaType = "application/json",
+                    schema = @Schema(ref = "#/components/schemas/ApiError")))
     @PostMapping("/comments/requeue")
     public RequeueResult requeueAll() throws BusinessException {
         return new RequeueResult(commentService.requeueAll());
     }
 
+    @Operation(
+            summary = "Retry failed moderation jobs",
+            description = "Retries failed moderation jobs. The optional contentType limits which jobs are retried."
+    )
+    @ApiResponse(responseCode = "200", description = "Number of jobs reset for retry.",
+            useReturnTypeSchema = true)
     @PostMapping("/jobs/retry")
     public RequeueResult retry(
+            @Parameter(description = "Optional moderation content type, such as COMMENT, USERNAME or AVATAR. Omit to retry "
+                    + "failed jobs of all types.")
             @RequestParam(required = false) String contentType
     ) {
         return new RequeueResult(moderationService.retryFailed(contentType));

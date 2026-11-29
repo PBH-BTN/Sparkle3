@@ -62,6 +62,8 @@ class OpenApiDocumentTest {
             Path directory = Files.createDirectories(Path.of(exportDirectory));
             Files.write(directory.resolve("openapi.json"), json);
             Files.write(directory.resolve("openapi.yaml"), yaml);
+            OpenApiHtmlExport.write(directory.resolve("openapi.html"), json,
+                    Path.of(System.getProperty("sparkle.openapi.viewer")));
         }
     }
 
@@ -78,6 +80,8 @@ class OpenApiDocumentTest {
                 if (!isApiPath(path)) {
                     continue;
                 }
+                assertThat(handler.getMethod().getAnnotation(io.swagger.v3.oas.annotations.Operation.class))
+                        .as("Source OpenAPI annotation on %s", handler.getShortLogMessage()).isNotNull();
                 expected.add(path);
                 var methods = mapping.getMethodsCondition().getMethods();
                 if (methods.isEmpty()) {
@@ -176,12 +180,38 @@ class OpenApiDocumentTest {
     }
 
     @Test
+    void everyComponentFieldHasADescription() {
+        document.at("/components/schemas").properties().forEach(schema ->
+                assertFieldDescriptions(schema.getValue(), schema.getKey()));
+    }
+
+    private static void assertFieldDescriptions(JsonNode schema, String label) {
+        schema.path("properties").properties().forEach(field -> {
+            String fieldLabel = label + "." + field.getKey();
+            assertThat(field.getValue().path("description").asText()).as(fieldLabel).isNotBlank();
+            assertFieldDescriptions(field.getValue(), fieldLabel);
+        });
+        for (String key : List.of("items", "additionalProperties")) {
+            if (schema.path(key).isObject()) assertFieldDescriptions(schema.path(key), label + " " + key);
+        }
+        for (String key : List.of("anyOf", "allOf", "oneOf")) {
+            schema.path(key).forEach(part -> assertFieldDescriptions(part, label + " " + key));
+        }
+    }
+
+    @Test
     void examplesAndSchemasDocumentImportantWireConventions() {
         var schemas = document.path("components").path("schemas");
         assertThat(schemaByName(schemas, "BanHistoryDto").path("properties").path("peer_ip").path("type").toString())
                 .contains("string").doesNotContain("object");
-        assertThat(schemaByName(schemas, "HomeStats").at("/properties/banHistory/properties").isObject()).isTrue();
-        assertThat(schemaByName(schemas, "PointsLogEntry").at("/properties/details/properties/breakdown/items").isObject()).isTrue();
+        var windows = resolveSchema(schemaByName(schemas, "HomeStats").at("/properties/banHistory"));
+        var points = resolveSchema(schemaByName(schemas, "PointsLogEntry").at("/properties/details"));
+        assertThat(windows.path("properties").isObject()).isTrue();
+        assertThat(points.at("/properties/breakdown/items").isObject()).isTrue();
+        assertThat(schemaByName(schemas, "NotificationCategory").path("x-enumDescriptions")
+                .path("ACCOUNT_SECURITY").asText()).isNotBlank();
+        assertThat(schemaByName(schemas, "SubmissionFilter").at("/properties/days/enum").toString())
+                .isEqualTo("[1,3,7]");
 
         var token = document.path("paths").path("/api/ui/api-tokens").path("post");
         assertThat(token.at("/requestBody/content/application~1json").toString()).contains("expiresAt");
@@ -193,12 +223,21 @@ class OpenApiDocumentTest {
                 .contains("GLOBAL_TOP", "HOME_HERO");
         assertThat(paths.path("/api/admin/memberships/transactions").at("/get/parameters").toString())
                 .contains("AFDIAN").doesNotContain("GLOBAL_TOP", "HOME_HERO");
-        assertThat(paths.path("/api/ui/exports/{id}/download").at("/head/responses/200/content").isMissingNode()).isTrue();
+        assertThat(paths.path("/api/ui/user/traffic/network").at("/get/parameters/0/schema/enum").toString())
+                .isEqualTo("[7,14,30]");
+        var head = paths.path("/api/ui/exports/{id}/download").at("/head/responses");
+        assertThat(head.propertyNames()).containsExactlyInAnyOrder("200", "206", "401", "403", "404", "416", "500");
+        assertThat(head.at("/200/content").isMissingNode()).isTrue();
     }
 
     private static JsonNode schemaByName(JsonNode schemas, String name) {
         return schemas.properties().stream().filter(entry -> entry.getKey().endsWith("." + name))
                 .map(java.util.Map.Entry::getValue).findFirst().orElseThrow();
+    }
+
+    private static JsonNode resolveSchema(JsonNode schema) {
+        var ref = schema.path("$ref").asText();
+        return ref.startsWith("#/") ? document.at(ref.substring(1)) : schema;
     }
 
     @Test

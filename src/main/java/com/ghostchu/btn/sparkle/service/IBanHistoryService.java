@@ -1,5 +1,6 @@
 package com.ghostchu.btn.sparkle.service;
 
+import io.swagger.v3.oas.annotations.media.Schema;
 import com.baomidou.mybatisplus.core.metadata.IPage;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.baomidou.mybatisplus.extension.service.IService;
@@ -45,7 +46,12 @@ public interface IBanHistoryService extends IService<BanHistory> {
      */
     @NotNull QueryResult queryBanHistory(@NotNull BanHistoryQueryDto queryDto);
 
-    record TimeRange(OffsetDateTime populateTimeStart, OffsetDateTime populateTimeEnd) {
+    record TimeRange(
+            @Schema(description = "Populate Time Start as an ISO 8601 date-time.")
+            OffsetDateTime populateTimeStart,
+            @Schema(description = "Populate Time End as an ISO 8601 date-time.")
+            OffsetDateTime populateTimeEnd
+        ) {
     }
 
     record QueryResult(IPage<BanHistory> page, TimeRange appliedFilters) {

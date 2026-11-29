@@ -13,43 +13,98 @@ public final class IpQueryModels {
     }
 
     public record LookupResponse(
+            @Schema(description = "Original search value with surrounding whitespace removed.")
             String input,
+            @Schema(description = "Canonical form of the input address without its CIDR prefix.")
             String normalizedAddress,
+            @Schema(description = "Canonical network and prefix for the queried range.")
             String canonicalCidr,
+            @Schema(description = "First address in the queried range.")
             String networkAddress,
+            @Schema(description = "Inclusive lower address of the queried range.")
             String rangeStart,
+            @Schema(description = "Inclusive upper address of the queried range.")
             String rangeEnd,
+            @Schema(description = "IP protocol version.",
+                    oneOf = {Ipv4Version.class, Ipv6Version.class})
             int ipVersion,
+            @Schema(description = "Prefix length of the queried network, or full address width for a host query.")
             int prefixLength,
+            @Schema(description = "Number of addresses in the range, as a decimal string.",
+                    pattern = "^[1-9][0-9]*$", example = "256")
             String totalAddresses,
+            @Schema(description = "Expanded representation of the supplied address.")
             String expandedAddress,
+            @Schema(description = "Binary representation of the supplied address.")
             String binaryAddress,
+            @Schema(description = "Unsigned decimal representation of the IPv4 address. Null for IPv6.",
+                    nullable = true, pattern = "^[0-9]+$", example = "3221226026")
             String decimalAddress,
+            @Schema(description = "Reverse DNS lookup name derived from the address for a PTR lookup.")
             String reverseDnsName,
+            @Schema(description = "Address classification flags such as PUBLIC, PRIVATE, CGNAT and DOCUMENTATION.")
             List<String> flags,
+            @Schema(description = "Whether the address classification permits global routing.")
             boolean globallyRoutable,
+            @Schema(description = "Canonical CIDR selected for comments by default.")
             String defaultCommentScope,
+            @Schema(description = "Default comment prefix length. Uses the supplied prefix if supported, otherwise /24 for IPv4 or /56 for IPv6.")
             int defaultCommentPrefix,
+            @Schema(description = "Approved comments in the default scope. Zero when comments are hidden.")
             long commentsCount,
+            @Schema(description = "Supported prefixes and corresponding canonical scopes for reading and posting comments.")
             List<CommentScopeOption> commentScopes,
+            @Schema(description = "Geolocation of the first address. Null when unavailable.",
+                    types = {"object", "null"}, schemaResolution = Schema.SchemaResolution.INLINE)
             GeoView geoStart,
+            @Schema(description = "Geolocation of the last address. Null when unavailable.",
+                    types = {"object", "null"}, schemaResolution = Schema.SchemaResolution.INLINE)
             GeoView geoEnd,
+            @Schema(description = "BTN observations and labels for addresses in the range.")
             IpQueryResult activity,
+            @Schema(description = "Comment visibility, publishing and moderation settings.")
             CommentAccess commentAccess,
+            @Schema(description = "Date and time the response was assembled.")
             OffsetDateTime generatedAt
     ) {
     }
 
+    @Schema(type = "integer", _const = "4", description = "IPv4 address.")
+    private static final class Ipv4Version { }
+
+    @Schema(type = "integer", _const = "6", description = "IPv6 address.")
+    private static final class Ipv6Version { }
+
     public record GeoView(
+            @Schema(description = "Name of the country associated with the address.",
+                    nullable = true)
             String country,
+            @Schema(description = "ISO 3166-1 alpha-2 country code.",
+                    nullable = true)
             String countryIso,
+            @Schema(description = "Province or region from the geolocation database.",
+                    nullable = true)
             String province,
+            @Schema(description = "City name from the geolocation database.",
+                    nullable = true)
             String city,
+            @Schema(description = "District name when supplied by the geolocation database.",
+                    nullable = true)
             String district,
+            @Schema(description = "Autonomous system number prefixed with AS.",
+                    nullable = true)
             String asn,
+            @Schema(description = "Organization associated with the autonomous system.",
+                    nullable = true)
             String asnOrganization,
+            @Schema(description = "Network address or CIDR reported for the autonomous system.",
+                    nullable = true)
             String asnNetwork,
+            @Schema(description = "Internet service provider name.",
+                    nullable = true)
             String isp,
+            @Schema(description = "Connection or network classification from the geolocation database.",
+                    nullable = true)
             String networkType
     ) {
     }
@@ -69,21 +124,31 @@ public final class IpQueryModels {
     }
 
     public record CommentScopeOption(
+            @Schema(description = "Supported prefix length for this comment scope.")
             int prefix,
+            @Schema(description = "Canonical CIDR of this comment scope.")
             String scope,
+            @Schema(description = "Whether this is the default comment scope.")
             boolean selected
     ) {
     }
 
     public record CommentPage(
+            @Schema(description = "Comment records on this page.")
             List<CommentView> records,
+            @Schema(description = "One-based page number.")
             long current,
+            @Schema(description = "Effective maximum page size.")
             long size,
+            @Schema(description = "Total matching comments.")
             long total,
+            @Schema(description = "Total number of pages.")
             long pages,
+            @Schema(description = "Canonical CIDR used for the comment query.")
             String scope,
+            @Schema(description = "Effective visibility, publishing and moderation settings.")
             CommentAccess access,
-            @Schema(description = "Visible quotes of approved, non-deleted parent comments, keyed by comment ID. May include parents from other pages. Omitted when no quotes are available.")
+            @Schema(description = "Visible quotes of approved, non-deleted parent comments, keyed by decimal-string comment ID. May include parents from other pages. Omitted when no quotes are available.")
             @JsonInclude(JsonInclude.Include.NON_EMPTY) Map<Long, CommentQuote> replyQuotes
     ) {
         public CommentPage(List<CommentView> records, long current, long size, long total, long pages,
@@ -93,34 +158,59 @@ public final class IpQueryModels {
     }
 
     public record CommentQuote(
+            @Schema(description = "Visible display name of the quoted author.", nullable = true)
             String authorNickname,
+            @Schema(description = "Whether moderation hides the display name of the quoted author.")
             boolean authorModerationHidden,
+            @Schema(description = "Excerpt of the quoted parent comment.")
             String excerpt,
+            @Schema(description = "Original timestamp of the quoted parent comment.")
             OffsetDateTime createdAt
     ) {
     }
 
     public record CommentView(
+            @Schema(description = "Comment ID.")
             long id,
+            @Schema(description = "Parent comment ID. Null for a top-level comment.", nullable = true)
             Long parentId,
+            @Schema(description = "Canonical CIDR of the comment scope.")
             String network,
+            @Schema(description = "Sparkle account ID as a decimal string. Null when the author account is detached.", nullable = true)
             String authorId,
+            @Schema(description = "Display name after privacy and moderation checks. Null when hidden.", nullable = true)
             String authorNickname,
+            @Schema(description = "Visible avatar URL. Null when unavailable or hidden.", nullable = true)
             String authorAvatarUrl,
+            @Schema(description = "Whether the author is displayed anonymously.")
             boolean authorAnonymous,
+            @Schema(description = "Whether moderation hides the author display name.")
             boolean authorModerationHidden,
+            @Schema(description = "Plain-text comment content.")
             String content,
+            @Schema(description = "Current edit revision, starting at 1.")
             int revision,
+            @Schema(description = "Whether a later revision exists.")
             boolean edited,
+            @Schema(description = "Current moderation state of the comment.")
             String moderationStatus,
+            @Schema(description = "Reason for the moderation decision when visible to the caller.", nullable = true)
             String moderationReason,
+            @Schema(description = "Author source address when requester privileges permit viewing it.", nullable = true)
             String authorIp,
+            @Schema(description = "Author user agent when requester privileges permit viewing it.", nullable = true)
             String authorUserAgent,
+            @Schema(description = "Time this comment was first submitted.")
             OffsetDateTime createdAt,
+            @Schema(description = "Time this comment was last updated.")
             OffsetDateTime updatedAt,
+            @Schema(description = "Whether this comment belongs to the caller.")
             boolean self,
+            @Schema(description = "Whether the caller can edit this comment.")
             boolean canEdit,
+            @Schema(description = "Whether the caller can delete this comment.")
             boolean canDelete,
+            @Schema(description = "Visible historical revisions in revision order.")
             List<CommentRevisionView> history
     ) {
         public CommentView withAuthorAvatarUrl(String avatarUrl) {
@@ -131,12 +221,19 @@ public final class IpQueryModels {
     }
 
     public record CommentRevisionView(
+            @Schema(description = "Edit revision number.")
             int revision,
+            @Schema(description = "Plain-text content for this revision.")
             String content,
+            @Schema(description = "Moderation state for this revision.")
             String moderationStatus,
+            @Schema(description = "Reason for the moderation decision when visible to the caller.", nullable = true)
             String moderationReason,
+            @Schema(description = "Source address used to submit this revision when caller privileges permit viewing it.", nullable = true)
             String editorIp,
+            @Schema(description = "User agent used to submit this revision when caller privileges permit viewing it.", nullable = true)
             String editorUserAgent,
+            @Schema(description = "Time this revision was submitted.")
             OffsetDateTime createdAt
     ) {
     }

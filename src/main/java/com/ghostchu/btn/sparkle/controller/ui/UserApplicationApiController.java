@@ -7,7 +7,14 @@ import com.ghostchu.btn.sparkle.exception.UserApplicationNotFoundException;
 import com.ghostchu.btn.sparkle.security.SparkleUserDetails;
 import com.ghostchu.btn.sparkle.service.IUserappService;
 import com.ghostchu.btn.sparkle.service.IUserappsHeartbeatService;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.Parameter;
+import io.swagger.v3.oas.annotations.enums.ParameterIn;
+import io.swagger.v3.oas.annotations.media.Content;
+import io.swagger.v3.oas.annotations.media.ExampleObject;
 import io.swagger.v3.oas.annotations.media.Schema;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
+import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.servlet.http.HttpServletRequest;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
@@ -31,6 +38,7 @@ import java.util.Map;
 import java.util.Objects;
 
 @RestController
+@Tag(name = "BTN applications")
 @RequestMapping("/api/ui/userapps")
 @RequiredArgsConstructor
 public class UserApplicationApiController {
@@ -39,6 +47,10 @@ public class UserApplicationApiController {
     private final com.ghostchu.btn.sparkle.service.UserApplicationBypassService bypassService;
 
     @GetMapping
+    @Operation(summary = "List BTN applications",
+        description = "Lists the caller's BTN applications, newest first. Active bypass-enabled applications include distinct IP addresses seen in the past hour. Credentials are supplied on creation and secret reset.")
+    @ApiResponse(responseCode = "200", description = "OK",
+        useReturnTypeSchema = true)
     public List<UserApplicationDto> list(@AuthenticationPrincipal SparkleUserDetails userDetails) {
         requirePrincipal(userDetails);
         var applications = userappService.getUserAppsByUserId(userDetails.getUserId())
@@ -79,16 +91,47 @@ public class UserApplicationApiController {
     }
 
     @GetMapping("/{appId}/bypass-ips")
+    @Operation(summary = "List BTN application bypass addresses",
+        description = "Lists the approved bypass addresses for an application owned by the current user.")
+    @ApiResponse(responseCode = "200", description = "OK",
+        useReturnTypeSchema = true)
+    @ApiResponse(responseCode = "403", description = "The application belongs to another account.",
+            content = @Content(mediaType = "application/json", schema = @Schema(ref = "#/components/schemas/ApiError")))
+    @ApiResponse(responseCode = "404", description = "The requested resource or application credential was not found.",
+            content = @Content(mediaType = "application/json", schema = @Schema(ref = "#/components/schemas/ApiError")))
     public List<com.ghostchu.btn.sparkle.service.UserApplicationBypassService.BypassIp> bypassIps(
+            @Parameter(name = "appId", in = ParameterIn.PATH,
+                description = "Public identifier of the BTN application.",
+                required = true,
+                schema = @Schema(type = "string"))
             @PathVariable String appId, @AuthenticationPrincipal SparkleUserDetails userDetails)
             throws UserApplicationNotFoundException, AccessDeniedException {
         return bypassService.list(requireOwnedApplication(appId,userDetails));
     }
 
     @PostMapping
-    public ApplicationCredentials create(@RequestBody CreateUserApplicationRequest request,
-                                         @AuthenticationPrincipal SparkleUserDetails userDetails,
-                                         HttpServletRequest servletRequest) {
+    @Operation(summary = "Create a BTN application",
+        description = "Creates a BTN application for the current user and returns its application credentials. Save the secret from the creation response.")
+    @ApiResponse(responseCode = "200", description = "OK",
+        useReturnTypeSchema = true)
+    @ApiResponse(responseCode = "400", description = "The application name is missing or exceeds 100 characters after trimming.",
+            content = @Content(mediaType = "application/json", schema = @Schema(ref = "#/components/schemas/ApiError")))
+    @ApiResponse(responseCode = "403", description = "The browser CSRF token is missing or invalid.",
+            content = @Content(mediaType = "application/json", schema = @Schema(ref = "#/components/schemas/ApiError")))
+    public ApplicationCredentials create(
+            @io.swagger.v3.oas.annotations.parameters.RequestBody(required = true,
+                content = @Content(mediaType = "application/json", schema = @Schema(implementation = CreateUserApplicationRequest.class),
+                    examples = {
+                        @ExampleObject(name = "request", value = """
+                        {
+                          "comment": "Home BTN client"
+                        }
+                        """)
+                    }))
+            @RequestBody CreateUserApplicationRequest request,
+            @AuthenticationPrincipal SparkleUserDetails userDetails,
+            HttpServletRequest servletRequest
+    ) {
         requirePrincipal(userDetails);
         String comment = request == null ? null : request.comment();
         if (comment == null || comment.isBlank()) {
@@ -106,17 +149,61 @@ public class UserApplicationApiController {
         return credentials(application);
     }
 
-    @PostMapping({"/{appId}/reset-secret", "/{appId}/resetAppSecret"})
-    public ApplicationCredentials resetSecret(@PathVariable String appId,
-                                              @AuthenticationPrincipal SparkleUserDetails userDetails)
+    @PostMapping("/{appId}/reset-secret")
+    @Operation(summary = "Reset a BTN application secret",
+        description = "Replaces the secret for a BTN application owned by the current user. Existing application clients must update their credential.")
+    @ApiResponse(responseCode = "200", description = "OK",
+        useReturnTypeSchema = true)
+    @ApiResponse(responseCode = "403", description = "The application belongs to another account or the browser CSRF token is invalid.",
+            content = @Content(mediaType = "application/json", schema = @Schema(ref = "#/components/schemas/ApiError")))
+    @ApiResponse(responseCode = "404", description = "No BTN application has the supplied identifier.",
+            content = @Content(mediaType = "application/json", schema = @Schema(ref = "#/components/schemas/ApiError")))
+    public ApplicationCredentials resetSecret(
+            @Parameter(name = "appId", in = ParameterIn.PATH,
+                description = "Public identifier of the BTN application.",
+                required = true,
+                schema = @Schema(type = "string"))
+            @PathVariable String appId,
+            @AuthenticationPrincipal SparkleUserDetails userDetails
+    )
             throws UserApplicationNotFoundException, AccessDeniedException {
         var application = requireOwnedApplication(appId, userDetails);
         return credentials(userappService.resetUserApplicationSecret(application.getId()));
     }
 
+    @PostMapping("/{appId}/resetAppSecret")
+    @Operation(summary = "Reset a BTN application secret using the legacy URL", deprecated = true,
+            description = "Compatibility alias for POST /api/ui/userapps/{appId}/reset-secret. The old secret stops working when reset succeeds.",
+            parameters = @Parameter(name = "appId", in = ParameterIn.PATH, required = true,
+                    description = "Public identifier of the BTN application."))
+    @ApiResponse(responseCode = "200", description = "The new BTN application credentials.", useReturnTypeSchema = true)
+    @ApiResponse(responseCode = "403", description = "The application belongs to another account or the browser CSRF token is invalid.",
+            content = @Content(mediaType = "application/json", schema = @Schema(ref = "#/components/schemas/ApiError")))
+    @ApiResponse(responseCode = "404", description = "No BTN application has the supplied identifier.",
+            content = @Content(mediaType = "application/json", schema = @Schema(ref = "#/components/schemas/ApiError")))
+    public ApplicationCredentials resetAppSecret(@PathVariable String appId,
+                                                 @AuthenticationPrincipal SparkleUserDetails userDetails)
+            throws UserApplicationNotFoundException, AccessDeniedException {
+        return resetSecret(appId, userDetails);
+    }
+
     @DeleteMapping("/{appId}")
-    public void delete(@PathVariable String appId,
-                       @AuthenticationPrincipal SparkleUserDetails userDetails)
+    @Operation(summary = "Delete your BTN application",
+        description = "Deletes a BTN application owned by the caller.")
+    @ApiResponse(responseCode = "200", description = "OK",
+        content = @Content)
+    @ApiResponse(responseCode = "403", description = "The application belongs to another account or the browser CSRF token is invalid.",
+            content = @Content(mediaType = "application/json", schema = @Schema(ref = "#/components/schemas/ApiError")))
+    @ApiResponse(responseCode = "404", description = "The requested resource or application credential was not found.",
+            content = @Content(mediaType = "application/json", schema = @Schema(ref = "#/components/schemas/ApiError")))
+    public void delete(
+            @Parameter(name = "appId", in = ParameterIn.PATH,
+                description = "Public identifier of the BTN application.",
+                required = true,
+                schema = @Schema(type = "string"))
+            @PathVariable String appId,
+            @AuthenticationPrincipal SparkleUserDetails userDetails
+    )
             throws UserApplicationNotFoundException, AccessDeniedException {
         var application = requireOwnedApplication(appId, userDetails);
         userappService.deleteUserAppById(application.getId());

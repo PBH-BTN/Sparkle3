@@ -5,6 +5,12 @@ import com.ghostchu.btn.sparkle.controller.ui.banhistory.dto.BanHistoryQueryDto;
 import com.ghostchu.btn.sparkle.controller.ui.banhistory.dto.BanHistoryResponseDto;
 import com.ghostchu.btn.sparkle.entity.BanHistory;
 import com.ghostchu.btn.sparkle.service.IBanHistoryService;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.media.Content;
+import io.swagger.v3.oas.annotations.media.ExampleObject;
+import io.swagger.v3.oas.annotations.media.Schema;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
+import io.swagger.v3.oas.annotations.tags.Tag;
 import lombok.AllArgsConstructor;
 import lombok.Data;
 import lombok.NoArgsConstructor;
@@ -18,6 +24,7 @@ import java.util.List;
  * RESTful API for querying ban history data
  */
 @RestController
+@Tag(name = "Ban history")
 @RequestMapping("/api/banhistory")
 public class BanHistoryApiController {
 
@@ -28,7 +35,28 @@ public class BanHistoryApiController {
      * Query ban history with filters and pagination
      */
     @PostMapping("/query")
-    public BanHistoryPageResponse queryBanHistory(@RequestBody BanHistoryQueryDto queryDto) {
+    @Operation(summary = "Search ban history",
+        description = "Searches bans over the selected inclusive period, defaulting to the last seven days. The maximum range is three calendar months. The response includes the actual date bounds in appliedFilters. Without explicit filters, records are returned and total and pages are zero because the server skips counting.")
+    @ApiResponse(responseCode = "200", description = "OK",
+        useReturnTypeSchema = true)
+    @ApiResponse(responseCode = "400", description = "The JSON body is invalid or the ban time range is reversed or longer than three months.",
+            content = @Content(mediaType = "application/json", schema = @Schema(ref = "#/components/schemas/ApiError")))
+    public BanHistoryPageResponse queryBanHistory(
+            @io.swagger.v3.oas.annotations.parameters.RequestBody(required = true,
+                content = @Content(mediaType = "application/json", schema = @Schema(implementation = BanHistoryQueryDto.class),
+                    examples = {
+                        @ExampleObject(name = "request", value = """
+                        {
+                          "page": 1,
+                          "peerIp": "192.0.2.0/24",
+                          "size": 20,
+                          "sortBy": "populate_time",
+                          "sortOrder": "desc"
+                        }
+                        """)
+                    }))
+            @RequestBody BanHistoryQueryDto queryDto
+    ) {
         var result = banHistoryService.queryBanHistory(queryDto);
         IPage<BanHistory> page = result.page();
         
@@ -50,6 +78,10 @@ public class BanHistoryApiController {
      * Get dropdown options for filters
      */
     @GetMapping("/options")
+    @Operation(summary = "List ban-history module filters",
+        description = "Returns distinct non-null ban module names in ascending order. Use a returned value as the exact moduleName filter in POST /api/banhistory/query.")
+    @ApiResponse(responseCode = "200", description = "OK",
+        useReturnTypeSchema = true)
     public FilterOptions getFilterOptions() {
         return new FilterOptions(
                 banHistoryService.getDistinctModuleNames()
@@ -60,11 +92,17 @@ public class BanHistoryApiController {
     @AllArgsConstructor
     @NoArgsConstructor
     public static class BanHistoryPageResponse {
+        @Schema(description = "Results on the current page.")
         private List<BanHistoryResponseDto> records;
+        @Schema(description = "One-based page number returned by the server.")
         private long current;
+        @Schema(description = "Maximum number of records on one page.")
         private long size;
+        @Schema(description = "Total matching records across all pages.")
         private long total;
+        @Schema(description = "Total number of available pages.")
         private long pages;
+        @Schema(description = "Applied Filters.")
         private IBanHistoryService.TimeRange appliedFilters;
     }
 
@@ -72,6 +110,7 @@ public class BanHistoryApiController {
     @AllArgsConstructor
     @NoArgsConstructor
     public static class FilterOptions {
+        @Schema(description = "Module Names.")
         private List<String> moduleNames;
     }
 }

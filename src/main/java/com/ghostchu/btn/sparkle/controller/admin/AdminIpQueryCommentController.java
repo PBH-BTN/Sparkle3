@@ -8,6 +8,14 @@ import com.ghostchu.btn.sparkle.controller.admin.dto.IpQueryCommentAdminModels.A
 import com.ghostchu.btn.sparkle.exception.BusinessException;
 import com.ghostchu.btn.sparkle.security.SparkleUserDetails;
 import com.ghostchu.btn.sparkle.service.ipquery.IpQueryCommentAdminService;
+import io.swagger.v3.oas.annotations.media.Content;
+import io.swagger.v3.oas.annotations.media.ExampleObject;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.Parameter;
+import io.swagger.v3.oas.annotations.media.Content;
+import io.swagger.v3.oas.annotations.media.Schema;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
+import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.servlet.http.HttpServletRequest;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -22,18 +30,37 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 @RestController
+@Tag(name = "IP query comment administration")
 @RequestMapping("/api/admin/ip-query-comments")
 @RequiredArgsConstructor
 public class AdminIpQueryCommentController {
     private final IpQueryCommentAdminService commentService;
 
+    @Operation(
+            summary = "List IP query comments for moderation",
+            description = "Searches comment contents and IDs. The scope filter matches comments on networks contained in "
+                    + "the supplied IP address or CIDR."
+    )
+    @ApiResponse(responseCode = "200", description = "Page of comments and their current moderation state.",
+            useReturnTypeSchema = true)
+    @ApiResponse(responseCode = "400",
+            description = "The IP scope or moderation status is invalid.",
+            content = @Content(mediaType = "application/json",
+                    schema = @Schema(ref = "#/components/schemas/ApiError")))
     @GetMapping
     public PageResult<AdminCommentRow> list(
+            @Parameter(description = "One-based page number.")
             @RequestParam(defaultValue = "1") int page,
+            @Parameter(description = "Requested page size. The effective size is between 1 and 100.")
             @RequestParam(defaultValue = "20") int size,
+            @Parameter(description = "Partial content match, or an exact numeric comment ID.")
             @RequestParam(defaultValue = "") String keyword,
+            @Parameter(description = "Comment scope, as a single IPv4/IPv6 address or CIDR.")
             @RequestParam(defaultValue = "") String scope,
+            @Parameter(description = "Optional moderation state. Accepted values are PENDING, APPROVED, REJECTED, and "
+                    + "FAILED.")
             @RequestParam(defaultValue = "") String status,
+            @Parameter(description = "Include soft-deleted comments when true.")
             @RequestParam(defaultValue = "false") boolean includeDeleted
     ) throws BusinessException {
         return commentService.list(
@@ -46,14 +73,56 @@ public class AdminIpQueryCommentController {
         );
     }
 
+    @Operation(
+            summary = "Read an IP query comment and revisions",
+            description = "Returns the current comment and its previous revisions."
+    )
+    @ApiResponse(responseCode = "200", description = "The current comment and previous revisions.",
+            useReturnTypeSchema = true)
+    @ApiResponse(responseCode = "404",
+            description = "The IP query comment does not exist.",
+            content = @Content(mediaType = "application/json",
+                    schema = @Schema(ref = "#/components/schemas/ApiError")))
     @GetMapping("/{id}")
-    public AdminCommentDetail detail(@PathVariable long id)
+    public AdminCommentDetail detail(
+            @Parameter(description = "Numeric IP query comment ID.", required = true)
+            @PathVariable long id
+    )
             throws BusinessException {
         return commentService.detail(id);
     }
 
+    @Operation(
+            summary = "Create an IP query comment",
+            description = "Creates a comment in the selected IP scope. An omitted author uses the system identity. An "
+                    + "omitted moderation status defaults to APPROVED."
+    )
+    @ApiResponse(responseCode = "200", description = "The created comment and its revision history.",
+            useReturnTypeSchema = true)
+    @ApiResponse(responseCode = "400",
+            description = "The IP scope, author identifier, comment text, or requested moderation state is invalid.",
+            content = @Content(mediaType = "application/json",
+                    schema = @Schema(ref = "#/components/schemas/ApiError")))
+    @ApiResponse(responseCode = "404",
+            description = "The selected author does not exist.",
+            content = @Content(mediaType = "application/json",
+                    schema = @Schema(ref = "#/components/schemas/ApiError")))
+    @ApiResponse(responseCode = "409",
+            description = "The requested moderation status is PENDING and AI moderation is disabled.",
+            content = @Content(mediaType = "application/json",
+                    schema = @Schema(ref = "#/components/schemas/ApiError")))
     @PostMapping
     public AdminCommentDetail create(
+            @io.swagger.v3.oas.annotations.parameters.RequestBody(
+                    required = true,
+                    content = @Content(mediaType = "application/json",
+                            examples = @ExampleObject(name = "request", summary = "Example request", value = """
+                    {
+                      "network": "192.0.2.0/24",
+                      "content": "This reserved network is included for documentation.",
+                      "moderationStatus": "APPROVED"
+                    }
+                    """)))
             @RequestBody AdminCommentCreateRequest request,
             @AuthenticationPrincipal SparkleUserDetails principal,
             HttpServletRequest httpRequest
@@ -66,9 +135,40 @@ public class AdminIpQueryCommentController {
         );
     }
 
+    @Operation(
+            summary = "Update an IP query comment",
+            description = "Changes comment content or moderation status. Include the last known revision to detect "
+                    + "concurrent edits."
+    )
+    @ApiResponse(responseCode = "200", description = "The updated comment and its revision history.",
+            useReturnTypeSchema = true)
+    @ApiResponse(responseCode = "400",
+            description = "The submitted text or requested moderation state is invalid.",
+            content = @Content(mediaType = "application/json",
+                    schema = @Schema(ref = "#/components/schemas/ApiError")))
+    @ApiResponse(responseCode = "404",
+            description = "The IP query comment does not exist.",
+            content = @Content(mediaType = "application/json",
+                    schema = @Schema(ref = "#/components/schemas/ApiError")))
+    @ApiResponse(responseCode = "409",
+            description = "The comment is deleted, its revision changed, or AI moderation is disabled for the "
+                    + "requested PENDING state.",
+            content = @Content(mediaType = "application/json",
+                    schema = @Schema(ref = "#/components/schemas/ApiError")))
     @PutMapping("/{id}")
     public AdminCommentDetail update(
+            @Parameter(description = "Numeric IP query comment ID.", required = true)
             @PathVariable long id,
+            @io.swagger.v3.oas.annotations.parameters.RequestBody(
+                    required = true,
+                    content = @Content(mediaType = "application/json",
+                            examples = @ExampleObject(name = "request", summary = "Example request", value = """
+                    {
+                      "content": "This block is reserved for documentation and examples.",
+                      "moderationStatus": "APPROVED",
+                      "revision": 3
+                    }
+                    """)))
             @RequestBody AdminCommentUpdateRequest request,
             @AuthenticationPrincipal SparkleUserDetails principal,
             HttpServletRequest httpRequest
@@ -82,24 +182,61 @@ public class AdminIpQueryCommentController {
         );
     }
 
+    @Operation(
+            summary = "Soft-delete an IP query comment",
+            description = "Soft-deletes the comment and returns its updated detail. Administrators can restore it."
+    )
+    @ApiResponse(responseCode = "200", description = "The comment with its deletion state updated.",
+            useReturnTypeSchema = true)
+    @ApiResponse(responseCode = "404",
+            description = "The IP query comment does not exist.",
+            content = @Content(mediaType = "application/json",
+                    schema = @Schema(ref = "#/components/schemas/ApiError")))
     @DeleteMapping("/{id}")
     public AdminCommentDetail delete(
+            @Parameter(description = "Numeric IP query comment ID.", required = true)
             @PathVariable long id,
             @AuthenticationPrincipal SparkleUserDetails principal
     ) throws BusinessException {
         return commentService.delete(principal.getUserId(), id);
     }
 
+    @Operation(
+            summary = "Restore a deleted IP query comment",
+            description = "Restores a soft-deleted comment and returns the current detail."
+    )
+    @ApiResponse(responseCode = "200", description = "The restored comment with its current moderation status.",
+            useReturnTypeSchema = true)
+    @ApiResponse(responseCode = "404",
+            description = "The IP query comment does not exist.",
+            content = @Content(mediaType = "application/json",
+                    schema = @Schema(ref = "#/components/schemas/ApiError")))
     @PostMapping("/{id}/restore")
     public AdminCommentDetail restore(
+            @Parameter(description = "Numeric IP query comment ID.", required = true)
             @PathVariable long id,
             @AuthenticationPrincipal SparkleUserDetails principal
     ) throws BusinessException {
         return commentService.restore(principal.getUserId(), id);
     }
 
+    @Operation(
+            summary = "Queue an IP query comment for another review",
+            description = "Queues the current revision for another AI moderation review."
+    )
+    @ApiResponse(responseCode = "200", description = "The comment with the updated moderation review status.",
+            useReturnTypeSchema = true)
+    @ApiResponse(responseCode = "404",
+            description = "The IP query comment does not exist.",
+            content = @Content(mediaType = "application/json",
+                    schema = @Schema(ref = "#/components/schemas/ApiError")))
+    @ApiResponse(responseCode = "409",
+            description = "The comment is deleted or AI moderation is disabled.",
+            content = @Content(mediaType = "application/json",
+                    schema = @Schema(ref = "#/components/schemas/ApiError")))
     @PostMapping("/{id}/reaudit")
     public AdminCommentDetail reaudit(
+            @Parameter(description = "Numeric IP query comment ID.", required = true)
             @PathVariable long id,
             @AuthenticationPrincipal SparkleUserDetails principal
     ) throws BusinessException {

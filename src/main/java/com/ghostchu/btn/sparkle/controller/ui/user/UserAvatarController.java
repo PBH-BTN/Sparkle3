@@ -8,6 +8,14 @@ import com.ghostchu.btn.sparkle.service.UserPrivacyService;
 import com.ghostchu.btn.sparkle.service.UserPrivacySettings;
 import com.ghostchu.btn.sparkle.util.ImageBlurUtil;
 import com.google.common.hash.Hashing;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.Parameter;
+import io.swagger.v3.oas.annotations.enums.ParameterIn;
+import io.swagger.v3.oas.annotations.headers.Header;
+import io.swagger.v3.oas.annotations.media.Content;
+import io.swagger.v3.oas.annotations.media.ExampleObject;
+import io.swagger.v3.oas.annotations.media.Schema;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import lombok.extern.slf4j.Slf4j;
 import org.jetbrains.annotations.NotNull;
 import org.springframework.http.CacheControl;
@@ -15,8 +23,8 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
-import org.springframework.stereotype.Controller;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.client.RestTemplate;
 import org.springframework.web.context.request.WebRequest;
@@ -30,7 +38,7 @@ import java.io.InputStream;
 import java.net.URI;
 
 @Slf4j
-@Controller
+@RestController
 public class UserAvatarController {
     private static final CacheControl AVATAR_CACHE_CONTROL =
             CacheControl.noCache().cachePrivate();
@@ -56,10 +64,74 @@ public class UserAvatarController {
     }
 
     @NotNull
+    @Operation(
+            summary = "Resolve a user's visible avatar",
+            description = "Returns the avatar allowed by the target account's visibility settings. Viewing your own account redirects to its "
+                    + "original avatar. Other accounts may receive a redirect to the original avatar or anonymous placeholder, or a JPEG "
+                    + "blurred by Sparkle. Conditional requests can reuse a cached blurred image.",
+            parameters = {
+                @Parameter(
+                    name = "If-None-Match",
+                    in = ParameterIn.HEADER,
+                    description = "Previously received avatar ETag.",
+                    schema = @Schema(type = "string"),
+                    example = "\"example-avatar-etag\"")
+            })
+    @ApiResponse(
+            responseCode = "200",
+            description = "A blurred JPEG when the user's privacy settings allow it.",
+            content = @Content(mediaType = "image/jpeg", schema = @Schema(type = "string", format = "binary"),
+                    examples = @ExampleObject(name = "binaryBody", summary = "Sample binary body",
+                            description = "This data URL carries a sample JPEG. The endpoint sends the raw bytes.",
+                            externalValue = "data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAgGBgcGBQgHBwcJCQgKDBQNDAsLDBkSEw8UHRofHh0aH"
+                                    + "BwgJC4nICIsIxwcKDcpLDAxNDQ0Hyc5PTgyPC4zNDL/wAALCAABAAEBAREA/8QAFAABAAAAAAAAAAAAAAAAAAAAAP/EABQQAQAAA"
+                                    + "AAAAAAAAAAAAAAAAAD/2gAIAQEAAD8AP//Z")),
+            headers = {
+              @Header(
+                name = "Cache-Control",
+                description = "A cached blurred avatar requires private revalidation.",
+                schema = @Schema(type = "string", example = "no-cache, private")),
+              @Header(
+                name = "ETag",
+                description = "Strong validator for the blurred image.",
+                schema = @Schema(type = "string", example = "\"example-avatar-etag\""))
+            })
+    @ApiResponse(
+            responseCode = "302",
+            description = "Redirects to the visible original avatar, anonymous placeholder, or login page.",
+            content = @Content,
+            headers = @Header(
+                name = "Location",
+                description = "Redirect target URI.",
+                schema = @Schema(type = "string", format = "uri-reference", example = "/img/anonymous-user.png")))
+    @ApiResponse(
+            responseCode = "304",
+            description = "The cached blurred avatar is current. No body is returned.",
+            content = @Content,
+            headers = {
+              @Header(
+                name = "Cache-Control",
+                description = "A cached blurred avatar requires private revalidation.",
+                schema = @Schema(type = "string", example = "no-cache, private")),
+              @Header(
+                name = "ETag",
+                description = "Strong validator for the blurred image.",
+                schema = @Schema(type = "string", example = "\"example-avatar-etag\""))
+            })
+    @ApiResponse(responseCode = "404", description = "The account was not found.", content = @Content)
     @GetMapping("/user/avatar/{uid}")
-    public ResponseEntity<?> proxyUserAvatar(@AuthenticationPrincipal SparkleUserDetails userDetails,
-                                             @PathVariable("uid") Long userId,
-                                             WebRequest webRequest) throws IOException {
+    public ResponseEntity<?> proxyUserAvatar(
+            @AuthenticationPrincipal SparkleUserDetails userDetails,
+            @Parameter(
+                name = "uid",
+                in = ParameterIn.PATH,
+                description = "Sparkle account identifier.",
+                required = true,
+                schema = @Schema(type = "integer", format = "int64"),
+                example = "1")
+            @PathVariable("uid") Long userId,
+            WebRequest webRequest
+    ) throws IOException {
         if (userId == null) {
             return ResponseEntity.badRequest().build();
         }

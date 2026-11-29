@@ -1,81 +1,38 @@
 package com.ghostchu.btn.sparkle.openapi;
 
-import com.fasterxml.jackson.core.type.TypeReference;
-import io.swagger.v3.core.util.Json31;
 import io.swagger.v3.oas.models.OpenAPI;
 import io.swagger.v3.oas.models.Operation;
 import io.swagger.v3.oas.models.examples.Example;
 import io.swagger.v3.oas.models.media.Content;
-import org.springframework.core.io.ClassPathResource;
 
-import java.io.IOException;
-import java.io.UncheckedIOException;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 
 final class OpenApiExamples {
-    private static final List<String> REQUEST_EXAMPLE_FILES = List.of(
-            "openapi-admin-config-examples.json", "openapi-admin-operations-examples.json");
-    // An XZ archive containing two lines of CSV, and a one-pixel grayscale JPEG.
-    private static final String CSV_ARCHIVE = "/Td6WFoAAATm1rRGAgAhARYAAAB0L+WjAQAZZGF5LGJ5dGVzCjIw"
-            + "MjYtMDYtMDEsMTAyNAoAAABYPPuuGPezogABMhogGJQwH7bzfQEAAAAABFla";
-    private static final String AVATAR = "/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAgGBgcGBQgHBwcJCQgKDBQN"
-            + "DAsLDBkSEw8UHRofHh0aHBwgJC4nICIsIxwcKDcpLDAxNDQ0Hyc5PTgyPC4zNDL/wAALCAABAAEBAREA"
-            + "/8QAFAABAAAAAAAAAAAAAAAAAAAAAP/EABQQAQAAAAAAAAAAAAAAAAAAAAD/2gAIAQEAAD8AP//Z";
-
     private OpenApiExamples() {
     }
 
     static void customize(OpenAPI document) {
         var values = new OpenApiExampleValues(document.getComponents().getSchemas());
-        var requests = readRequestExamples();
-        document.getPaths().forEach((path, item) -> item.readOperationsMap().forEach((method, operation) -> {
-            var requestExample = requests.get(method.name().toLowerCase(Locale.ROOT) + " " + path);
-            documentOperation(path, operation, values, requestExample);
-        }));
+        document.getPaths().values().forEach(item ->
+                item.readOperations().forEach(operation -> documentOperation(operation, values)));
     }
 
-    private static Map<String, Object> readRequestExamples() {
-        Map<String, Object> examples = new LinkedHashMap<>();
-        for (String file : REQUEST_EXAMPLE_FILES) {
-            try (var content = new ClassPathResource(file).getInputStream()) {
-                Map<String, Object> payloads = Json31.mapper().readValue(content, new TypeReference<>() {});
-                payloads.forEach((operation, example) -> {
-                    if (examples.putIfAbsent(operation, example) != null) {
-                        throw new IllegalStateException("Duplicate OpenAPI request example: " + operation);
-                    }
-                });
-            } catch (IOException e) {
-                throw new UncheckedIOException("Cannot load OpenAPI request examples from " + file, e);
-            }
-        }
-        return examples;
-    }
-
-    private static void documentOperation(String path, Operation operation, OpenApiExampleValues values, Object requestExample) {
+    private static void documentOperation(Operation operation, OpenApiExampleValues values) {
         if (operation.getParameters() != null) {
             operation.getParameters().forEach(parameter -> {
                 if (parameter.getExample() == null && empty(parameter.getExamples())) {
-                    Object example = parameterValue(path, parameter.getName());
-                    parameter.setExample(example != null ? example : values.value(parameter.getSchema(), parameter.getName(), true));
+                    parameter.setExample(values.value(parameter.getSchema(), parameter.getName(), true));
                 }
             });
         }
         if (operation.getRequestBody() != null) {
-            var content = operation.getRequestBody().getContent();
-            if (requestExample != null) {
-                var json = content.get("application/json");
-                if (json == null) throw new IllegalStateException("No JSON request body for " + operation.getOperationId());
-                json.addExamples("request", new Example().summary("Example request").value(requestExample));
-            }
-            documentContent(content, values, true, null, null);
-        } else if (requestExample != null) {
-            throw new IllegalStateException("No request body for " + operation.getOperationId());
+            documentContent(operation.getRequestBody().getContent(), values, true, null);
         }
         operation.getResponses().forEach((status, response) -> {
-            documentContent(response.getContent(), values, false, status, response.getDescription());
+            documentContent(response.getContent(), values, false, response.getDescription());
             if (response.getHeaders() != null) {
                 response.getHeaders().forEach((name, header) -> {
                     if (header.getExample() == null && empty(header.getExamples())) {
@@ -90,13 +47,15 @@ final class OpenApiExamples {
     }
 
     private static void documentContent(Content content, OpenApiExampleValues values, boolean request,
-                                        String status, String description) {
+                                        String description) {
         if (content == null) return;
         content.forEach((mime, media) -> {
             if (media.getExample() != null || !empty(media.getExamples()) || media.getSchema() == null) return;
             var schema = media.getSchema();
             if ("binary".equals(schema.getFormat())) {
-                media.addExamples("binaryBody", binaryExample(mime, status));
+                media.addExamples("binaryBody", new Example().summary("Binary response")
+                        .description("The response body contains raw bytes.")
+                        .value("Binary " + mime + " body"));
                 return;
             }
             if (("#/components/schemas/" + OpenApiConfiguration.ERROR_SCHEMA).equals(schema.get$ref())) {
@@ -119,22 +78,6 @@ final class OpenApiExamples {
         });
     }
 
-    private static Example binaryExample(String mime, String status) {
-        var example = new Example().summary("Sample binary body")
-                .description("The server sends raw bytes. The embedded example uses a data URL to carry the sample bytes.");
-        if ("application/x-xz".equals(mime)) {
-            String sample = CSV_ARCHIVE;
-            if ("206".equals(status)) {
-                var bytes = java.util.Base64.getDecoder().decode(sample);
-                sample = java.util.Base64.getEncoder().encodeToString(java.util.Arrays.copyOf(bytes, 32));
-                example.setDescription("The first 32 compressed bytes of the complete sample archive.");
-            }
-            return example.externalValue("data:" + mime + ";base64," + sample);
-        }
-        if ("image/jpeg".equals(mime)) return example.externalValue("data:" + mime + ";base64," + AVATAR);
-        return example.value("Binary " + mime + " body");
-    }
-
     private static void addVariants(List<io.swagger.v3.oas.models.media.Schema> variants,
                                     io.swagger.v3.oas.models.media.MediaType media,
                                     OpenApiExampleValues values, boolean request) {
@@ -144,18 +87,6 @@ final class OpenApiExamples {
                     .summary(variant.getDescription() == null ? "Payload variant " + (i + 1) : variant.getDescription())
                     .value(values.value(variant, "body", request)));
         }
-    }
-
-    private static Object parameterValue(String path, String name) {
-        if (path.equals("/api/admin/btn/groups/{group}") && name.equals("group")) return "reporting";
-        if (path.equals("/api/admin/modules/{id}") && name.equals("id")) return "points-dynamic";
-        if (path.startsWith("/api/admin/memberships") && name.equals("provider")) return "AFDIAN";
-        if (path.startsWith("/api/ui/memberships") && name.equals("provider")) return "afdian";
-        if (path.startsWith("/api/admin/storage/hypertables/")) {
-            if (name.equals("schema")) return "public";
-            if (name.equals("table")) return "ban_history";
-        }
-        return null;
     }
 
     private static Object headerValue(String status, String name, String description, Object fallback) {

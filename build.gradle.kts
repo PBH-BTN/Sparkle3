@@ -181,7 +181,16 @@ tasks.register<JavaExec>("runAdminBrowserTest") {
     maxHeapSize = "1024m"
 }
 
-// Generate both OpenAPI formats from the real MVC mappings without starting backing services.
+val openApiViewer = configurations.create("openApiViewer") {
+    isCanBeConsumed = false
+    isTransitive = false
+}
+
+dependencies {
+    add(openApiViewer.name, "org.webjars.npm:redoc:2.5.4")
+}
+
+// Export the OpenAPI contract and its offline viewer without starting backing services.
 tasks.register<Test>("generateOpenApi") {
     group = "documentation"
     description = "Exports the current HTTP API contract to build/openapi."
@@ -193,6 +202,10 @@ tasks.register<Test>("generateOpenApi") {
         includeTestsMatching("com.ghostchu.btn.sparkle.openapi.OpenApiDocumentTest")
     }
     val destination = layout.buildDirectory.dir("openapi")
-    outputs.files(destination.map { listOf(it.file("openapi.json"), it.file("openapi.yaml")) })
+    outputs.files(destination.map { listOf(it.file("openapi.json"), it.file("openapi.yaml"), it.file("openapi.html")) })
+    inputs.files(openApiViewer)
     systemProperty("sparkle.openapi.output", destination.get().asFile.absolutePath)
+    doFirst {
+        systemProperty("sparkle.openapi.viewer", openApiViewer.singleFile.absolutePath)
+    }
 }

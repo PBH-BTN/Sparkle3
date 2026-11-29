@@ -15,6 +15,11 @@ import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.ghostchu.btn.sparkle.entity.User;
 import com.ghostchu.btn.sparkle.service.dto.UserSwarmStatisticTrackRankingDto;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.media.Content;
+import io.swagger.v3.oas.annotations.media.Schema;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
+import io.swagger.v3.oas.annotations.tags.Tag;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -28,6 +33,7 @@ import java.util.List;
 import java.util.Map;
 
 @RestController
+@Tag(name = "Ranking")
 @RequestMapping("/api/ui/ranking")
 @RequiredArgsConstructor
 public class RankingApiController {
@@ -37,6 +43,12 @@ public class RankingApiController {
     private final UserPrivacyService privacyService;
 
     @GetMapping
+    @Operation(summary = "Read the traffic contributor leaderboard",
+        description = "Returns up to 500 ranked traffic contributors, with a separate entry for the caller when available. Name and avatar visibility are applied to ranked entries.")
+    @ApiResponse(responseCode = "200", description = "OK",
+        useReturnTypeSchema = true)
+    @ApiResponse(responseCode = "404", description = "The instance has disabled swarm statistics.",
+            content = @Content(mediaType = "application/json", schema = @Schema(ref = "#/components/schemas/ApiError")))
     public RankingResponse ranking(@AuthenticationPrincipal SparkleUserDetails userDetails)
             throws BusinessException {
         if (!adminConfigService.get().swarmStatisticsEnabled()) {
@@ -89,6 +101,10 @@ public class RankingApiController {
     }
 
     @GetMapping("/points")
+    @Operation(summary = "Read the points leaderboard",
+        description = "Returns up to 500 non-system accounts ordered by points descending and account ID ascending. Display names and avatars respect profile visibility. The separate self entry is included when the caller publishes their points.")
+    @ApiResponse(responseCode = "200", description = "OK",
+        useReturnTypeSchema = true)
     public PointsRankingResponse pointsRanking(
             @AuthenticationPrincipal SparkleUserDetails userDetails
     ) {

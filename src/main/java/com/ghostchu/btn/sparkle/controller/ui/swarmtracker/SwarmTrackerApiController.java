@@ -8,6 +8,12 @@ import com.ghostchu.btn.sparkle.entity.SwarmTracker;
 import com.ghostchu.btn.sparkle.service.ISwarmTrackerService;
 import com.ghostchu.btn.sparkle.service.ITorrentService;
 import com.ghostchu.btn.sparkle.util.InfoHashUtil;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.media.Content;
+import io.swagger.v3.oas.annotations.media.ExampleObject;
+import io.swagger.v3.oas.annotations.media.Schema;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
+import io.swagger.v3.oas.annotations.tags.Tag;
 import lombok.AllArgsConstructor;
 import lombok.Data;
 import lombok.NoArgsConstructor;
@@ -23,6 +29,7 @@ import java.util.List;
  * RESTful API for querying swarm tracker data
  */
 @RestController
+@Tag(name = "Swarm Tracker")
 @RequestMapping("/api/swarmtracker")
 public class SwarmTrackerApiController {
 
@@ -36,7 +43,29 @@ public class SwarmTrackerApiController {
      * Query swarm tracker with filters and pagination
      */
     @PostMapping("/query")
-    public SwarmTrackerPageResponse querySwarmTracker(@RequestBody SwarmTrackerQueryDto queryDto) {
+    @Operation(summary = "Search swarm observations",
+        description = "Searches reported observations by torrent, peer, traffic, progress and time filters. An unknown info hash yields an empty page. Without explicit filters the server skips counting, so total and pages are zero even when records are returned.")
+    @ApiResponse(responseCode = "200", description = "OK",
+        useReturnTypeSchema = true)
+    @ApiResponse(responseCode = "400", description = "The request body is missing or invalid.",
+            content = @Content(mediaType = "application/json", schema = @Schema(ref = "#/components/schemas/ApiError")))
+    public SwarmTrackerPageResponse querySwarmTracker(
+            @io.swagger.v3.oas.annotations.parameters.RequestBody(required = true,
+                content = @Content(mediaType = "application/json", schema = @Schema(implementation = SwarmTrackerQueryDto.class),
+                    examples = {
+                        @ExampleObject(name = "request", value = """
+                        {
+                          "fromPeerTraffic": 1048576,
+                          "page": 1,
+                          "peerIp": "2001:db8::/32",
+                          "size": 20,
+                          "sortBy": "last_time_seen",
+                          "sortOrder": "desc"
+                        }
+                        """)
+                    }))
+            @RequestBody SwarmTrackerQueryDto queryDto
+    ) {
         // 限制页大小
         int pageSize = queryDto.getSize();
         if (pageSize > 100) {
@@ -115,10 +144,15 @@ public class SwarmTrackerApiController {
     @AllArgsConstructor
     @NoArgsConstructor
     public static class SwarmTrackerPageResponse {
+        @Schema(description = "Results on the current page.")
         private List<SwarmTrackerDto> records;
+        @Schema(description = "One-based page number returned by the server.")
         private long current;
+        @Schema(description = "Maximum number of records on one page.")
         private long size;
+        @Schema(description = "Total matching records across all pages.")
         private long total;
+        @Schema(description = "Total number of available pages.")
         private long pages;
     }
 }

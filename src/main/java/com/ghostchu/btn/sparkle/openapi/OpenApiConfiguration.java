@@ -2,15 +2,6 @@ package com.ghostchu.btn.sparkle.openapi;
 
 import com.fasterxml.jackson.dataformat.yaml.YAMLFactory;
 import com.fasterxml.jackson.dataformat.yaml.YAMLGenerator;
-import com.ghostchu.btn.sparkle.controller.debug.AnalyseServiceDebugController;
-import com.ghostchu.btn.sparkle.controller.debug.BanHistoryDebugController;
-import com.ghostchu.btn.sparkle.controller.debug.GithubSyncDebugController;
-import com.ghostchu.btn.sparkle.controller.debug.MyIPDebugController;
-import com.ghostchu.btn.sparkle.controller.debug.StatisticsRefreshDebugController;
-import com.ghostchu.btn.sparkle.controller.debug.SwarmTrackerDebugController;
-import com.ghostchu.btn.sparkle.controller.debug.UserSwarmStatisticDebugController;
-import com.ghostchu.btn.sparkle.controller.debug.UserappsHeartbeatDebugController;
-import com.ghostchu.btn.sparkle.controller.ui.user.UserAvatarController;
 import io.swagger.v3.oas.models.Components;
 import io.swagger.v3.oas.models.OpenAPI;
 import io.swagger.v3.oas.models.info.Info;
@@ -56,13 +47,7 @@ public class OpenApiConfiguration {
     static final String ERROR_SCHEMA = "ApiError";
 
     static {
-        // These MVC controllers return bodies directly even though they are not annotated @RestController.
-        SpringDocUtils.getConfig()
-                .addRequestWrapperToIgnore(CsrfToken.class, HttpSession.class)
-                .addRestControllers(AnalyseServiceDebugController.class, BanHistoryDebugController.class,
-                        GithubSyncDebugController.class, MyIPDebugController.class, StatisticsRefreshDebugController.class,
-                        SwarmTrackerDebugController.class, UserSwarmStatisticDebugController.class,
-                        UserappsHeartbeatDebugController.class, UserAvatarController.class);
+        SpringDocUtils.getConfig().addRequestWrapperToIgnore(CsrfToken.class, HttpSession.class);
     }
 
     @Bean
@@ -126,16 +111,19 @@ public class OpenApiConfiguration {
 
     @Bean
     OperationCustomizer sparkleOperationDocumentation() {
-        return OpenApiOperationDetails::customize;
+        return OpenApiSourceAnnotations::customizeOperation;
+    }
+
+    @Bean
+    io.swagger.v3.core.converter.ModelConverter sparkleEnumDescriptions() {
+        return OpenApiSourceAnnotations::resolveEnum;
     }
 
     @Bean
     OpenApiCustomizer sparkleApiDocumentation() {
         return document -> {
-            OpenApiRouteDetails.customize(document);
-            OpenApiAdminDetails.customize(document);
-            OpenApiWireModels.customize(document);
-            OpenApiFieldDetails.customize(document);
+            OpenApiHttpConventions.customize(document);
+            document.getComponents().getSchemas().values().forEach(OpenApiSourceAnnotations::normalizeModelEnums);
             OpenApiExamples.customize(document);
         };
     }

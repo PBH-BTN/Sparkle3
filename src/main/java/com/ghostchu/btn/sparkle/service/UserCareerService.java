@@ -5,6 +5,7 @@ import com.ghostchu.btn.sparkle.controller.ui.dto.UiModels.LifetimeTraffic;
 import com.ghostchu.btn.sparkle.exception.BusinessException;
 import com.ghostchu.btn.sparkle.mapper.UserCareerMapper;
 import com.ghostchu.btn.sparkle.mapper.UserLifetimeTrafficMapper;
+import io.swagger.v3.oas.annotations.media.Schema;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import java.time.OffsetDateTime;
@@ -16,6 +17,9 @@ import java.util.Map;
 @Service
 @RequiredArgsConstructor
 public class UserCareerService {
+    private static final String DECIMAL_INTEGER = "^-?[0-9]+$";
+    private static final String DECIMAL_SECONDS = "^[0-9]+(?:\\.[0-9]+)?$";
+
     @org.springframework.beans.factory.annotation.Autowired
     private CareerRedisCache cache;
     private final Object[] loadLocks = java.util.stream.IntStream.range(0,64).mapToObj(i -> new Object()).toArray();
@@ -64,5 +68,36 @@ public class UserCareerService {
 
     public record Snapshot(Map<String, String> metrics, LifetimeTraffic traffic) { }
 
-    public record CareerView(Map<String, String> metrics, LifetimeTraffic traffic) { }
+    public record CareerView(
+            @Schema(description = "Career metrics encoded as decimal strings to preserve 64-bit precision.",
+                    implementation = CareerMetrics.class)
+            Map<String, String> metrics,
+            @Schema(description = "Lifetime traffic totals. Null when none have been recorded.",
+                    types = {"object", "null"}, schemaResolution = Schema.SchemaResolution.INLINE)
+            LifetimeTraffic traffic
+    ) { }
+
+    @Schema(additionalPropertiesSchema = CareerMetricValue.class)
+    private record CareerMetrics(
+            @Schema(description = "Total recorded ban reports.", pattern = DECIMAL_INTEGER, example = "0") String ban,
+            @Schema(description = "Ban reports on the current and preceding six UTC calendar dates.",
+                    pattern = DECIMAL_INTEGER, example = "0") String banRecent,
+            @Schema(description = "Total recorded client feature discoveries.", pattern = DECIMAL_INTEGER, example = "0") String feature,
+            @Schema(description = "Client feature discoveries on the current and preceding six UTC calendar dates.",
+                    pattern = DECIMAL_INTEGER, example = "0") String featureRecent,
+            @Schema(description = "Total recorded swarm inspections.", pattern = DECIMAL_INTEGER, example = "0") String swarm,
+            @Schema(description = "Swarm inspections on the current and preceding six UTC calendar dates.",
+                    pattern = DECIMAL_INTEGER, example = "0") String swarmRecent,
+            @Schema(description = "Total recorded peer observations.", pattern = DECIMAL_INTEGER, example = "0") String observation,
+            @Schema(description = "Peer observations on the current and preceding six UTC calendar dates.",
+                    pattern = DECIMAL_INTEGER, example = "0") String observationRecent,
+            @Schema(description = "Full days since the Sparkle user registered.", pattern = DECIMAL_INTEGER, example = "0") String days,
+            @Schema(description = "Recorded seeding duration in seconds, including fractions when present.",
+                    pattern = DECIMAL_SECONDS, example = "0") String seeding,
+            @Schema(description = "Recorded downloading duration in seconds, including fractions when present.",
+                    pattern = DECIMAL_SECONDS, example = "0") String downloading
+    ) { }
+
+    @Schema(type = "string", pattern = DECIMAL_INTEGER, example = "0")
+    private static final class CareerMetricValue { }
 }

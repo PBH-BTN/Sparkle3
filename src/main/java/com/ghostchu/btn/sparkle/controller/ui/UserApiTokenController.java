@@ -9,8 +9,12 @@ import com.ghostchu.btn.sparkle.service.UserApiTokenService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.headers.Header;
+import io.swagger.v3.oas.annotations.media.ArraySchema;
+import io.swagger.v3.oas.annotations.media.Content;
+import io.swagger.v3.oas.annotations.media.ExampleObject;
 import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
+import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.servlet.http.HttpServletResponse;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpHeaders;
@@ -29,6 +33,7 @@ import java.util.List;
 import java.util.UUID;
 
 @RestController
+@Tag(name = "User API tokens")
 @RequestMapping("/api/ui/api-tokens")
 @RequiredArgsConstructor
 public class UserApiTokenController {
@@ -36,7 +41,22 @@ public class UserApiTokenController {
 
     @GetMapping
     @Operation(summary = "List your API tokens",
-            description = "Returns the current user's token metadata, including expired tokens, newest first. The full credential is only returned on creation.")
+        description = "Returns the current user's token metadata, including expired tokens, newest first. The full credential is only returned on creation.")
+    @ApiResponse(responseCode = "200", description = "Metadata for all tokens owned by the current account.",
+        content = @Content(mediaType = "application/json", array = @ArraySchema(schema = @Schema(implementation = ApiTokenSummary.class)),
+            examples = @ExampleObject(name = "response", value = """
+                [
+                  {
+                    "createdAt": "2026-11-01T12:00:00Z",
+                    "expiresAt": null,
+                    "id": "27b931f7-6983-49d5-9468-240adef37ab7",
+                    "name": "Report automation",
+                    "prefix": "sbt_EXAMPLE_"
+                  }
+                ]
+                """)))
+    @ApiResponse(responseCode = "403", description = "The session account is unavailable.",
+            content = @Content(mediaType = "application/json", schema = @Schema(ref = "#/components/schemas/ApiError")))
     public List<ApiTokenSummary> list(@AuthenticationPrincipal SparkleUserDetails principal) throws BusinessException {
         return tokens.list(requireUserId(principal));
     }
@@ -44,15 +64,41 @@ public class UserApiTokenController {
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
     @Operation(summary = "Create a user API token",
-            description = "Returns a new bearer credential exactly once. A user API token can also authorize this operation. Each account can store up to 25 tokens, including expired tokens.")
-    @ApiResponse(responseCode = "201", description = "Token created", useReturnTypeSchema = true,
-            headers = @Header(name = HttpHeaders.CACHE_CONTROL, description = "Prevents caching the credential",
-                    schema = @Schema(type = "string", allowableValues = "no-store")))
-    @ApiResponse(responseCode = "400", description = "Malformed request, invalid token name or invalid expiration time")
-    @ApiResponse(responseCode = "409", description = "The account has 25 token records or account deletion is in progress")
-    public CreatedApiToken create(@AuthenticationPrincipal SparkleUserDetails principal,
-                                  @RequestBody CreateApiTokenRequest request,
-                                  HttpServletResponse response) throws BusinessException {
+        description = "Returns a new bearer credential exactly once. A user API token can also authorize this operation. Each account can store up to 25 tokens, including expired tokens.")
+    @ApiResponse(responseCode = "201", description = "Token created",
+        headers = @Header(name = "Cache-Control", description = "Prevents caching the credential", schema = @Schema(type = "string", example = "no-store")),
+        content = @Content(mediaType = "application/json", schema = @Schema(implementation = CreatedApiToken.class),
+            examples = @ExampleObject(name = "response", value = """
+                {
+                  "createdAt": "2026-11-01T12:00:00Z",
+                  "expiresAt": "2030-01-01T00:00:00Z",
+                  "id": "27b931f7-6983-49d5-9468-240adef37ab7",
+                  "name": "Report automation",
+                  "prefix": "sbt_EXAMPLE_",
+                  "token": "sbt_EXAMPLE_EXAMPLE_EXAMPLE_EXAMPLE_EXAMPLE_000"
+                }
+                """)))
+    @ApiResponse(responseCode = "400", description = "The JSON body, token name, or expiration time is invalid.",
+            content = @Content(mediaType = "application/json", schema = @Schema(ref = "#/components/schemas/ApiError")))
+    @ApiResponse(responseCode = "403", description = "The session account is unavailable or its CSRF token is invalid.",
+            content = @Content(mediaType = "application/json", schema = @Schema(ref = "#/components/schemas/ApiError")))
+    @ApiResponse(responseCode = "409", description = "The account has 25 token records, including expired tokens, or account deletion is in progress.",
+            content = @Content(mediaType = "application/json", schema = @Schema(ref = "#/components/schemas/ApiError")))
+    public CreatedApiToken create(
+            @AuthenticationPrincipal SparkleUserDetails principal,
+            @io.swagger.v3.oas.annotations.parameters.RequestBody(required = true,
+                content = @Content(mediaType = "application/json", schema = @Schema(implementation = CreateApiTokenRequest.class),
+                    examples = {
+                        @ExampleObject(name = "request", value = """
+                        {
+                          "expiresAt": "2030-01-01T00:00:00Z",
+                          "name": "Report automation"
+                        }
+                        """)
+                    }))
+            @RequestBody CreateApiTokenRequest request,
+            HttpServletResponse response
+    ) throws BusinessException {
         response.setHeader(HttpHeaders.CACHE_CONTROL, "no-store");
         return tokens.create(requireUserId(principal), request);
     }
@@ -60,10 +106,15 @@ public class UserApiTokenController {
     @DeleteMapping("/{id}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     @Operation(summary = "Revoke your API token",
-            description = "Permanently removes the token and invalidates it for subsequent requests. A user API token can authorize this operation, including revoking itself.")
-    @ApiResponse(responseCode = "204", description = "Token revoked")
-    @ApiResponse(responseCode = "400", description = "Invalid token identifier")
-    @ApiResponse(responseCode = "404", description = "The current user has no token with that identifier")
+        description = "Permanently removes the token and invalidates it for subsequent requests. A user API token can authorize this operation, including revoking itself.")
+    @ApiResponse(responseCode = "204", description = "Token revoked",
+        content = @Content)
+    @ApiResponse(responseCode = "400", description = "The token identifier is not a UUID.",
+            content = @Content(mediaType = "application/json", schema = @Schema(ref = "#/components/schemas/ApiError")))
+    @ApiResponse(responseCode = "403", description = "The session account is unavailable or its CSRF token is invalid.",
+            content = @Content(mediaType = "application/json", schema = @Schema(ref = "#/components/schemas/ApiError")))
+    @ApiResponse(responseCode = "404", description = "The caller has no token with the supplied identifier.",
+            content = @Content(mediaType = "application/json", schema = @Schema(ref = "#/components/schemas/ApiError")))
     public void revoke(@AuthenticationPrincipal SparkleUserDetails principal,
                        @Parameter(description = "The token identifier returned by the list or create operation",
                                schema = @Schema(type = "string", format = "uuid")) @PathVariable String id)

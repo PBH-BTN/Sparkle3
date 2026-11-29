@@ -17,43 +17,73 @@ public final class AfdianPublicModels {
     }
 
     public record DonationView(
+            @Schema(description = "Out Trade No.")
             String outTradeNo,
+            @Schema(description = "Plan Id.")
             String planId,
+            @Schema(description = "Plan Title.")
             String planTitle,
+            @Schema(description = "Type.")
             String type,
+            @Schema(description = "Amount.")
             String amount,
+            @Schema(description = "Status.")
             String status,
+            @Schema(description = "Remote Present.")
             boolean remotePresent,
+            @Schema(description = "Remark.")
             String remark,
+            @Schema(description = "When the resource was created.")
             OffsetDateTime createdAt
     ) {
     }
 
     public record BindingView(
+            @Schema(description = "Configured.")
             boolean configured,
+            @Schema(description = "Bound.")
             boolean bound,
+            @Schema(description = "Afdian User Id.")
             String afdianUserId,
+            @Schema(description = "Afdian Name.")
             String afdianName,
+            @Schema(description = "Afdian Avatar.")
             String afdianAvatar,
+            @Schema(description = "Bound At as an ISO 8601 date-time.")
             OffsetDateTime boundAt,
+            @Schema(description = "Last Synced At as an ISO 8601 date-time.")
             OffsetDateTime lastSyncedAt,
+            @Schema(description = "Total Amount.")
             String totalAmount,
+            @Schema(description = "Transaction Count.")
             long transactionCount,
+            @Schema(description = "Donations.")
             List<DonationView> donations
     ) {
     }
 
     public record LicenseView(
+            @Schema(description = "License Id.")
             String licenseId,
+            @Schema(description = "Source Type.")
             String sourceType,
+            @Schema(description = "Source Order No.")
             String sourceOrderNo,
+            @Schema(description = "Plan Id.")
             String planId,
+            @Schema(description = "Consumed Amount.")
             String consumedAmount,
+            @Schema(description = "License Key.")
             String licenseKey,
+            @Schema(description = "Issued At as an ISO 8601 date-time.")
             OffsetDateTime issuedAt,
+            @Schema(description = "Start At as an ISO 8601 date-time.")
             OffsetDateTime startAt,
+            @Schema(description = "Expire At as an ISO 8601 date-time.")
             OffsetDateTime expireAt,
+            @Schema(description = "Revoked At as an ISO 8601 date-time.")
             OffsetDateTime revokedAt,
+            @Schema(description = "Revoked Reason.")
             String revokedReason
     ) {
     }

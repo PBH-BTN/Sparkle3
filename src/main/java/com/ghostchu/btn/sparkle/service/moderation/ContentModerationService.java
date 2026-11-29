@@ -1,5 +1,6 @@
 package com.ghostchu.btn.sparkle.service.moderation;
 
+import io.swagger.v3.oas.annotations.media.Schema;
 import com.ghostchu.btn.sparkle.exception.BusinessException;
 import com.ghostchu.btn.sparkle.mapper.ContentModerationMapper;
 import com.ghostchu.btn.sparkle.service.tasks.MonitoredScheduledTask;
@@ -120,8 +121,20 @@ public class ContentModerationService implements ApplicationRunner {
         return new Snapshot(version, matcher);
     }
 
-    public record Settings(String version, boolean enabled, String words, String activeVersion,
-                           long swarmHits, long banHits) {}
+    public record Settings(
+            @Schema(description = "Version.")
+            String version,
+            @Schema(description = "Enabled.")
+            boolean enabled,
+            @Schema(description = "Words.")
+            String words,
+            @Schema(description = "Active Version.")
+            String activeVersion,
+            @Schema(description = "Swarm Hits.")
+            long swarmHits,
+            @Schema(description = "Ban Hits.")
+            long banHits
+        ) {}
 
     public record Snapshot(long version, SensitiveWordMatcher matcher) {
         public boolean enabled() {
