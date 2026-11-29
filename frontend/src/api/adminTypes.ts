@@ -6,6 +6,38 @@ import type {
   UsernameVisibility,
 } from './types'
 
+export interface OperationAuditQuery {
+  from?: string
+  to?: string
+  actorId?: string
+  role?: string
+  module?: string
+  operation?: string
+  outcome?: string
+  targetType?: string
+  targetId?: string
+  requestId?: string
+  anonymized?: string
+  page?: number
+  size?: number
+}
+
+export interface OperationAuditEntry {
+  id: string
+  occurredAt: string
+  requestId: string
+  role: string
+  module: string
+  operation: string
+  action: string
+  outcome: 'SUCCEEDED' | 'SUBMITTED' | 'REJECTED' | 'FAILED' | 'SKIPPED'
+  targetType: string
+  actorId: string | null
+  targetId: string | null
+  actorAnonymized: boolean
+  targetAnonymized: boolean
+}
+
 export interface DataExportSettings {
   maxRows: number
   maxFileMiB: number
@@ -567,6 +599,7 @@ export interface StoragePolicy {
 }
 
 export interface TableStorage {
+  policyEditable: boolean
   schemaName: string
   tableName: string
   qualifiedName: string

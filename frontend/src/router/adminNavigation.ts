@@ -611,6 +611,16 @@ export const adminPages: AdminPage[] = [
     'props': {}
   },
   {
+    'id': 'audit-logs',
+    'category': 'webmaster',
+    'path': '/admin/audit-logs',
+    'name': 'admin-audit-logs',
+    'label': 'admin.organization.pages.audit-logs',
+    'view': 'AdminOperationAuditView',
+    'moderator': false,
+    'props': {}
+  },
+  {
     'id': 'storage',
     'category': 'webmaster',
     'path': '/admin/storage',

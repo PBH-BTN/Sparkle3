@@ -1,5 +1,7 @@
 import { request } from './http'
 import type {
+  OperationAuditEntry,
+  OperationAuditQuery,
   LicenseRevocationInput,
   LicenseRevocationPage,
   Announcement,
@@ -108,6 +110,8 @@ function queryString(values: object) {
 }
 
 export const adminApi = {
+  operationAudit: (query: OperationAuditQuery) =>
+    request<AdminPage<OperationAuditEntry>>(`/api/admin/audit-logs${queryString(query)}`),
   btnConfigEditors: () => request<Record<string, string>>('/api/admin/btn/editors'),
   settingsSection: (section: string) => request<Record<string, string | number | boolean>>(`/api/admin/settings/${encodeURIComponent(section)}`),
   updateSettingsSection: (section: string, body: object) => request<Record<string, string | number | boolean>>(`/api/admin/settings/${encodeURIComponent(section)}`, { method: 'PUT', body: JSON.stringify(body) }),

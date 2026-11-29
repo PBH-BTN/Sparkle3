@@ -7,6 +7,44 @@ const { page, check, open, request, submit, modal, fill, field, button, modalSav
 const unique = `Migration ${Date.now()}`
 let user, application
 try {
+  await check('operation audit filters, details and read-only access', async () => {
+    await open('/admin/audit-logs')
+    const created = await request('POST', '/api/admin/notices', {
+      level: 'BLUE', placement: 'GLOBAL_TOP', titleZh: unique,
+      contentZh: 'Local audit test', enabled: false, dismissible: true, sortOrder: 0, sendInbox: false,
+    })
+    await request('DELETE', `/api/admin/notices/${created.id}`)
+    const endpoint = '/api/admin/audit-logs'
+    const actor = page.locator('label').filter({ hasText: /^Actor user ID$/ }).locator('input')
+    const target = page.locator('label').filter({ hasText: /^Target ID$/ }).locator('input')
+    await actor.fill('90001')
+    await target.fill(String(created.id))
+    await page.getByRole('textbox', { name: 'Target type', exact: true }).click()
+    await page.locator('.arco-select-option:visible').filter({ hasText: /^Announcement$/ }).click()
+    const search = () => submit('GET', endpoint, () => button(page, 'admin.common.search').click())
+    const pageData = await search()
+    assert.deepEqual(new Set(pageData.records.map((entry) => entry.operation)), new Set(['CREATE', 'DELETE']))
+    assert.ok(pageData.records.every((entry) => entry.actorId === '90001' && entry.targetId === String(created.id)))
+    const entry = pageData.records[0]
+    await page.getByRole('button', { name: 'Details', exact: true }).first().click()
+    await expect(modal()).toContainText(entry.requestId)
+    await page.keyboard.press('Escape')
+    await actor.fill('90003')
+    assert.equal((await search()).total, 0)
+    await expect(page.getByText('No matching audit events.')).toBeVisible()
+    const url = new URL(page.url())
+    const token = decodeURIComponent((await f.context.cookies()).find((cookie) => cookie.name === 'XSRF-TOKEN')?.value ?? '')
+    const forbidden = await f.context.request.put(new URL('/api/admin/storage/hypertables/public/operation_audit_events/retention-policy', url).href, {
+      data: { enabled: true, dropAfterDays: 7, scheduleHours: 1 }, headers: { 'X-XSRF-TOKEN': token },
+    })
+    assert.equal(forbidden.status(), 403)
+    for (const role of ['moderator', 'user']) {
+      const session = await f.context.request.get(new URL(`/__admin-test/login?role=${role}`, url).href, { maxRedirects: 0 })
+      assert.equal(session.status(), 302)
+      assert.equal((await f.context.request.get(new URL(endpoint, url).href)).status(), 403)
+    }
+    await f.context.request.get(new URL('/__admin-test/login?role=admin', url).href, { maxRedirects: 0 })
+  })
   await check('user create, edit and points', async () => {
     await open('/admin/users')
     await button(page, 'admin.users.create').click()

@@ -329,7 +329,7 @@ onMounted(load)
                   <span>{{ record.schemaName }}</span>
                 </div>
                 <a-button
-                  v-if="record.hypertable"
+                  v-if="record.policyEditable"
                   type="text"
                   size="mini"
                   @click="openManage(record)"
