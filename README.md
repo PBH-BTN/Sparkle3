@@ -31,6 +31,10 @@ Flyway 启动时自动应用 `V92`，已有账户可直接在设置中创建令�
 本地运行 `./gradlew generateOpenApi` 可离线生成 `build/openapi/openapi.json` 和
 `build/openapi/openapi.yaml`。该任务读取 Spring MVC 路由与模型，无需 PostgreSQL、Redis 或 GitHub 登录。
 
+每个操作说明用途、权限、参数和已知业务错误的触发条件。带请求体的操作提供可参考的输入示例。带响应体的状态码
+提供示例，常规结构由响应模型生成，协议格式与条件响应由对应接口的说明补充。示例使用虚构数据。
+对于空响应、重定向和二进制下载，文档说明状态码、响应头与媒体类型。
+
 ## 事务与并发写入
 
 上线前的事务边界、锁顺序调整和并发回归范围见 [死锁审计记录](docs/deadlock-audit.md)。
