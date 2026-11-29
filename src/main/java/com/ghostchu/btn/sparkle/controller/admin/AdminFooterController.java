@@ -4,6 +4,13 @@ import com.ghostchu.btn.sparkle.controller.ui.dto.FooterModels.FooterConfigView;
 import com.ghostchu.btn.sparkle.exception.BusinessException;
 import com.ghostchu.btn.sparkle.security.SparkleUserDetails;
 import com.ghostchu.btn.sparkle.service.FooterConfigService;
+import io.swagger.v3.oas.annotations.media.Content;
+import io.swagger.v3.oas.annotations.media.ExampleObject;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.media.Content;
+import io.swagger.v3.oas.annotations.media.Schema;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
+import io.swagger.v3.oas.annotations.tags.Tag;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -13,19 +20,83 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 @RestController
+@Tag(name = "Footer configuration")
 @RequestMapping("/api/admin/footer-config")
 @RequiredArgsConstructor
 public class AdminFooterController {
     private final FooterConfigService footerConfigService;
 
+    @Operation(
+            summary = "Read footer configuration",
+            description = "Returns localized footer text, link columns, visibility settings, metric controls and support "
+                    + "buttons."
+    )
+    @ApiResponse(responseCode = "200", description = "Localized footer content, link columns, controls and support buttons.",
+            useReturnTypeSchema = true)
     @GetMapping
     public FooterConfigView get() {
         return footerConfigService.get();
     }
 
+    @Operation(
+            summary = "Update footer configuration",
+            description = "Saves footer content and visibility settings. Supply an empty supportButtons list to hide the "
+                    + "default support button."
+    )
+    @ApiResponse(responseCode = "200", description = "Normalized saved footer configuration.",
+            useReturnTypeSchema = true)
+    @ApiResponse(responseCode = "400",
+            description = "Footer content exceeds its bounds or contains an invalid link, label, or support button.",
+            content = @Content(mediaType = "application/json",
+                    schema = @Schema(ref = "#/components/schemas/ApiError")))
     @PutMapping
-    public FooterConfigView update(@RequestBody FooterConfigView config,
-                                   @AuthenticationPrincipal SparkleUserDetails principal)
+    public FooterConfigView update(
+            @io.swagger.v3.oas.annotations.parameters.RequestBody(
+                    required = true,
+                    content = @Content(mediaType = "application/json",
+                            examples = @ExampleObject(name = "request", summary = "Example request", value = """
+                    {
+                      "disclaimerZh": "本站发布供研究使用的汇总统计。",
+                      "disclaimerEn": "This site publishes aggregate statistics for research.",
+                      "disclaimerAudience": "AUTHENTICATED",
+                      "icp": "",
+                      "icpAudience": "AUTHENTICATED",
+                      "columns": [
+                        {
+                          "titleZh": "项目",
+                          "titleEn": "Project",
+                          "links": [
+                            {
+                              "labelZh": "文档",
+                              "labelEn": "Documentation",
+                              "href": "https://docs.example.invalid/sparkle"
+                            }
+                          ]
+                        }
+                      ],
+                      "columnsAudience": "AUTHENTICATED",
+                      "timeAudience": "AUTHENTICATED",
+                      "loginAudience": "ADMIN",
+                      "performanceMetrics": [
+                        {
+                          "key": "httpRps",
+                          "enabled": true,
+                          "audience": "ADMIN"
+                        }
+                      ],
+                      "supportButtons": [
+                        {
+                          "labelZh": "支持本项目",
+                          "labelEn": "Support this project",
+                          "href": "https://support.example.invalid/sparkle",
+                          "iconUrl": "/images/support.svg"
+                        }
+                      ]
+                    }
+                    """)))
+            @RequestBody FooterConfigView config,
+            @AuthenticationPrincipal SparkleUserDetails principal
+    )
             throws BusinessException {
         return footerConfigService.update(
                 config,

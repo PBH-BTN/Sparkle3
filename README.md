@@ -1,5 +1,44 @@
 # Sparkle 3
 
+## 用户 API 令牌
+
+登录后，在「个人资料 → 设置 → API 令牌」创建或撤销个人令牌。每个账户最多保留 25 条令牌记录，
+包括已过期的令牌。令牌可设置到期时间，完整值仅在创建时显示。撤销或到期后，后续请求立即失去访问权限。
+
+把令牌放在 `Authorization: Bearer <令牌>` 请求头中。例如，查看自己持有的令牌：
+
+```sh
+curl --fail-with-body \
+  -H "Authorization: Bearer ${SPARKLE_API_TOKEN}" \
+  https://sparkle.example.com/api/ui/api-tokens
+```
+
+令牌具有所属账户当前的权限，包括创建或撤销其他个人令牌。后台接口继续检查管理员或协管权限。
+请求同时携带 Bearer 和会话 Cookie 时，支持令牌的接口使用 Bearer 确定身份。失效的 Bearer 返回 `401`。
+经 Bearer 鉴权的写请求无需 CSRF 头。使用浏览器会话发起写请求时，继续遵循 `XSRF-TOKEN` Cookie 和
+`X-XSRF-TOKEN` 请求头约定。
+
+GitHub 注册和浏览器退出仍使用会话。账户注销可通过令牌发起，仍须保留服务器发出的会话 Cookie，并在浏览器中
+完成同一 GitHub 账户的再授权。BTN 客户端协议、Flarum 集成和会员平台 webhook 继续使用各自的凭据。
+Flyway 启动时自动应用 `V92`，已有账户可直接在设置中创建令牌。
+
+## OpenAPI 文档
+
+运行 Sparkle 后，从 `/v3/api-docs` 下载 JSON，或从 `/v3/api-docs.yaml` 下载 YAML。文档由应用根据
+当前注册的 HTTP 接口、DTO 和协议说明生成。响应中包含认证方式、请求参数与正文、响应模型和状态码，
+可导入支持 OpenAPI 的客户端。在线文档默认公开，可设置 `springdoc.api-docs.enabled=false` 关闭。
+
+本地运行 `./gradlew generateOpenApi` 可在 `build/openapi/` 生成 `openapi.json`、`openapi.yaml`
+和 `openapi.html`。HTML 内嵌规范和 Redoc 浏览器，可直接打开、搜索接口和查看示例，浏览时无需联网。
+生成任务读取 Spring MVC 路由与模型，无需 PostgreSQL、Redis 或 GitHub 登录。
+
+每个操作说明用途、权限、参数和已知业务错误的触发条件。带请求体的操作提供可参考的输入示例。带响应体的状态码
+提供示例，常规结构由响应模型生成，协议格式与条件响应由对应接口的说明补充。示例使用虚构数据。
+对于空响应、重定向和二进制下载，文档说明状态码、响应头与媒体类型。
+
+维护接口契约时，在控制器方法、签名参数、DTO 字段和枚举常量旁更新对应的 Swagger 注解。
+Spring Security 过滤器直接处理的登录、退出和 OAuth 中转路由由 OpenAPI 框架适配提供。
+
 ## 事务与并发写入
 
 上线前的事务边界、锁顺序调整和并发回归范围见 [死锁审计记录](docs/deadlock-audit.md)。

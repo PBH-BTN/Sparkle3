@@ -1,6 +1,7 @@
 package com.ghostchu.btn.sparkle.util.ipdb;
 
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
+import io.swagger.v3.oas.annotations.media.Schema;
 import lombok.AllArgsConstructor;
 import lombok.Data;
 import lombok.NoArgsConstructor;
@@ -11,12 +12,20 @@ import org.jetbrains.annotations.Nullable;
 @Data
 @JsonIgnoreProperties(ignoreUnknown = true)
 public final class IPGeoData {
+    @Schema(description = "City and regional metadata, when available.",
+            types = {"object", "null"}, schemaResolution = Schema.SchemaResolution.INLINE)
     @Nullable
     private CityData city;
+    @Schema(description = "Country metadata, when available.",
+            types = {"object", "null"}, schemaResolution = Schema.SchemaResolution.INLINE)
     @Nullable
     private CountryData country;
+    @Schema(description = "Autonomous system information, when available.",
+            types = {"object", "null"}, schemaResolution = Schema.SchemaResolution.INLINE)
     @Nullable
     private ASData as;
+    @Schema(description = "Provider and connection information, when available.",
+            types = {"object", "null"}, schemaResolution = Schema.SchemaResolution.INLINE)
     @Nullable
     private NetworkData network;
 
@@ -25,18 +34,23 @@ public final class IPGeoData {
     @Data
     @JsonIgnoreProperties(ignoreUnknown = true)
     public static final class CityData {
+        @Schema(description = "City name provided by the geolocation database.", nullable = true)
         @Nullable
         private String name;
 
+        @Schema(description = "Numeric city ID assigned by the geolocation database.", nullable = true)
         @Nullable
         private Long iso;
 
+        @Schema(description = "Province or region reported by the China geolocation provider.", nullable = true)
         @Nullable
         private String cnProvince;
 
+        @Schema(description = "City name reported by the China geolocation provider.", nullable = true)
         @Nullable
         private String cnCity;
 
+        @Schema(description = "District name reported by the China geolocation provider.", nullable = true)
         @Nullable
         private String cnDistricts;
 
@@ -69,8 +83,10 @@ public final class IPGeoData {
     @Data
     @JsonIgnoreProperties(ignoreUnknown = true)
     public static final class CountryData {
+        @Schema(description = "Country name provided by the geolocation database.", nullable = true)
         @Nullable
         private String name;
+        @Schema(description = "ISO 3166-1 alpha-2 country code.", nullable = true)
         @Nullable
         private String iso;
 
@@ -91,12 +107,17 @@ public final class IPGeoData {
     @Data
     @JsonIgnoreProperties(ignoreUnknown = true)
     public static final class ASData {
+        @Schema(description = "Numeric autonomous system number.", nullable = true)
         @Nullable
         private Long number;
+        @Schema(description = "Organization associated with the autonomous system.", nullable = true)
         @Nullable
         private String organization;
+        @Schema(description = "IP address from the autonomous system lookup.", nullable = true)
         @Nullable
         private String ipAddress;
+        @Schema(description = "Network information from the autonomous system lookup, when available.",
+                types = {"object", "null"}, schemaResolution = Schema.SchemaResolution.INLINE)
         @Nullable
         private ASNetwork network;
 
@@ -120,8 +141,10 @@ public final class IPGeoData {
         @NoArgsConstructor
         @Data
         public static final class ASNetwork {
+            @Schema(description = "Network address in IPv4 or IPv6 text form.", nullable = true)
             @Nullable
             private String ipAddress;
+            @Schema(description = "Prefix length of the reported network.", nullable = true)
             @Nullable
             private Integer prefixLength;
 
@@ -142,8 +165,10 @@ public final class IPGeoData {
     @Data
     @JsonIgnoreProperties(ignoreUnknown = true)
     public static final class NetworkData {
+        @Schema(description = "Internet service provider name.", nullable = true)
         @Nullable
         private String isp;
+        @Schema(description = "Provider-supplied network or connection classification.", nullable = true)
         @Nullable
         private String netType;
 

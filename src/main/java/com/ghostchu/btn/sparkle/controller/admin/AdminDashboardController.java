@@ -9,6 +9,9 @@ import com.ghostchu.btn.sparkle.service.AdminMetricsService;
 import com.ghostchu.btn.sparkle.service.IRuleService;
 import com.ghostchu.btn.sparkle.service.IUserService;
 import com.ghostchu.btn.sparkle.service.IUserappService;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
+import io.swagger.v3.oas.annotations.tags.Tag;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.data.redis.core.RedisTemplate;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -22,6 +25,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 @RestController
+@Tag(name = "Administration dashboard")
 @RequestMapping("/api/admin/dashboard")
 public class AdminDashboardController {
     private final AdminMetricsService metricsService;
@@ -42,6 +46,13 @@ public class AdminDashboardController {
         this.redisTemplate = redisTemplate;
     }
 
+    @Operation(
+            summary = "Read the administration dashboard",
+            description = "Returns the current system sample, up to seven days of history, JVM metrics, account and rule "
+                    + "counts, and recent BTN activity."
+    )
+    @ApiResponse(responseCode = "200", description = "Current and historical system metrics, JVM information and activity counts.",
+            useReturnTypeSchema = true)
     @GetMapping
     public DashboardResponse dashboard() {
         SystemSample current = metricsService.currentSample();

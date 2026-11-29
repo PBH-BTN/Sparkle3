@@ -5,6 +5,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.ghostchu.btn.sparkle.controller.ui.banhistory.dto.BanHistoryQueryDto;
 import com.ghostchu.btn.sparkle.controller.ui.clientdiscovery.dto.ClientDiscoveryQueryDto;
 import com.ghostchu.btn.sparkle.controller.ui.dto.DataExportModels.Category;
+import com.ghostchu.btn.sparkle.controller.ui.dto.DataExportModels.SubmissionFilter;
 import com.ghostchu.btn.sparkle.controller.ui.swarmtracker.dto.SwarmTrackerQueryDto;
 import com.ghostchu.btn.sparkle.exception.BusinessException;
 import com.ghostchu.btn.sparkle.mapper.ExportQueryMapper;
@@ -182,10 +183,4 @@ public class ExportQueries {
         }
     }
 
-    private record SubmissionFilter(String type, Integer days) {
-        private SubmissionFilter {
-            type = type == null ? "bans" : type;
-            days = days == null ? 3 : days;
-        }
-    }
 }

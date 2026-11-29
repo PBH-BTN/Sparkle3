@@ -13,6 +13,7 @@ import type {
   ClientDiscoveryRecord,
   ContactEmailRequest,
   ContactEmailResult,
+  CreatedUserApiToken,
   DailyIpFlags,
   DailyTraffic,
   FilterOptions,
@@ -54,6 +55,7 @@ import type {
   SwarmPeerInsightsResponse,
   BanPeerInsightsResponse,
   StatisticsSource,
+  UserApiToken,
   UserApplication,
   UserProfileResponse,
   UnreadMessageCount,
@@ -76,6 +78,14 @@ export const uiApi = {
       type: query.type, days: String(query.days), page: String(query.page), size: String(query.size),
     })),
   session: () => request<SessionResponse>('/api/ui/session'),
+  apiTokens: () => request<UserApiToken[]>('/api/ui/api-tokens', {}, { notifyOnError: false }),
+  createApiToken: (body: { name: string; expiresAt: string | null }) =>
+    request<CreatedUserApiToken>('/api/ui/api-tokens', {
+      method: 'POST',
+      body: JSON.stringify(body),
+    }, { notifyOnError: false }),
+  revokeApiToken: (id: string) =>
+    request<void>(`/api/ui/api-tokens/${encodeURIComponent(id)}`, { method: 'DELETE' }, { notifyOnError: false }),
   features: () => request<FeatureAvailability>('/api/ui/features'),
   home: () => request<HomeStats>('/api/ui/home'),
   homeIpFlags: (from: string, to: string) =>

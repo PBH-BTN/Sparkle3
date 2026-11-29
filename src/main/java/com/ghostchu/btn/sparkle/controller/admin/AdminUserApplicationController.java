@@ -12,6 +12,13 @@ import com.ghostchu.btn.sparkle.service.AdminSuspensionService;
 import com.ghostchu.btn.sparkle.service.IUserService;
 import com.ghostchu.btn.sparkle.service.IUserappService;
 import com.ghostchu.btn.sparkle.util.SuspensionStatus;
+import io.swagger.v3.oas.annotations.media.Content;
+import io.swagger.v3.oas.annotations.media.ExampleObject;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.Parameter;
+import io.swagger.v3.oas.annotations.enums.ParameterIn;
+import io.swagger.v3.oas.annotations.media.Schema;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import jakarta.servlet.http.HttpServletRequest;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
@@ -42,12 +49,32 @@ public class AdminUserApplicationController {
     private final AdminSuspensionService suspensionService;
 
     @GetMapping
+    @Operation(summary = "Search BTN applications",
+            description = "Searches application ID, display name and installation ID. Results normally appear newest first. "
+                    + "With banDays, results are sorted by ban count in that window.")
+    @ApiResponse(responseCode = "200", description = "Page of applications with owner, suspension and activity details.",
+            useReturnTypeSchema = true)
+    @ApiResponse(responseCode = "400", description = "banDays must be 1, 3, or 7 when supplied.",
+            content = @Content(mediaType = "application/json", schema = @Schema(ref = "#/components/schemas/ApiError")))
     public PageResult<AdminApplicationView> list(
+            @Parameter(name = "page", in = ParameterIn.QUERY,
+                description = "One-based page number.")
             @RequestParam(defaultValue = "1") long page,
+            @Parameter(name = "size", in = ParameterIn.QUERY,
+                description = "Requested page size. The effective size is between 1 and 100.")
             @RequestParam(defaultValue = "20") long size,
+            @Parameter(name = "keyword", in = ParameterIn.QUERY,
+                description = "Partial match against the public application ID, display name or installation ID.")
             @RequestParam(required = false) String keyword,
+            @Parameter(name = "ownerId", in = ParameterIn.QUERY,
+                description = "Numeric Sparkle user ID of the application owner.")
             @RequestParam(required = false) Long ownerId,
+            @Parameter(name = "status", in = ParameterIn.QUERY,
+                description = "Filter by active or banned. Omit for all applications.")
             @RequestParam(required = false) String status,
+            @Parameter(name = "banDays", in = ParameterIn.QUERY,
+                description = "Optional rolling window of 1, 3, or 7 days. The response includes the corresponding ban "
+                        + "count as a decimal string.")
             @RequestParam(required = false) Integer banDays
     ) {
         if (banDays != null && banDays != 1 && banDays != 3 && banDays != 7) {
@@ -89,8 +116,26 @@ public class AdminUserApplicationController {
     }
 
     @PostMapping
-    public ApplicationCredentials create(@RequestBody CreateApplicationRequest request,
-                                         HttpServletRequest servletRequest) {
+    @Operation(summary = "Create a BTN application",
+            description = "Creates a BTN application for an existing account and returns credentials for the client.")
+    @ApiResponse(responseCode = "200", description = "Created application and its initial client credentials.",
+            useReturnTypeSchema = true)
+    @ApiResponse(responseCode = "400", description = "The owner or display name is invalid.",
+            content = @Content(mediaType = "application/json", schema = @Schema(ref = "#/components/schemas/ApiError")))
+    public ApplicationCredentials create(
+            @io.swagger.v3.oas.annotations.parameters.RequestBody(
+                    required = true,
+                    content = @Content(mediaType = "application/json",
+                            examples = @ExampleObject(name = "request", summary = "Example request", value = """
+                    {
+                      "ownerId": 42,
+                      "comment": "Home BTN client",
+                      "btnBypass": false
+                    }
+                    """)))
+            @RequestBody CreateApplicationRequest request,
+            HttpServletRequest servletRequest
+    ) {
         User owner = requireUser(request.ownerId());
         if (request.comment() == null || request.comment().isBlank()) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Application name is required");
@@ -115,8 +160,31 @@ public class AdminUserApplicationController {
     }
 
     @PutMapping("/{id}")
-    public AdminApplicationView update(@PathVariable long id,
-                                       @RequestBody UpdateApplicationRequest request) throws BusinessException {
+    @Operation(summary = "Update a BTN application",
+            description = "Updates the display name, owner, BTN Bypass setting, and optional suspension.")
+    @ApiResponse(responseCode = "200", description = "Application details after the update.",
+            useReturnTypeSchema = true)
+    @ApiResponse(responseCode = "400", description = "The owner or display name is invalid. A suspension requires a reason of at most 500 "
+            + "characters. An automatic restore time must be in the future.",
+            content = @Content(mediaType = "application/json", schema = @Schema(ref = "#/components/schemas/ApiError")))
+    @ApiResponse(responseCode = "404", description = "The BTN application does not exist.",
+            content = @Content(mediaType = "application/json", schema = @Schema(ref = "#/components/schemas/ApiError")))
+    public AdminApplicationView update(
+            @Parameter(name = "id", in = ParameterIn.PATH, required = true,
+                description = "Numeric BTN application ID from the administration listing.")
+            @PathVariable long id,
+            @io.swagger.v3.oas.annotations.parameters.RequestBody(
+                    required = true,
+                    content = @Content(mediaType = "application/json",
+                            examples = @ExampleObject(name = "request", summary = "Example request", value = """
+                    {
+                      "ownerId": 42,
+                      "comment": "Home BTN client after migration",
+                      "btnBypass": false
+                    }
+                    """)))
+            @RequestBody UpdateApplicationRequest request
+    ) throws BusinessException {
         Userapp application = requireApplication(id);
         if (request.comment() == null || request.comment().isBlank()) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Application name is required");
@@ -133,7 +201,19 @@ public class AdminUserApplicationController {
     }
 
     @PostMapping("/{id}/reset-secret")
-    public ApplicationCredentials resetSecret(@PathVariable long id) {
+    @Operation(summary = "Rotate a BTN application secret",
+            description = "Replaces the application secret and returns the new secret in the response. Existing application "
+                    + "clients must update their credential. Select the application with its numeric ID from GET "
+                    + "/api/admin/userapps.")
+    @ApiResponse(responseCode = "200", description = "Application details and its replacement secret.",
+            useReturnTypeSchema = true)
+    @ApiResponse(responseCode = "404", description = "The BTN application does not exist.",
+            content = @Content(mediaType = "application/json", schema = @Schema(ref = "#/components/schemas/ApiError")))
+    public ApplicationCredentials resetSecret(
+            @Parameter(name = "id", in = ParameterIn.PATH, required = true,
+                description = "Numeric BTN application ID from the administration listing.")
+            @PathVariable long id
+    ) {
         Userapp current = requireApplication(id);
         Userapp application = userappService.resetUserApplicationSecret(id);
         return new ApplicationCredentials(
@@ -144,8 +224,28 @@ public class AdminUserApplicationController {
     }
 
     @PostMapping("/{id}/ban")
+    @Operation(summary = "Suspend or restore a BTN application",
+            description = "Suspends the application and returns its effective status. Send banned=false to restore it.")
+    @ApiResponse(responseCode = "200", description = "Application and its effective suspension status.",
+            useReturnTypeSchema = true)
+    @ApiResponse(responseCode = "400", description = "A suspension requires a reason of at most 500 characters. An automatic restore time must be in "
+            + "the future.",
+            content = @Content(mediaType = "application/json", schema = @Schema(ref = "#/components/schemas/ApiError")))
+    @ApiResponse(responseCode = "404", description = "The BTN application does not exist.",
+            content = @Content(mediaType = "application/json", schema = @Schema(ref = "#/components/schemas/ApiError")))
     public AdminApplicationView ban(
+            @Parameter(name = "id", in = ParameterIn.PATH, required = true,
+                description = "Numeric BTN application ID from the administration listing.")
             @PathVariable long id,
+            @io.swagger.v3.oas.annotations.parameters.RequestBody(
+                    required = true,
+                    content = @Content(mediaType = "application/json",
+                            examples = @ExampleObject(name = "request", summary = "Example request", value = """
+                    {
+                      "banned": true,
+                      "reason": "Duplicate application awaiting review."
+                    }
+                    """)))
             @RequestBody BanApplicationRequest request
     ) throws BusinessException {
         Userapp application = requireApplication(id);
@@ -155,7 +255,18 @@ public class AdminUserApplicationController {
     }
 
     @DeleteMapping("/{id}")
-    public void delete(@PathVariable long id) {
+    @Operation(summary = "Delete a BTN application",
+            description = "Deletes the BTN application addressed by its numeric row ID.")
+    @ApiResponse(responseCode = "200", description = "Application deleted. Returns an empty body.", content = @Content)
+    @ApiResponse(responseCode = "404", description = "The BTN application does not exist.",
+            content = @Content(mediaType = "application/json", schema = @Schema(ref = "#/components/schemas/ApiError")))
+    @ApiResponse(responseCode = "409", description = "Historical data still references the application, or the application could not be deleted.",
+            content = @Content(mediaType = "application/json", schema = @Schema(ref = "#/components/schemas/ApiError")))
+    public void delete(
+            @Parameter(name = "id", in = ParameterIn.PATH, required = true,
+                description = "Numeric BTN application ID from the administration listing.")
+            @PathVariable long id
+    ) {
         requireApplication(id);
         try {
             if (!userappService.deleteUserAppById(id)) {
@@ -223,25 +334,41 @@ public class AdminUserApplicationController {
     }
 
     public record CreateApplicationRequest(
+            @Schema(description = "Numeric Sparkle user ID of an existing account.",
+                    requiredMode = Schema.RequiredMode.REQUIRED)
             Long ownerId,
+            @Schema(description = "Application display name after trimming.",
+                    minLength = 1, maxLength = 100, requiredMode = Schema.RequiredMode.REQUIRED)
             String comment,
+            @Schema(description = "Whether BTN Bypass applies to the new application.")
             Boolean btnBypass
     ) {
     }
 
     public record UpdateApplicationRequest(
+            @Schema(description = "Numeric Sparkle user ID of the owner after the update.",
+                    requiredMode = Schema.RequiredMode.REQUIRED)
             Long ownerId,
+            @Schema(description = "Application display name after trimming.",
+                    minLength = 1, maxLength = 100, requiredMode = Schema.RequiredMode.REQUIRED)
             String comment,
+            @Schema(description = "Optional new suspension state. Omit to keep the current state.")
             Boolean banned,
+            @Schema(description = "Audit reason when setting a new suspension.", maxLength = 500)
             String bannedReason,
+            @Schema(description = "Optional future date-time for automatic restoration.")
             OffsetDateTime unbanAt,
+            @Schema(description = "Whether BTN Bypass applies after the update.", requiredMode = Schema.RequiredMode.REQUIRED)
             Boolean btnBypass
     ) {
     }
 
     public record BanApplicationRequest(
+            @Schema(description = "Audit reason required when suspending the application.", maxLength = 500)
             String reason,
+            @Schema(description = "Optional future date-time for automatic restoration.")
             OffsetDateTime unbanAt,
+            @Schema(description = "Use false to restore the application. True or omission suspends it.")
             Boolean banned
     ) {
     }

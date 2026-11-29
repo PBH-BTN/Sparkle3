@@ -1,5 +1,6 @@
 package com.ghostchu.btn.sparkle.service.account;
 
+import io.swagger.v3.oas.annotations.media.Schema;
 import com.ghostchu.btn.sparkle.entity.User;
 import com.ghostchu.btn.sparkle.entity.UserRel;
 import com.ghostchu.btn.sparkle.entity.UserAccountDeletionRequest;
@@ -404,10 +405,15 @@ public class UserAccountDeletionService {
     }
 
     public record AccountDeletionStatus(
+            @Schema(description = "State.")
             String state,
+            @Schema(description = "Requested At as an ISO 8601 date-time.")
             OffsetDateTime requestedAt,
+            @Schema(description = "Cooling Ends At as an ISO 8601 date-time.")
             OffsetDateTime coolingEndsAt,
+            @Schema(description = "Completed At as an ISO 8601 date-time.")
             OffsetDateTime completedAt,
+            @Schema(description = "Cancellation Reason.")
             String cancellationReason
     ) {
         public static AccountDeletionStatus none() {

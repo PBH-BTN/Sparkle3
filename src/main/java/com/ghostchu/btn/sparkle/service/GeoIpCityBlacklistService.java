@@ -1,5 +1,6 @@
 package com.ghostchu.btn.sparkle.service;
 
+import io.swagger.v3.oas.annotations.media.Schema;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
@@ -583,15 +584,25 @@ public class GeoIpCityBlacklistService
     }
 
     public record GenerationStatus(
+            @Schema(description = "Running.")
             boolean running,
+            @Schema(description = "Last Started At as an ISO 8601 date-time.")
             OffsetDateTime lastStartedAt,
+            @Schema(description = "Last Finished At as an ISO 8601 date-time.")
             OffsetDateTime lastFinishedAt,
+            @Schema(description = "Last Duration Ms.")
             long lastDurationMs,
+            @Schema(description = "Enabled Entries.")
             int enabledEntries,
+            @Schema(description = "Ipv4 Cidr Count.")
             int ipv4CidrCount,
+            @Schema(description = "Ipv6 Cidr Count.")
             int ipv6CidrCount,
+            @Schema(description = "Trigger.")
             String trigger,
+            @Schema(description = "Triggered By.")
             Long triggeredBy,
+            @Schema(description = "Last Error.")
             String lastError
     ) {
         private static GenerationStatus idle() {

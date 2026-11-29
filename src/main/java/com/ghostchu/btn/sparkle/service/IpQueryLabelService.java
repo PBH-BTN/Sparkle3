@@ -3,6 +3,7 @@ package com.ghostchu.btn.sparkle.service;
 import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.ghostchu.btn.sparkle.mapper.UserAppsHeartbeatMapper;
 import inet.ipaddr.IPAddress;
+import io.swagger.v3.oas.annotations.media.Schema;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
@@ -46,7 +47,14 @@ public class IpQueryLabelService {
         return range != null && range.overlaps(network);
     }
 
-    public record Label(String type, String source, String name) {
+    public record Label(
+            @Schema(description = "Kind of matching rule or BTN membership label.",
+                    allowableValues = {"ip_denylist", "ip_allowlist", "btn_user", "btn_bypass"}) String type,
+            @Schema(description = "Rule source key, such as manual, overdownload or btn-bypass. Null when the label has no rule source.",
+                    nullable = true) String source,
+            @Schema(description = "Rule category or publicly visible BTN account nickname. Null when unnamed or hidden.",
+                    nullable = true) String name
+    ) {
         @JsonIgnore
         public String text() {
             return switch (type) {

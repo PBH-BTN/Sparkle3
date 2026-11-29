@@ -6,6 +6,13 @@ import com.ghostchu.btn.sparkle.controller.admin.dto.AdminModels.PageResult;
 import com.ghostchu.btn.sparkle.controller.admin.dto.AdminModels.RuleSummary;
 import com.ghostchu.btn.sparkle.entity.Rule;
 import com.ghostchu.btn.sparkle.service.IRuleService;
+import io.swagger.v3.oas.annotations.media.Content;
+import io.swagger.v3.oas.annotations.media.ExampleObject;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.Parameter;
+import io.swagger.v3.oas.annotations.enums.ParameterIn;
+import io.swagger.v3.oas.annotations.media.Schema;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.DeleteMapping;
@@ -38,10 +45,22 @@ public class AdminRuleController {
     private final IRuleService ruleService;
 
     @GetMapping
+    @Operation(summary = "Search manual BTN rules",
+            description = "Searches rule categories and content. Results are sorted by descending rule ID.")
+    @ApiResponse(responseCode = "200", description = "Page of rules sorted by descending identifier.",
+            useReturnTypeSchema = true)
     public PageResult<Rule> list(
+            @Parameter(name = "page", in = ParameterIn.QUERY,
+                description = "One-based page number.")
             @RequestParam(defaultValue = "1") long page,
+            @Parameter(name = "size", in = ParameterIn.QUERY,
+                description = "Requested page size. The effective size is between 1 and 100.")
             @RequestParam(defaultValue = "20") long size,
+            @Parameter(name = "keyword", in = ParameterIn.QUERY,
+                description = "Partial match against the category or rule content.")
             @RequestParam(required = false) String keyword,
+            @Parameter(name = "type", in = ParameterIn.QUERY,
+                description = "Supported rule types are ip_denylist, peer_id, client_name, port, and script.")
             @RequestParam(required = false) String type
     ) {
         long safePage = Math.max(1, page);
@@ -63,6 +82,10 @@ public class AdminRuleController {
     }
 
     @GetMapping("/summary")
+    @Operation(summary = "Summarize manual BTN rules",
+            description = "Returns a rule count for each supported type.")
+    @ApiResponse(responseCode = "200", description = "Stored rule count for each supported manual rule type.",
+            useReturnTypeSchema = true)
     public List<RuleSummary> summary() {
         return RULE_TYPES.stream()
                 .map(type -> new RuleSummary(type, ruleService.count(new QueryWrapper<Rule>().eq("type", type))))
@@ -70,6 +93,11 @@ public class AdminRuleController {
     }
 
     @GetMapping("/generated-content")
+    @Operation(summary = "Download the generated IP denylist",
+            description = "Each rule section begins with a category comment followed by the saved denylist text.")
+    @ApiResponse(responseCode = "200", description = "Generated IP denylist as plain text.",
+            content = @Content(mediaType = "text/plain", schema = @Schema(type = "string"),
+                    examples = @ExampleObject(value = "# [Sparkle3 手动规则] Documentation ranges\n192.0.2.0/24")))
     public String generatedDenyList() {
         StringJoiner joiner = new StringJoiner("\n\n");
         for (Rule rule : ruleService.getRulesByType("ip_denylist")) {
@@ -79,7 +107,25 @@ public class AdminRuleController {
     }
 
     @PostMapping
-    public Rule create(@RequestBody RuleRequest request) {
+    @Operation(summary = "Create a manual BTN rule",
+            description = "Saves a categorized manual BTN rule. Category and content are trimmed.")
+    @ApiResponse(responseCode = "200", description = "Saved manual rule.",
+            useReturnTypeSchema = true)
+    @ApiResponse(responseCode = "400", description = "The rule type is unsupported, or the category or content is invalid.",
+            content = @Content(mediaType = "application/json", schema = @Schema(ref = "#/components/schemas/ApiError")))
+    public Rule create(
+            @io.swagger.v3.oas.annotations.parameters.RequestBody(
+                    required = true,
+                    content = @Content(mediaType = "application/json",
+                            examples = @ExampleObject(name = "request", summary = "Example request", value = """
+                    {
+                      "type": "ip_denylist",
+                      "category": "Documentation ranges",
+                      "content": "192.0.2.0/24"
+                    }
+                    """)))
+            @RequestBody RuleRequest request
+    ) {
         validate(request);
         Rule rule = new Rule()
                 .setType(request.type())
@@ -90,7 +136,30 @@ public class AdminRuleController {
     }
 
     @PutMapping("/{id}")
-    public Rule update(@PathVariable long id, @RequestBody RuleRequest request) {
+    @Operation(summary = "Update a manual BTN rule",
+            description = "Saves a categorized manual BTN rule. Category and content are trimmed.")
+    @ApiResponse(responseCode = "200", description = "Updated manual rule.",
+            useReturnTypeSchema = true)
+    @ApiResponse(responseCode = "400", description = "The rule type is unsupported, or the category or content is invalid.",
+            content = @Content(mediaType = "application/json", schema = @Schema(ref = "#/components/schemas/ApiError")))
+    @ApiResponse(responseCode = "404", description = "The manual rule does not exist.",
+            content = @Content(mediaType = "application/json", schema = @Schema(ref = "#/components/schemas/ApiError")))
+    public Rule update(
+            @Parameter(name = "id", in = ParameterIn.PATH, required = true,
+                description = "Numeric manual BTN rule ID.")
+            @PathVariable long id,
+            @io.swagger.v3.oas.annotations.parameters.RequestBody(
+                    required = true,
+                    content = @Content(mediaType = "application/json",
+                            examples = @ExampleObject(name = "request", summary = "Example request", value = """
+                    {
+                      "type": "client_name",
+                      "category": "Client identifier rules",
+                      "content": "ExampleAuditClient"
+                    }
+                    """)))
+            @RequestBody RuleRequest request
+    ) {
         Rule rule = requireRule(id);
         validate(request);
         rule.setType(request.type())
@@ -101,7 +170,17 @@ public class AdminRuleController {
     }
 
     @DeleteMapping("/{id}")
-    public void delete(@PathVariable long id) {
+    @Operation(summary = "Delete a manual BTN rule",
+            description = "Removes a stored manual BTN rule by numeric ID. Subsequent ruleset generation uses the remaining "
+                    + "rules.")
+    @ApiResponse(responseCode = "200", description = "Rule deleted. Returns an empty body.", content = @Content)
+    @ApiResponse(responseCode = "404", description = "The manual rule does not exist.",
+            content = @Content(mediaType = "application/json", schema = @Schema(ref = "#/components/schemas/ApiError")))
+    public void delete(
+            @Parameter(name = "id", in = ParameterIn.PATH, required = true,
+                description = "Numeric manual BTN rule ID.")
+            @PathVariable long id
+    ) {
         requireRule(id);
         ruleService.removeById(id);
     }
@@ -129,6 +208,16 @@ public class AdminRuleController {
         return rule;
     }
 
-    public record RuleRequest(String type, String category, String content) {
+    public record RuleRequest(
+            @Schema(description = "Type of manual BTN rule.", requiredMode = Schema.RequiredMode.REQUIRED,
+                    allowableValues = {"ip_denylist", "peer_id", "client_name", "port", "script"})
+            String type,
+            @Schema(description = "Rule category displayed in generated rules.",
+                    requiredMode = Schema.RequiredMode.REQUIRED, minLength = 1, maxLength = 255)
+            String category,
+            @Schema(description = "Non-blank text interpreted according to the selected rule type.",
+                    requiredMode = Schema.RequiredMode.REQUIRED, minLength = 1)
+            String content
+    ) {
     }
 }

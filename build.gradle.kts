@@ -58,6 +58,7 @@ dependencies {
 	implementation("org.springframework.boot:spring-boot-starter-security-oauth2-client")
 	implementation("org.springframework.boot:spring-boot-starter-session-data-redis")
 	implementation("org.springframework.boot:spring-boot-starter-webmvc")
+	implementation("org.springdoc:springdoc-openapi-starter-webmvc-api:3.1.1")
 	implementation("org.springframework.boot:spring-boot-starter-websocket")
     implementation("org.apache.commons:commons-pool2")
 	implementation("com.baomidou:mybatis-plus-spring-boot4-starter")
@@ -178,4 +179,33 @@ tasks.register<JavaExec>("runAdminBrowserTest") {
     classpath = sourceSets["test"].runtimeClasspath
     mainClass.set("com.ghostchu.btn.admincheck.AdminBrowserTestApplication")
     maxHeapSize = "1024m"
+}
+
+val openApiViewer = configurations.create("openApiViewer") {
+    isCanBeConsumed = false
+    isTransitive = false
+}
+
+dependencies {
+    add(openApiViewer.name, "org.webjars.npm:redoc:2.5.4")
+}
+
+// Export the OpenAPI contract and its offline viewer without starting backing services.
+tasks.register<Test>("generateOpenApi") {
+    group = "documentation"
+    description = "Exports the current HTTP API contract to build/openapi."
+    dependsOn(tasks.named("testClasses"))
+    testClassesDirs = sourceSets["test"].output.classesDirs
+    classpath = sourceSets["test"].runtimeClasspath
+    useJUnitPlatform()
+    filter {
+        includeTestsMatching("com.ghostchu.btn.sparkle.openapi.OpenApiDocumentTest")
+    }
+    val destination = layout.buildDirectory.dir("openapi")
+    outputs.files(destination.map { listOf(it.file("openapi.json"), it.file("openapi.yaml"), it.file("openapi.html")) })
+    inputs.files(openApiViewer)
+    systemProperty("sparkle.openapi.output", destination.get().asFile.absolutePath)
+    doFirst {
+        systemProperty("sparkle.openapi.viewer", openApiViewer.singleFile.absolutePath)
+    }
 }

@@ -14,6 +14,11 @@ import com.ghostchu.btn.sparkle.service.FooterConfigService;
 import com.ghostchu.btn.sparkle.service.FooterMetricsService;
 import com.ghostchu.btn.sparkle.service.FooterVisitorService;
 import com.ghostchu.btn.sparkle.service.IUserService;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.headers.Header;
+import io.swagger.v3.oas.annotations.media.Schema;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
+import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.servlet.http.HttpServletRequest;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.CacheControl;
@@ -29,6 +34,7 @@ import java.util.List;
 import java.util.Map;
 
 @RestController
+@Tag(name = "Footer")
 @RequestMapping("/api/ui/footer")
 @RequiredArgsConstructor
 public class FooterApiController {
@@ -38,6 +44,14 @@ public class FooterApiController {
     private final IUserService userService;
 
     @GetMapping
+    @Operation(summary = "Read footer links and service information",
+        description = "Returns the footer links, service metrics, time and visitor data visible to the caller. Support buttons are visible to all visitors. The response varies by authentication.")
+    @ApiResponse(responseCode = "200", description = "OK",
+        headers = {
+            @Header(name = "Cache-Control", description = "Prevents caching account-specific footer data.", schema = @Schema(type = "string", example = "no-store")),
+            @Header(name = "Vary", description = "The footer visibility depends on Cookie and Authorization.", schema = @Schema(type = "string", example = "Cookie, Authorization"))
+        },
+        useReturnTypeSchema = true)
     public ResponseEntity<FooterResponse> footer(
             @AuthenticationPrincipal SparkleUserDetails principal,
             HttpServletRequest request

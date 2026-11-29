@@ -8,6 +8,7 @@ import com.ghostchu.btn.sparkle.service.dto.BanHistoryDto;
 import com.ghostchu.btn.sparkle.service.dto.SwarmTrackerDto;
 import com.ghostchu.btn.sparkle.service.ipquery.IpScope;
 import com.ghostchu.btn.sparkle.util.TimeConverter;
+import io.swagger.v3.oas.annotations.media.Schema;
 import lombok.AllArgsConstructor;
 import lombok.Data;
 import lombok.NoArgsConstructor;
@@ -136,18 +137,29 @@ public class QueryIpServiceImpl {
     @Data
     public static class IpQueryResult {
         @JsonProperty("color")
+        @Schema(description = "Hexadecimal color used by older clients displaying the result.")
         private String color;
         @JsonProperty("labels")
+        @Schema(description = "Display labels retained for older clients.")
         private List<String> labels = Collections.emptyList();
         @JsonProperty("label_details")
+        @Schema(description = "Structured labels for matching IP rules and BTN association.")
         private List<IpQueryLabelService.Label> labelDetails = Collections.emptyList();
         @JsonProperty("bans")
+        @Schema(description = "Recent ban data, or null when the query has no ban section.",
+                types = {"object", "null"}, schemaResolution = Schema.SchemaResolution.INLINE)
         private IpQueryResultBans bans;
         @JsonProperty("swarms")
+        @Schema(description = "Recent swarm data, or null when the query has no swarm section.",
+                types = {"object", "null"}, schemaResolution = Schema.SchemaResolution.INLINE)
         private IpQueryResultSwarms swarms;
         @JsonProperty("traffic")
+        @Schema(description = "Recent traffic, or null when this data is unavailable.",
+                types = {"object", "null"}, schemaResolution = Schema.SchemaResolution.INLINE)
         private IpQueryTraffic traffic;
         @JsonProperty("torrents")
+        @Schema(description = "Recent torrent activity, or null when this data is unavailable.",
+                types = {"object", "null"}, schemaResolution = Schema.SchemaResolution.INLINE)
         private IpQueryTorrents torrents;
 
 
@@ -156,8 +168,10 @@ public class QueryIpServiceImpl {
         @Data
         public static class IpQueryTorrents {
             @JsonProperty("duration")
+            @Schema(description = "Historical query window in milliseconds for banned torrents.")
             private long duration;
             @JsonProperty("count")
+            @Schema(description = "Distinct torrents with matching bans in the window.")
             private long count;
         }
 
@@ -166,12 +180,16 @@ public class QueryIpServiceImpl {
         @Data
         public static class IpQueryTraffic {
             @JsonProperty("duration")
+            @Schema(description = "Historical measurement window in milliseconds.")
             private long duration;
             @JsonProperty("to_peer_traffic")
+            @Schema(description = "Bytes sent to matching peers across ban and swarm observations.")
             private long toPeerTraffic;
             @JsonProperty("from_peer_traffic")
+            @Schema(description = "Bytes received from matching peers across ban and swarm observations.")
             private long fromPeerTraffic;
             @JsonProperty("share_ratio")
+            @Schema(description = "Received bytes divided by sent bytes. Zero when no bytes were received. 999999999 when bytes were received and none were sent.")
             private double shareRatio;
         }
 
@@ -180,10 +198,13 @@ public class QueryIpServiceImpl {
         @Data
         public static class IpQueryResultBans {
             @JsonProperty("duration") // 提供的是最近 duration 时间内的数据，单位是毫秒
+            @Schema(description = "Historical query window in milliseconds for ban observations.")
             private long duration;
             @JsonProperty("total")
+            @Schema(description = "Number of matching ban observations before truncation.")
             private long total;
             @JsonProperty("records")
+            @Schema(description = "Up to 1,000 matching ban observations.")
             private List<BanHistoryDto> records;
         }
 
@@ -192,14 +213,19 @@ public class QueryIpServiceImpl {
         @Data
         public static class IpQueryResultSwarms {
             @JsonProperty("duration") // 提供的是最近 duration 时间内的数据，单位是毫秒
+            @Schema(description = "Configured swarm reporting interval in milliseconds.")
             private long duration;
             @JsonProperty("total")
+            @Schema(description = "Number of matching swarm observations in the historical query window.")
             private long total;
             @JsonProperty("records")
+            @Schema(description = "Up to 1,000 matching swarm observations.")
             private List<SwarmTrackerDto> records;
             @JsonProperty("concurrent_download_torrents_count")
+            @Schema(description = "Distinct torrents the peers were downloading in the recent swarm reporting window.")
             private long concurrentDownloadTorrentsCount;
             @JsonProperty("concurrent_seeding_torrents_count")
+            @Schema(description = "Distinct torrents the peers were seeding in the recent swarm reporting window.")
             private long concurrentSeedingTorrentsCount;
         }
     }

@@ -6,6 +6,11 @@ import com.ghostchu.btn.sparkle.exception.BusinessException;
 import com.ghostchu.btn.sparkle.security.AdminPolicy;
 import com.ghostchu.btn.sparkle.security.SparkleUserDetails;
 import com.ghostchu.btn.sparkle.service.UserMessageService;
+import io.swagger.v3.oas.annotations.media.Content;
+import io.swagger.v3.oas.annotations.media.ExampleObject;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.media.Schema;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import jakarta.servlet.http.HttpServletRequest;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
@@ -23,7 +28,33 @@ public class AdminMessageController {
     private final UserMessageService messageService;
 
     @PostMapping
+    @Operation(summary = "Dispatch a staff message",
+            description = "Sends one staff message or broadcasts to active accounts. Returns a dispatch ID, count of recipients "
+                    + "and remaining dispatch quota.")
+    @ApiResponse(responseCode = "200", description = "Dispatch identifier, recipient count and remaining daily dispatch allowance.",
+            useReturnTypeSchema = true)
+    @ApiResponse(responseCode = "400", description = "The message fields or category are invalid, or the selected recipient is the caller.",
+            content = @Content(mediaType = "application/json", schema = @Schema(ref = "#/components/schemas/ApiError")))
+    @ApiResponse(responseCode = "404", description = "The sender or selected recipient does not exist.",
+            content = @Content(mediaType = "application/json", schema = @Schema(ref = "#/components/schemas/ApiError")))
+    @ApiResponse(responseCode = "409", description = "No selected recipients can receive this notification.",
+            content = @Content(mediaType = "application/json", schema = @Schema(ref = "#/components/schemas/ApiError")))
+    @ApiResponse(responseCode = "429", description = "The sender already reached the daily limit of 15 message dispatches.",
+            content = @Content(mediaType = "application/json", schema = @Schema(ref = "#/components/schemas/ApiError")))
     public StaffMessageResult send(
+            @io.swagger.v3.oas.annotations.parameters.RequestBody(
+                    required = true,
+                    content = @Content(mediaType = "application/json",
+                            examples = @ExampleObject(name = "request", summary = "Example request", value = """
+                    {
+                      "subject": "Scheduled maintenance",
+                      "content": "The service will be read-only during the scheduled maintenance window.",
+                      "category": "GENERAL_NOTICE",
+                      "recipientId": 42,
+                      "systemIdentity": true,
+                      "forceEmail": false
+                    }
+                    """)))
             @RequestBody StaffMessageRequest request,
             @AuthenticationPrincipal SparkleUserDetails principal,
             HttpServletRequest servletRequest

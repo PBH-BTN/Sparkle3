@@ -1,5 +1,7 @@
 package com.ghostchu.btn.sparkle.controller.ui.dto;
 
+import io.swagger.v3.oas.annotations.media.Schema;
+
 import java.util.List;
 
 public final class FooterModels {
@@ -7,108 +9,179 @@ public final class FooterModels {
     }
 
     public enum FooterAudience {
+        @Schema(description = "Any signed-in Sparkle user may see the content.")
         AUTHENTICATED,
+        @Schema(description = "Only Sparkle administrators may see the content.")
         ADMIN
     }
 
     public record FooterLinkView(
+            @Schema(description = "Link or image label shown in the Chinese locale.")
             String labelZh,
+            @Schema(description = "Link or image label shown in the English locale.")
             String labelEn,
+            @Schema(description = "Destination URL opened when the visitor selects the item.")
             String href
     ) {
     }
 
-    public record FooterSupportButton(String labelZh, String labelEn, String href, String iconUrl) {
+    public record FooterSupportButton(
+            @Schema(description = "Link or image label shown in the Chinese locale.")
+            String labelZh,
+            @Schema(description = "Link or image label shown in the English locale.")
+            String labelEn,
+            @Schema(description = "Destination URL opened when the visitor selects the item.")
+            String href,
+            @Schema(description = "Source URL of the support button image.")
+            String iconUrl
+    ) {
     }
 
     public record FooterColumnView(
+            @Schema(description = "Column heading shown in the Chinese locale.")
             String titleZh,
+            @Schema(description = "Column heading shown in the English locale.")
             String titleEn,
+            @Schema(description = "Links in the display order for this footer column.")
             List<FooterLinkView> links
     ) {
     }
 
     public record FooterMetricSetting(
+            @Schema(description = "Identifier of the performance metric this setting controls.")
             String key,
+            @Schema(description = "Whether Sparkle publishes this metric to the selected audience.")
             boolean enabled,
+            @Schema(description = "Minimum audience allowed to see the metric.")
             FooterAudience audience
     ) {
     }
 
     public record FooterConfigView(
+            @Schema(description = "Chinese footer disclaimer, up to 20000 characters.")
             String disclaimerZh,
+            @Schema(description = "English footer disclaimer, up to 20000 characters.")
             String disclaimerEn,
+            @Schema(description = "Minimum audience allowed to see the localized disclaimer.")
             FooterAudience disclaimerAudience,
+            @Schema(description = "ICP filing registration number, up to 128 characters.")
             String icp,
+            @Schema(description = "Minimum audience allowed to see the ICP filing number.")
             FooterAudience icpAudience,
+            @Schema(description = "Up to 12 columns, each with at least one localized title and up to 30 links.")
             List<FooterColumnView> columns,
+            @Schema(description = "Minimum audience allowed to see footer link columns.")
             FooterAudience columnsAudience,
+            @Schema(description = "Minimum audience allowed to see the server clock.")
             FooterAudience timeAudience,
+            @Schema(description = "Minimum audience allowed to see the visitor details.")
             FooterAudience loginAudience,
+            @Schema(description = "Visibility settings for individual performance metrics.")
             List<FooterMetricSetting> performanceMetrics,
+            @Schema(description = "Up to 12 support buttons in display order. Each requires at least one localized image description and valid link and image URLs.")
             List<FooterSupportButton> supportButtons
     ) {
     }
 
     public record FooterPerformanceView(
+            @Schema(description = "Host load average over one minute.")
             Double loadAverage1,
+            @Schema(description = "Host load average over five minutes.")
             Double loadAverage5,
+            @Schema(description = "Host load average over fifteen minutes.")
             Double loadAverage15,
+            @Schema(description = "Host CPU usage as a percentage.")
             Double cpuPercent,
+            @Schema(description = "Host memory usage as a percentage.")
             Double memoryPercent,
+            @Schema(description = "Elapsed seconds since the host booted.")
             Long systemUptimeSeconds,
+            @Schema(description = "Elapsed seconds since the Sparkle process started.")
             Long serverUptimeSeconds,
+            @Schema(description = "Disk read throughput in bytes per second.")
             Double diskIoReadBytesPerSecond,
+            @Schema(description = "Disk write throughput in bytes per second.")
             Double diskIoWriteBytesPerSecond,
+            @Schema(description = "Inbound network throughput in bytes per second.")
             Double networkReceiveBytesPerSecond,
+            @Schema(description = "Outbound network throughput in bytes per second.")
             Double networkTransmitBytesPerSecond,
+            @Schema(description = "Observed HTTP requests per second.")
             Double httpRequestsPerSecond,
+            @Schema(description = "Observed SQL queries per second.")
             Double sqlQueriesPerSecond,
+            @Schema(description = "Observed Redis commands per second.")
             Double redisQueriesPerSecond,
+            @Schema(description = "Response latency grouped by API, BTN protocol and other traffic.")
             HttpResponsePerformanceView httpResponses
     ) {
     }
 
     public record HttpResponsePerformanceView(
+            @Schema(description = "Mean response latency for API requests in milliseconds.")
             Double apiAverageMillis,
+            @Schema(description = "99th-percentile response latency for API requests in milliseconds.")
             Double apiP99Millis,
+            @Schema(description = "Mean response latency for BTN protocol requests in milliseconds.")
             Double btnPingAverageMillis,
+            @Schema(description = "99th-percentile response latency for BTN protocol requests in milliseconds.")
             Double btnPingP99Millis,
+            @Schema(description = "Mean response latency for other HTTP requests in milliseconds.")
             Double otherAverageMillis,
+            @Schema(description = "99th-percentile response latency for other HTTP requests in milliseconds.")
             Double otherP99Millis
     ) {
     }
 
     public record WorldTimeView(
+            @Schema(description = "Server clock as milliseconds since the Unix epoch.")
             long serverEpochMillis,
+            @Schema(description = "Identifier of the server time zone.")
             String serverTimeZone
     ) {
     }
 
     public enum ProxyProvider {
+        @Schema(description = "The request arrived through Cloudflare.")
         CLOUDFLARE,
+        @Schema(description = "The request arrived through Tencent EdgeOne.")
         TENCENT_EDGEONE,
+        @Schema(description = "The request arrived without a recognized proxy.")
         DIRECT,
+        @Schema(description = "The request arrived through a generic relay.")
         RELAY
     }
 
     public record VisitorView(
+            @Schema(description = "Client address observed by Sparkle.")
             String ip,
+            @Schema(description = "Human-readable geographic label for the client address, if available.")
             String geo,
+            @Schema(description = "Operating system recognized from the request user agent.")
             String system,
+            @Schema(description = "Browser recognized from the request user agent.")
             String browser,
+            @Schema(description = "Proxy service detected for the request, or DIRECT for a direct connection.")
             ProxyProvider proxyProvider
     ) {
     }
 
     public record FooterResponse(
+            @Schema(description = "Chinese disclaimer visible to this visitor.")
             String disclaimerZh,
+            @Schema(description = "English disclaimer visible to this visitor.")
             String disclaimerEn,
+            @Schema(description = "ICP filing number visible to this visitor.")
             String icp,
+            @Schema(description = "Footer link columns visible to this visitor.")
             List<FooterColumnView> columns,
+            @Schema(description = "Server clock and time zone when permitted by footer visibility settings.")
             WorldTimeView worldTime,
+            @Schema(description = "Metrics available to the visitor. Individual values are null when unavailable or hidden.")
             FooterPerformanceView performance,
+            @Schema(description = "Details inferred from the current request when permitted by footer visibility settings.")
             VisitorView visitor,
+            @Schema(description = "Support buttons to render in display order.")
             List<FooterSupportButton> supportButtons
     ) {
     }

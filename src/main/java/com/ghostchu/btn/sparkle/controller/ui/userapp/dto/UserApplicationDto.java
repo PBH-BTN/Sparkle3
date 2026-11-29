@@ -1,6 +1,7 @@
 package com.ghostchu.btn.sparkle.controller.ui.userapp.dto;
 
 import com.ghostchu.btn.sparkle.entity.Userapp;
+import io.swagger.v3.oas.annotations.media.Schema;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
@@ -15,15 +16,25 @@ import java.util.List;
 @NoArgsConstructor
 @Builder
 public class UserApplicationDto implements Serializable {
+    @Schema(description = "Internal numeric application ID. User-facing application paths use appId.")
     private Long id;
+    @Schema(description = "The public BTN application identifier used by protocol clients.")
     private String appId;
+    @Schema(description = "Display name assigned by the application owner.")
     private String comment;
+    @Schema(description = "When the resource was created.")
     private OffsetDateTime createdAt;
+    @Schema(description = "Most recent recorded activity, if any.")
     private OffsetDateTime lastSeenAt;
+    @Schema(description = "When the suspension started. Null when no suspension is reported.")
     private OffsetDateTime bannedAt;
+    @Schema(description = "Reason for the reported suspension, when available.")
     private String bannedReason;
+    @Schema(description = "Scheduled end of the suspension, if one has been set.")
     private OffsetDateTime unbanAt;
+    @Schema(description = "Whether this application participates in BTN Bypass.")
     private Boolean btnBypass;
+    @Schema(description = "Recent heartbeat IP addresses for an active BTN Bypass application. Empty when unavailable.")
     private List<String> exemptIps;
 
     public UserApplicationDto(Userapp userapp, List<String> exemptIps) {

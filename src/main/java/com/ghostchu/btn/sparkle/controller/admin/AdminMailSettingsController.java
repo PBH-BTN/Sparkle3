@@ -17,6 +17,11 @@ import com.ghostchu.btn.sparkle.service.mail.MailRuntimeSettings;
 import com.ghostchu.btn.sparkle.service.mail.MailRuntimeSettings.SenderIdentity;
 import com.ghostchu.btn.sparkle.service.mail.MailSettingsService;
 import com.ghostchu.btn.sparkle.service.mail.SmtpMailService;
+import io.swagger.v3.oas.annotations.media.Content;
+import io.swagger.v3.oas.annotations.media.ExampleObject;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.media.Schema;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -36,12 +41,55 @@ public class AdminMailSettingsController {
     private final SmtpMailService smtpMailService;
 
     @GetMapping("/settings")
+    @Operation(summary = "Read mail server settings",
+            description = "Returns mail server and sender settings, whether passwords are configured, and reply ingestion "
+                    + "status.")
+    @ApiResponse(responseCode = "200", description = "Current SMTP and POP3 settings with credential-presence indicators.",
+            useReturnTypeSchema = true)
     public MailSettingsView get() {
         return view(settingsService.get(), ingestionService.status());
     }
 
     @PutMapping("/settings")
+    @Operation(summary = "Update mail server settings",
+            description = "Updates SMTP delivery, POP3 reply ingestion, and sender identities. Use the clear-password controls "
+                    + "to remove stored credentials.")
+    @ApiResponse(responseCode = "200", description = "Mail settings after validation and save.",
+            useReturnTypeSchema = true)
+    @ApiResponse(responseCode = "400", description = "An SMTP account or POP3 configuration has an invalid setting.",
+            content = @Content(mediaType = "application/json", schema = @Schema(ref = "#/components/schemas/ApiError")))
     public MailSettingsView update(
+            @io.swagger.v3.oas.annotations.parameters.RequestBody(
+                    required = true,
+                    content = @Content(mediaType = "application/json",
+                            examples = @ExampleObject(name = "request", summary = "Example request", value = """
+                    {
+                      "smtpEnabled": true,
+                      "smtpHost": "smtp.example.invalid",
+                      "smtpPort": 587,
+                      "smtpSecurity": "STARTTLS",
+                      "smtpAuth": false,
+                      "smtpConnectionTimeoutSeconds": 10,
+                      "smtpReadTimeoutSeconds": 15,
+                      "smtpWriteTimeoutSeconds": 15,
+                      "smtpFromAddress": "noreply@example.invalid",
+                      "smtpFromName": "Sparkle BTN",
+                      "pop3Enabled": false,
+                      "pop3Port": 995,
+                      "pop3Security": "SSL",
+                      "pop3ConnectionTimeoutSeconds": 10,
+                      "pop3PollIntervalSeconds": 60,
+                      "pop3MaxMessagesPerPoll": 50,
+                      "systemSender": {
+                        "address": "alerts@example.invalid",
+                        "name": "Sparkle BTN alerts"
+                      },
+                      "userSender": {
+                        "address": "messages@example.invalid",
+                        "name": "Sparkle BTN messages"
+                      }
+                    }
+                    """)))
             @RequestBody MailSettingsUpdate request,
             @AuthenticationPrincipal SparkleUserDetails principal
     ) throws BusinessException {
@@ -83,7 +131,25 @@ public class AdminMailSettingsController {
     }
 
     @PostMapping("/settings/test-smtp")
-    public TestResult testSmtp(@RequestBody TestSmtpRequest request)
+    @Operation(summary = "Send an SMTP test message",
+            description = "Sends a test email to the requested address using the saved SMTP settings and system sender.")
+    @ApiResponse(responseCode = "200", description = "Outcome of delivering the test message.",
+            useReturnTypeSchema = true)
+    @ApiResponse(responseCode = "400", description = "The request body is missing or malformed, or no recipient was provided.",
+            content = @Content(mediaType = "application/json", schema = @Schema(ref = "#/components/schemas/ApiError")))
+    @ApiResponse(responseCode = "502", description = "The configured SMTP server did not deliver the test message.",
+            content = @Content(mediaType = "application/json", schema = @Schema(ref = "#/components/schemas/ApiError")))
+    public TestResult testSmtp(
+            @io.swagger.v3.oas.annotations.parameters.RequestBody(
+                    required = true,
+                    content = @Content(mediaType = "application/json",
+                            examples = @ExampleObject(name = "request", summary = "Example request", value = """
+                    {
+                      "recipient": "operator@example.invalid"
+                    }
+                    """)))
+            @RequestBody TestSmtpRequest request
+    )
             throws BusinessException {
         if (request == null || request.recipient() == null || request.recipient().isBlank()) {
             throw new BusinessException(HttpStatus.BAD_REQUEST, "Test recipient is required");
@@ -104,12 +170,30 @@ public class AdminMailSettingsController {
     }
 
     @PostMapping("/settings/test-pop3")
+    @Operation(summary = "Test POP3 reply ingestion",
+            description = "Tests a connection with the saved POP3 settings.")
+    @ApiResponse(responseCode = "200", description = "Result of connecting and authenticating to the configured mailbox.",
+            useReturnTypeSchema = true)
+    @ApiResponse(responseCode = "400", description = "POP3 reply ingestion is disabled or incompletely configured.",
+            content = @Content(mediaType = "application/json", schema = @Schema(ref = "#/components/schemas/ApiError")))
+    @ApiResponse(responseCode = "502", description = "Connecting or authenticating to the configured POP3 server failed.",
+            content = @Content(mediaType = "application/json", schema = @Schema(ref = "#/components/schemas/ApiError")))
     public TestResult testPop3() throws BusinessException {
         ingestionService.testConnection();
         return new TestResult(true, "POP3 connection succeeded");
     }
 
     @PostMapping("/settings/scan")
+    @Operation(summary = "Scan the POP3 reply mailbox",
+            description = "Runs an immediate POP3 reply scan and returns import status and counts.")
+    @ApiResponse(responseCode = "200", description = "Reply scan result with processed counts.",
+            useReturnTypeSchema = true)
+    @ApiResponse(responseCode = "400", description = "POP3 reply ingestion is disabled or incompletely configured.",
+            content = @Content(mediaType = "application/json", schema = @Schema(ref = "#/components/schemas/ApiError")))
+    @ApiResponse(responseCode = "409", description = "POP3 reply scanning is already running.",
+            content = @Content(mediaType = "application/json", schema = @Schema(ref = "#/components/schemas/ApiError")))
+    @ApiResponse(responseCode = "502", description = "The mail server did not complete the scan.",
+            content = @Content(mediaType = "application/json", schema = @Schema(ref = "#/components/schemas/ApiError")))
     public IngestionStatusView scan() throws BusinessException {
         return map(ingestionService.scanNow(true));
     }

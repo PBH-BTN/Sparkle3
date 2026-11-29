@@ -203,6 +203,11 @@ pnpm --dir flarum/extensions/sparkle-btn/js build
 - 不要只靠前端隐藏菜单或路由来授权；服务端 `SecurityConfig`、拦截器和 service 层仍要做必要校验。
 - 浏览器写请求使用 SPA CSRF cookie。统一通过 `frontend/src/api/http.ts` 发出请求，由它读取
   `XSRF-TOKEN` 并写入 `X-XSRF-TOKEN`。新增 `/ping/**`、webhook 等 CSRF 豁免必须有明确协议原因。
+- 用户 API 令牌通过 `Authorization: Bearer` 鉴权，权限沿用当前数据库账户状态。只有成功验证令牌后才豁免
+  该次请求的 CSRF 检查。注册与退出使用浏览器会话，账户注销继续要求 GitHub 再授权，外部集成继续验证其协议凭据。
+- 新增或修改 API 时同步核对 `/v3/api-docs` 的字段、响应和鉴权说明，尤其是动态响应、协议请求头和重定向。
+- 在控制器方法、签名参数、DTO 字段与枚举常量旁维护 OpenAPI 注解。入口由框架过滤器处理时，
+  在 OpenAPI 框架适配中描述相应路由。
 - 外部集成 token 使用常量时间比较。不得把 token 序列化到前端、写入普通响应或日志。
 
 ### 隐私、封禁与审计

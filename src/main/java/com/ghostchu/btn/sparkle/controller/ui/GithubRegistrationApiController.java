@@ -6,6 +6,11 @@ import com.ghostchu.btn.sparkle.security.SparkleUserDetails;
 import com.ghostchu.btn.sparkle.service.BlurredAvatarDiskCache;
 import com.ghostchu.btn.sparkle.service.IUserService;
 import com.ghostchu.btn.sparkle.service.points.PointsService;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.media.Content;
+import io.swagger.v3.oas.annotations.media.Schema;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
+import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpSession;
 import lombok.RequiredArgsConstructor;
@@ -26,6 +31,7 @@ import org.springframework.web.server.ResponseStatusException;
 import java.net.InetAddress;
 
 @RestController
+@Tag(name = "GitHub registration")
 @RequestMapping("/api/ui/registration")
 @RequiredArgsConstructor
 @Slf4j
@@ -35,6 +41,14 @@ public class GithubRegistrationApiController {
     private final PointsService pointsService;
 
     @GetMapping
+    @Operation(summary = "Read pending GitHub registration details",
+        description = "Returns the GitHub profile already verified in the browser's pending OAuth registration.")
+    @ApiResponse(responseCode = "200", description = "OK",
+        useReturnTypeSchema = true)
+    @ApiResponse(responseCode = "403", description = "The authorized GitHub identity changed during registration.",
+            content = @Content(mediaType = "application/json", schema = @Schema(ref = "#/components/schemas/ApiError")))
+    @ApiResponse(responseCode = "409", description = "The current session has no pending GitHub registration.",
+            content = @Content(mediaType = "application/json", schema = @Schema(ref = "#/components/schemas/ApiError")))
     public PendingRegistrationView pending(
             Authentication authentication,
             HttpSession session
@@ -52,6 +66,14 @@ public class GithubRegistrationApiController {
     }
 
     @PostMapping
+    @Operation(summary = "Complete GitHub registration",
+        description = "Creates the Sparkle account for the verified GitHub identity in the current pending session, then upgrades that session to an authenticated Sparkle session.")
+    @ApiResponse(responseCode = "200", description = "OK",
+        useReturnTypeSchema = true)
+    @ApiResponse(responseCode = "403", description = "The authorized GitHub identity changed during registration or the browser CSRF token is invalid.",
+            content = @Content(mediaType = "application/json", schema = @Schema(ref = "#/components/schemas/ApiError")))
+    @ApiResponse(responseCode = "409", description = "The current session has no pending GitHub registration.",
+            content = @Content(mediaType = "application/json", schema = @Schema(ref = "#/components/schemas/ApiError")))
     public RegistrationResult register(
             Authentication authentication,
             HttpServletRequest request
@@ -129,13 +151,22 @@ public class GithubRegistrationApiController {
     }
 
     public record PendingRegistrationView(
+            @Schema(description = "Github Login.")
             String githubLogin,
+            @Schema(description = "The account's display name, subject to applicable visibility rules.")
             String nickname,
+            @Schema(description = "The avatar URL, subject to the account's avatar visibility rules.")
             String avatarUrl,
+            @Schema(description = "Email.")
             String email
     ) {
     }
 
-    public record RegistrationResult(boolean registered, String userId) {
+    public record RegistrationResult(
+            @Schema(description = "Registered.")
+            boolean registered,
+            @Schema(description = "User Id.")
+            String userId
+        ) {
     }
 }

@@ -21,6 +21,14 @@ import com.ghostchu.btn.sparkle.service.UserPrivacySettings;
 import com.ghostchu.btn.sparkle.exception.BusinessException;
 import com.ghostchu.btn.sparkle.service.points.PointsService;
 import com.ghostchu.btn.sparkle.util.SuspensionStatus;
+import io.swagger.v3.oas.annotations.media.Content;
+import io.swagger.v3.oas.annotations.media.ExampleObject;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.Parameter;
+import io.swagger.v3.oas.annotations.enums.ParameterIn;
+import io.swagger.v3.oas.annotations.media.ArraySchema;
+import io.swagger.v3.oas.annotations.media.Schema;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpStatus;
@@ -63,11 +71,26 @@ public class AdminUserController {
     private final UserPrivacyService userPrivacyService;
 
     @GetMapping
+    @Operation(summary = "Search Sparkle accounts",
+            description = "Searches account IDs, email addresses, and nicknames. Results are sorted by registration time, "
+                    + "newest first.")
+    @ApiResponse(responseCode = "200", description = "Page of accounts matching the supplied filters.",
+            useReturnTypeSchema = true)
     public PageResult<AdminUserView> list(
+            @Parameter(name = "page", in = ParameterIn.QUERY,
+                description = "One-based page number.")
             @RequestParam(defaultValue = "1") long page,
+            @Parameter(name = "size", in = ParameterIn.QUERY,
+                description = "Requested page size. The effective size is between 1 and 100.")
             @RequestParam(defaultValue = "20") long size,
+            @Parameter(name = "keyword", in = ParameterIn.QUERY,
+                description = "Case-insensitive partial email or nickname match, or an exact numeric account ID.")
             @RequestParam(required = false) String keyword,
+            @Parameter(name = "role", in = ParameterIn.QUERY,
+                description = "Filter by assigned role. The user filter returns accounts whose only role is user.")
             @RequestParam(required = false) String role,
+            @Parameter(name = "status", in = ParameterIn.QUERY,
+                description = "Filter by active or banned. Omit for all accounts.")
             @RequestParam(required = false) String status
     ) {
         long safePage = Math.max(1, page);
@@ -116,9 +139,34 @@ public class AdminUserController {
     }
 
     @PostMapping
+    @Operation(summary = "Create a Sparkle account",
+            description = "Creates a local account with public profile and privacy settings. The base user role is included.")
+    @ApiResponse(responseCode = "200", description = "Created account and its effective roles and visibility settings.",
+            useReturnTypeSchema = true)
+    @ApiResponse(responseCode = "400", description = "The email, nickname, or roles are invalid.",
+            content = @Content(mediaType = "application/json", schema = @Schema(ref = "#/components/schemas/ApiError")))
+    @ApiResponse(responseCode = "409", description = "The email is already registered.",
+            content = @Content(mediaType = "application/json", schema = @Schema(ref = "#/components/schemas/ApiError")))
     @Transactional
-    public AdminUserView create(@RequestBody CreateUserRequest request,
-                                @AuthenticationPrincipal SparkleUserDetails principal) {
+    public AdminUserView create(
+            @io.swagger.v3.oas.annotations.parameters.RequestBody(
+                    required = true,
+                    content = @Content(mediaType = "application/json",
+                            examples = @ExampleObject(name = "request", summary = "Example request", value = """
+                    {
+                      "email": "member@example.invalid",
+                      "nickname": "Example Member",
+                      "roles": [
+                        "user"
+                      ],
+                      "avatarVisibility": "BLURRED",
+                      "usernameVisibility": "FULL",
+                      "pointsVisibility": "HIDDEN"
+                    }
+                    """)))
+            @RequestBody CreateUserRequest request,
+            @AuthenticationPrincipal SparkleUserDetails principal
+    ) {
         validateUserValues(request.email(), request.nickname());
         String email = request.email().trim().toLowerCase(Locale.ROOT);
         if (userService.count(new QueryWrapper<User>().eq("email", email)) > 0) {
@@ -151,10 +199,45 @@ public class AdminUserController {
     }
 
     @PutMapping("/{id}")
+    @Operation(summary = "Update a Sparkle account",
+            description = "Updates profile, privacy and roles. Send previousRoles to reject overwriting a concurrent role "
+                    + "change.")
+    @ApiResponse(responseCode = "200", description = "Updated account and its effective roles and visibility settings.",
+            useReturnTypeSchema = true)
+    @ApiResponse(responseCode = "400", description = "The email, nickname, or roles are invalid, or the caller tried to remove their own "
+            + "administrator role.",
+            content = @Content(mediaType = "application/json", schema = @Schema(ref = "#/components/schemas/ApiError")))
+    @ApiResponse(responseCode = "404", description = "The Sparkle account does not exist.",
+            content = @Content(mediaType = "application/json", schema = @Schema(ref = "#/components/schemas/ApiError")))
+    @ApiResponse(responseCode = "409", description = "The email belongs to another account or previousRoles no longer matches.",
+            content = @Content(mediaType = "application/json", schema = @Schema(ref = "#/components/schemas/ApiError")))
     @Transactional
-    public AdminUserView update(@PathVariable long id,
-                                @RequestBody UpdateUserRequest request,
-                                @AuthenticationPrincipal SparkleUserDetails principal) {
+    public AdminUserView update(
+            @Parameter(name = "id", in = ParameterIn.PATH, required = true,
+                description = "Numeric Sparkle account ID.")
+            @PathVariable long id,
+            @io.swagger.v3.oas.annotations.parameters.RequestBody(
+                    required = true,
+                    content = @Content(mediaType = "application/json",
+                            examples = @ExampleObject(name = "request", summary = "Example request", value = """
+                    {
+                      "email": "member@example.invalid",
+                      "nickname": "Updated Example Member",
+                      "roles": [
+                        "user",
+                        "moderator"
+                      ],
+                      "previousRoles": [
+                        "user"
+                      ],
+                      "avatarVisibility": "BLURRED",
+                      "usernameVisibility": "FULL",
+                      "pointsVisibility": "HIDDEN"
+                    }
+                    """)))
+            @RequestBody UpdateUserRequest request,
+            @AuthenticationPrincipal SparkleUserDetails principal
+    ) {
         User user = userMapper.selectForUpdate(id);
         if (user == null) {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "User not found");
@@ -209,9 +292,31 @@ public class AdminUserController {
     }
 
     @PostMapping("/{id}/ban")
-    public AdminUserView setBanned(@PathVariable long id,
-                                   @RequestBody BanUserRequest request,
-                                   @AuthenticationPrincipal SparkleUserDetails principal) throws BusinessException {
+    @Operation(summary = "Suspend or restore a Sparkle account",
+            description = "Changes account suspension. The response includes the effective suspension state.")
+    @ApiResponse(responseCode = "200", description = "Account and its effective suspension status.",
+            useReturnTypeSchema = true)
+    @ApiResponse(responseCode = "400", description = "A suspension requires a reason of at most 500 characters. An automatic restore time must be in "
+            + "the future. Administrators cannot suspend their own account.",
+            content = @Content(mediaType = "application/json", schema = @Schema(ref = "#/components/schemas/ApiError")))
+    @ApiResponse(responseCode = "404", description = "The Sparkle account does not exist.",
+            content = @Content(mediaType = "application/json", schema = @Schema(ref = "#/components/schemas/ApiError")))
+    public AdminUserView setBanned(
+            @Parameter(name = "id", in = ParameterIn.PATH, required = true,
+                description = "Numeric Sparkle account ID.")
+            @PathVariable long id,
+            @io.swagger.v3.oas.annotations.parameters.RequestBody(
+                    required = true,
+                    content = @Content(mediaType = "application/json",
+                            examples = @ExampleObject(name = "request", summary = "Example request", value = """
+                    {
+                      "banned": true,
+                      "reason": "Account temporarily suspended pending review."
+                    }
+                    """)))
+            @RequestBody BanUserRequest request,
+            @AuthenticationPrincipal SparkleUserDetails principal
+    ) throws BusinessException {
         User user = requireUser(id);
         if (request.banned() && principal != null && principal.getUserId() == id) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "You cannot suspend your own account");
@@ -226,8 +331,28 @@ public class AdminUserController {
     }
 
     @PostMapping("/{id}/points")
+    @Operation(summary = "Adjust a Sparkle account balance",
+            description = "Applies a signed points adjustment and returns the updated account.")
+    @ApiResponse(responseCode = "200", description = "Account with the updated points balance.",
+            useReturnTypeSchema = true)
+    @ApiResponse(responseCode = "400", description = "The amount or reason is invalid, or the adjusted balance would be negative or exceed the "
+            + "supported range.",
+            content = @Content(mediaType = "application/json", schema = @Schema(ref = "#/components/schemas/ApiError")))
+    @ApiResponse(responseCode = "404", description = "The Sparkle account does not exist.",
+            content = @Content(mediaType = "application/json", schema = @Schema(ref = "#/components/schemas/ApiError")))
     public AdminUserView adjustPoints(
+            @Parameter(name = "id", in = ParameterIn.PATH, required = true,
+                description = "Numeric Sparkle account ID.")
             @PathVariable long id,
+            @io.swagger.v3.oas.annotations.parameters.RequestBody(
+                    required = true,
+                    content = @Content(mediaType = "application/json",
+                            examples = @ExampleObject(name = "request", summary = "Example request", value = """
+                    {
+                      "amount": "250",
+                      "reason": "Corrected missing points from a verified activity record."
+                    }
+                    """)))
             @RequestBody AdjustPointsRequest request,
             @AuthenticationPrincipal SparkleUserDetails principal
     ) throws BusinessException {
@@ -260,8 +385,23 @@ public class AdminUserController {
     }
 
     @DeleteMapping("/{id}")
+    @Operation(summary = "Delete a Sparkle account",
+            description = "Deletes an account after its owned BTN applications have been removed. All personal API tokens "
+                    + "associated with a deleted account are revoked.")
+    @ApiResponse(responseCode = "200", description = "Account deleted. Returns an empty body.", content = @Content)
+    @ApiResponse(responseCode = "400", description = "The selected account is the caller's own account or a protected system account.",
+            content = @Content(mediaType = "application/json", schema = @Schema(ref = "#/components/schemas/ApiError")))
+    @ApiResponse(responseCode = "404", description = "The Sparkle account does not exist.",
+            content = @Content(mediaType = "application/json", schema = @Schema(ref = "#/components/schemas/ApiError")))
+    @ApiResponse(responseCode = "409", description = "The account still owns applications or could not be deleted.",
+            content = @Content(mediaType = "application/json", schema = @Schema(ref = "#/components/schemas/ApiError")))
     @Transactional
-    public void delete(@PathVariable long id, @AuthenticationPrincipal SparkleUserDetails principal) {
+    public void delete(
+            @Parameter(name = "id", in = ParameterIn.PATH, required = true,
+                description = "Numeric Sparkle account ID.")
+            @PathVariable long id,
+            @AuthenticationPrincipal SparkleUserDetails principal
+    ) {
         requireUser(id);
         if (principal != null && principal.getUserId() == id) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "You cannot delete your own account");
@@ -384,33 +524,70 @@ public class AdminUserController {
     }
 
     public record CreateUserRequest(
+            @Schema(description = "Account email trimmed and converted to lowercase.",
+                    maxLength = 255, requiredMode = Schema.RequiredMode.REQUIRED)
             String email,
+            @Schema(description = "Account display name after trimming.",
+                    minLength = 1, maxLength = 255, requiredMode = Schema.RequiredMode.REQUIRED)
             String nickname,
+            @Schema(description = "Avatar URL. A missing or blank value uses the default avatar.")
             String avatarUrl,
+            @Schema(description = "Optional single-role input used when roles is omitted.")
             String role,
+            @ArraySchema(arraySchema = @Schema(description = "Assigned roles. The server always includes user."),
+                    schema = @Schema(allowableValues = {"user", "admin", "moderator", "supporter"}))
             List<String> roles,
+            @Schema(description = "Controls whether other users see the original, blurred, or hidden avatar.")
             AvatarVisibility avatarVisibility,
+            @Schema(description = "Controls whether other users see the full or blurred display name.")
             UsernameVisibility usernameVisibility,
+            @Schema(description = "Controls whether other users see the account's points.")
             PointsVisibility pointsVisibility
     ) {
     }
 
     public record UpdateUserRequest(
+            @Schema(description = "Account email trimmed and converted to lowercase.",
+                    maxLength = 255, requiredMode = Schema.RequiredMode.REQUIRED)
             String email,
+            @Schema(description = "Account display name after trimming.",
+                    minLength = 1, maxLength = 255, requiredMode = Schema.RequiredMode.REQUIRED)
             String nickname,
+            @Schema(description = "Avatar URL. A missing or blank value uses the default avatar.")
             String avatarUrl,
+            @Schema(description = "Optional single-role input used when roles is omitted.")
             String role,
+            @ArraySchema(arraySchema = @Schema(description = "New assigned roles. The server always includes user."),
+                    schema = @Schema(allowableValues = {"user", "admin", "moderator", "supporter"}))
             List<String> roles,
+            @Schema(description = "Optional prior role list used to reject concurrent role changes.")
             List<String> previousRoles,
+            @Schema(description = "Controls whether other users see the original, blurred, or hidden avatar.")
             AvatarVisibility avatarVisibility,
+            @Schema(description = "Controls whether other users see the full or blurred display name.")
             UsernameVisibility usernameVisibility,
+            @Schema(description = "Controls whether other users see the account's points.")
             PointsVisibility pointsVisibility
     ) {
     }
 
-    public record BanUserRequest(boolean banned, String reason, OffsetDateTime unbanAt) {
+    public record BanUserRequest(
+            @Schema(description = "Use true to suspend the account or false to restore it.")
+            boolean banned,
+            @Schema(description = "Audit reason required when suspending the account.", maxLength = 500)
+            String reason,
+            @Schema(description = "Optional future date-time for automatic restoration.")
+            OffsetDateTime unbanAt
+    ) {
     }
 
-    public record AdjustPointsRequest(String amount, String reason) {
+    public record AdjustPointsRequest(
+            @Schema(description = "Nonzero signed 64-bit delta encoded as a decimal string. Negative values subtract points.",
+                    requiredMode = Schema.RequiredMode.REQUIRED, example = "250")
+            String amount,
+            @Schema(description = "The audit reason for the points adjustment.",
+                    minLength = 1, maxLength = 500, requiredMode = Schema.RequiredMode.REQUIRED)
+            String reason
+    ) {
     }
 }

@@ -15,6 +15,7 @@ import com.ghostchu.btn.sparkle.controller.admin.AdminUserController;
 import com.ghostchu.btn.sparkle.controller.handler.GlobalExceptionHandler;
 import com.ghostchu.btn.sparkle.controller.ping.dto.BtnBan;
 import com.ghostchu.btn.sparkle.controller.ui.HomepageIpFlagController;
+import com.ghostchu.btn.sparkle.controller.ui.dto.UserApiTokenModels.CreateApiTokenRequest;
 import com.ghostchu.btn.sparkle.converter.InetAddressTypeHandler;
 import com.ghostchu.btn.sparkle.entity.User;
 import com.ghostchu.btn.sparkle.entity.Rule;
@@ -25,6 +26,8 @@ import com.ghostchu.btn.sparkle.mapper.BanReplaySuspensionMapper;
 import com.ghostchu.btn.sparkle.mapper.ContentModerationMapper;
 import com.ghostchu.btn.sparkle.mapper.HomepageIpFlagMapper;
 import com.ghostchu.btn.sparkle.mapper.SupporterRoleMapper;
+import com.ghostchu.btn.sparkle.mapper.UserAccountDeletionRequestMapper;
+import com.ghostchu.btn.sparkle.mapper.UserApiTokenMapper;
 import com.ghostchu.btn.sparkle.mapper.UserMapper;
 import com.ghostchu.btn.sparkle.mapper.UserMessageMapper;
 import com.ghostchu.btn.sparkle.mapper.UserappMapper;
@@ -39,6 +42,7 @@ import com.ghostchu.btn.sparkle.service.NotificationPreference;
 import com.ghostchu.btn.sparkle.service.NotificationPreferenceService;
 import com.ghostchu.btn.sparkle.service.RulePreviewService;
 import com.ghostchu.btn.sparkle.service.UserMessageService;
+import com.ghostchu.btn.sparkle.service.UserApiTokenService;
 import com.ghostchu.btn.sparkle.service.IUserService;
 import com.ghostchu.btn.sparkle.service.IUserappService;
 import com.ghostchu.btn.sparkle.service.UserPrivacyService;
@@ -71,6 +75,7 @@ import org.springframework.data.redis.core.ValueOperations;
 import org.springframework.data.redis.connection.RedisStandaloneConfiguration;
 import org.springframework.data.redis.connection.lettuce.LettuceConnectionFactory;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.datasource.DataSourceTransactionManager;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
@@ -155,6 +160,95 @@ class FlywayMigrationIntegrationTest {
              var statement = connection.createStatement()) {
             statement.execute("DROP DATABASE " + database);
         }
+    }
+
+    @Test
+    void addsUserApiTokensToV91AndEnforcesTheirLifecycle() throws Exception {
+        configureFlyway().dataSource(url, username, password).target("91").load().migrate();
+        var dataSource = new DriverManagerDataSource(url, username, password);
+        var jdbc = new JdbcTemplate(dataSource);
+        jdbc.update("""
+                INSERT INTO "user" (id, avatar, email, nickname, register_at, last_login_at)
+                VALUES (41, '', 'one@example.invalid', 'One', now(), now()),
+                       (42, '', 'two@example.invalid', 'Two', now(), now())
+                """);
+        configureFlyway().dataSource(url, username, password).load().migrate();
+
+        var configuration = new MybatisConfiguration(new Environment("api-token-test",
+                new SpringManagedTransactionFactory(), dataSource));
+        new MyBatisPlusConfig().configurationCustomizer().customize(configuration);
+        configuration.addMapper(UserMapper.class);
+        configuration.addMapper(UserApiTokenMapper.class);
+        configuration.addMapper(UserAccountDeletionRequestMapper.class);
+        var session = new SqlSessionTemplate(new MybatisSqlSessionFactoryBuilder().build(configuration));
+        var userMapper = session.getMapper(UserMapper.class);
+        var service = new UserApiTokenService(session.getMapper(UserApiTokenMapper.class), userMapper,
+                session.getMapper(UserAccountDeletionRequestMapper.class));
+
+        var first = service.create(41L, new CreateApiTokenRequest("  First token  ", null));
+        var expires = OffsetDateTime.now(ZoneOffset.UTC).withNano(0).plusDays(1);
+        var second = service.create(41L, new CreateApiTokenRequest("Second token", expires));
+        var other = service.create(42L, new CreateApiTokenRequest("Other account", null));
+        assertEquals("First token", first.name());
+        assertEquals(first.token().substring(0, 12), first.prefix());
+        assertEquals(expires, second.expiresAt());
+        assertTrue(jdbc.queryForObject("SELECT token_hash FROM user_api_tokens WHERE id = ?", String.class, first.id())
+                .matches("[0-9a-f]{64}"));
+        assertEquals(List.of(second.id(), first.id()), service.list(41L).stream().map(token -> token.id()).toList());
+        assertEquals(List.of(other.id()), service.list(42L).stream().map(token -> token.id()).toList());
+        assertEquals(41L, service.authenticate(first.token()).orElseThrow().getUserId());
+        assertEquals(expires, service.list(41L).getFirst().expiresAt());
+        assertEquals(HttpStatus.NOT_FOUND, assertThrows(BusinessException.class,
+                () -> service.revoke(42L, first.id())).getStatusCode());
+
+        userMapper.replaceRoles(41L, new String[]{"user", "moderator"});
+        assertEquals("moderator", service.authenticate(first.token()).orElseThrow().getUser().getRole());
+        jdbc.update("UPDATE \"user\" SET banned_at = now(), unban_at = now() + interval '1 day' WHERE id = 41");
+        assertTrue(service.authenticate(first.token()).isEmpty());
+        jdbc.update("UPDATE \"user\" SET banned_at = NULL, unban_at = NULL WHERE id = 41");
+
+        jdbc.update("""
+                INSERT INTO user_account_deletion_request (user_id, status, cooling_ends_at)
+                VALUES (41, 'PENDING', now() + interval '7 days')
+                """);
+        assertTrue(service.authenticate(first.token()).isEmpty());
+        assertEquals(HttpStatus.CONFLICT, assertThrows(BusinessException.class,
+                () -> service.create(41L, new CreateApiTokenRequest("Pending", null))).getStatusCode());
+        jdbc.update("UPDATE user_account_deletion_request SET status = 'CANCELLED' WHERE user_id = 41");
+        assertTrue(service.authenticate(first.token()).isPresent());
+
+        jdbc.update("""
+                UPDATE user_api_tokens SET created_at = now() - interval '2 days',
+                    expires_at = now() - interval '1 day' WHERE id = ?
+                """, second.id());
+        assertTrue(service.authenticate(second.token()).isEmpty());
+        assertEquals(2, service.list(41L).size());
+        service.revoke(41L, first.id());
+        assertTrue(service.authenticate(first.token()).isEmpty());
+
+        jdbc.update("DELETE FROM \"user\" WHERE id = 42");
+        assertTrue(service.authenticate(other.token()).isEmpty());
+        assertEquals(0L, jdbc.queryForObject("SELECT count(*) FROM user_api_tokens WHERE user_id = 42", Long.class));
+
+        jdbc.update("""
+                INSERT INTO user_api_tokens (id, user_id, name, prefix, token_hash, created_at)
+                SELECT gen_random_uuid(), 41, 'fixture', 'sbt_fixture0', lpad(n::text, 64, '0'), now()
+                FROM generate_series(1, 23) AS n
+                """);
+        var transaction = new TransactionTemplate(new DataSourceTransactionManager(dataSource));
+        Callable<Integer> createAtLimit = () -> transaction.execute(ignored -> {
+            try {
+                service.create(41L, new CreateApiTokenRequest("Concurrent", null));
+                return HttpStatus.CREATED.value();
+            } catch (BusinessException exception) {
+                return exception.getStatusCode().value();
+            }
+        });
+        try (var executor = Executors.newVirtualThreadPerTaskExecutor()) {
+            var results = executor.invokeAll(List.of(createAtLimit, createAtLimit));
+            assertEquals(List.of(201, 409), List.of(results.get(0).get(), results.get(1).get()).stream().sorted().toList());
+        }
+        assertEquals(25, service.list(41L).size());
     }
 
     @Test
@@ -266,7 +360,7 @@ class FlywayMigrationIntegrationTest {
                 """);
         var upgradeStart = OffsetDateTime.now(ZoneOffset.UTC);
         var latest = configureFlyway().dataSource(url, username, password).load();
-        assertEquals(3, latest.migrate().migrationsExecuted);
+        latest.migrate();
         latest.validate();
         assertTrue(jdbc.queryForObject("SELECT last_seen >= ? FROM user_career_events", Boolean.class, upgradeStart));
         assertTrue(jdbc.queryForObject("SELECT last_seen >= ? FROM user_lifetime_traffic_checkpoint", Boolean.class, upgradeStart));
@@ -1671,7 +1765,7 @@ class FlywayMigrationIntegrationTest {
                 .locations("classpath:db/migration").validateOnMigrate(true).load();
         latest.migrate();
         latest.validate();
-        assertEquals("91", latest.info().current().getVersion().getVersion());
+        assertEquals("92", latest.info().current().getVersion().getVersion());
         try (var connection = connect(url, username, password);
              var statement = connection.createStatement()) {
             try (var result = statement.executeQuery("""

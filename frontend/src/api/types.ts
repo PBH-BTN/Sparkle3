@@ -8,6 +8,18 @@ export interface DailyIpFlags {
   counts: Record<string, number>
 }
 
+export interface UserApiToken {
+  id: string
+  name: string
+  prefix: string
+  createdAt: string
+  expiresAt: string | null
+}
+
+export interface CreatedUserApiToken extends UserApiToken {
+  token: string
+}
+
 export interface DailyTraffic {
   day: string
   metrics: Record<string, string>

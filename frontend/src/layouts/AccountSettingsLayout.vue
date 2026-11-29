@@ -4,6 +4,7 @@ import { useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import {
   IconArrowLeft,
+  IconCode,
   IconPalette,
   IconHeart,
   IconLock,
@@ -30,6 +31,11 @@ const items = computed(() => [
     key: '/user/settings/privacy',
     label: t('settings.menu.privacy'),
     icon: IconLock,
+  },
+  {
+    key: '/user/settings/api-tokens',
+    label: t('settings.menu.apiTokens'),
+    icon: IconCode,
   },
   {
     key: '/user/settings/notifications',

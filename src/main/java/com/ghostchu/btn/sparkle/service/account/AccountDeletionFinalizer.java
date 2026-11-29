@@ -17,6 +17,7 @@ import com.ghostchu.btn.sparkle.mapper.AiModerationJobMapper;
 import com.ghostchu.btn.sparkle.mapper.IpQueryCommentMapper;
 import com.ghostchu.btn.sparkle.mapper.IpQueryCommentRevisionMapper;
 import com.ghostchu.btn.sparkle.mapper.UserAccountDeletionRequestMapper;
+import com.ghostchu.btn.sparkle.mapper.UserApiTokenMapper;
 import com.ghostchu.btn.sparkle.mapper.UserContactEmailDeliveryMapper;
 import com.ghostchu.btn.sparkle.mapper.UserMapper;
 import com.ghostchu.btn.sparkle.mapper.UserLifetimeTrafficMapper;
@@ -42,6 +43,7 @@ import java.util.List;
 public class AccountDeletionFinalizer {
     private final UserAccountDeletionRequestMapper requestMapper;
     private final UserMapper userMapper;
+    private final UserApiTokenMapper apiTokenMapper;
     private final com.ghostchu.btn.sparkle.mapper.UserCareerMapper careerMapper;
     private final UserLifetimeTrafficMapper lifetimeTrafficMapper;
     private final UserappMapper userappMapper;
@@ -182,6 +184,7 @@ public class AccountDeletionFinalizer {
                 .set(User::getBannedReason, userEntity.getBannedReason())
                 .set(User::getUnbanAt, null));
         userMapper.clearRolesForDeletedUser(userId);
+        apiTokenMapper.revokeAll(userId);
         lifetimeTrafficMapper.deleteCheckpoints(userId);
         careerMapper.deleteEvents(userId);
         careerMapper.deleteTime(userId);

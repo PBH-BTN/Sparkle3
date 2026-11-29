@@ -13,6 +13,11 @@ import com.ghostchu.btn.sparkle.service.IUserService;
 import com.ghostchu.btn.sparkle.service.NavigationService;
 import com.ghostchu.btn.sparkle.service.UserPrivacyService;
 import com.ghostchu.btn.sparkle.service.points.PointsService;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.headers.Header;
+import io.swagger.v3.oas.annotations.media.Schema;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
+import io.swagger.v3.oas.annotations.tags.Tag;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.data.redis.core.RedisTemplate;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -25,6 +30,7 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 
 @RestController
+@Tag(name = "Homepage and session")
 @RequestMapping("/api/ui")
 public class HomeApiController {
     private final RedisTemplate<String, Long> redisTemplate;
@@ -55,6 +61,11 @@ public class HomeApiController {
     }
 
     @GetMapping("/session")
+    @Operation(summary = "Read the current Sparkle account session",
+        description = "Returns authenticated account data, traffic summary when enabled, and visible navigation. Anonymous requests return authenticated=false. Browser clients should call this before their first write to obtain the XSRF-TOKEN cookie.")
+    @ApiResponse(responseCode = "200", description = "OK",
+        headers = @Header(name = "Set-Cookie", description = "May initialize the XSRF-TOKEN cookie for subsequent browser writes.", schema = @Schema(type = "string")),
+        useReturnTypeSchema = true)
     public SessionResponse session(@AuthenticationPrincipal SparkleUserDetails userDetails,
                                    CsrfToken csrfToken) {
         // Materialize the SPA CSRF token so the XSRF-TOKEN cookie exists before any write request.
@@ -95,6 +106,10 @@ public class HomeApiController {
     }
 
     @GetMapping("/home")
+    @Operation(summary = "Read home activity totals and visibility",
+        description = "Returns ban, application, and swarm counts over several rolling periods and indicates which statistics groups the caller may see.")
+    @ApiResponse(responseCode = "200", description = "OK",
+        useReturnTypeSchema = true)
     public HomeStats home(@AuthenticationPrincipal SparkleUserDetails principal) {
         var enabledModules = new LinkedHashMap<>(homepageStatisticsRefreshService.enabledModules());
         var trafficAccess = adminConfigService.homepageTrafficAccess(principal == null ? null : userService.getById(principal.getUserId()));

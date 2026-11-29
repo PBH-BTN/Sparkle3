@@ -13,6 +13,13 @@ import com.ghostchu.btn.sparkle.service.ISwarmTrackerService;
 import com.ghostchu.btn.sparkle.service.btn.BtnRuntimeConfigService;
 import com.ghostchu.btn.sparkle.service.btnability.DynamicSparkleBtnAbility;
 import com.ghostchu.btn.sparkle.service.moderation.ContentModerationService;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.Parameter;
+import io.swagger.v3.oas.annotations.enums.ParameterIn;
+import io.swagger.v3.oas.annotations.media.Content;
+import io.swagger.v3.oas.annotations.media.ExampleObject;
+import io.swagger.v3.oas.annotations.media.Schema;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.tuple.Pair;
 import org.jetbrains.annotations.NotNull;
@@ -25,6 +32,7 @@ import org.springframework.web.bind.annotation.RestController;
 
 @Slf4j
 @RestController
+@BtnApplicationSecurity
 public class PingSwarmController extends BasePingController {
     @Autowired
     private ISwarmTrackerService swarmTrackerService;
@@ -38,8 +46,80 @@ public class PingSwarmController extends BasePingController {
     private BtnReportVolumeService reportVolume;
 
 
+    @Operation(
+            summary = "Submit BTN swarm observations",
+            description = "Accepts a batch of swarm observations from the BTN application. Sparkle drops records with non-public addresses "
+                    + "or client names rejected by moderation. The remaining observations update swarm history and client discovery. "
+                    + "Send BTN application credentials. For automatic registration or login, when enabled, send the installation ID "
+                    + "with the placeholder pair example-app-id and example-app-secret. Legacy credential placements are listed under "
+                    + "security. When proof of work is enabled for this capability, obtain a new challenge and send its ID and "
+                    + "Base64-encoded nonce in the X-BTN-PowID and X-BTN-PowSolution headers.",
+            parameters = {
+                    @Parameter(
+                        name = "X-BTN-PowID",
+                        in = ParameterIn.HEADER,
+                        description = "ID returned by GET /ping/captcha/createSession. Required when this capability enables proof of work.",
+                        schema = @Schema(type = "string"),
+                        example = "123e4567-e89b-42d3-a456-426614174000"),
+                    @Parameter(
+                        name = "X-BTN-PowSolution",
+                        in = ParameterIn.HEADER,
+                        description = "Standard Base64 of the nonce bytes supplied with X-BTN-PowID.",
+                        schema = @Schema(type = "string"),
+                        example = "example")
+            })
+    @ApiResponse(
+            responseCode = "200",
+            description = "Swarm batch processed. No per-record results are returned.",
+            content = @Content)
+    @ApiResponse(
+            responseCode = "400",
+            description = "The request body is missing or invalid.",
+            content = @Content(mediaType = "application/json", schema = @Schema(ref = "#/components/schemas/ApiError")))
+    @ApiResponse(
+            responseCode = "403",
+            description = "The credential fields are missing, the BTN application has been suspended, or the required proof-of-work "
+                    + "challenge was missing, invalid, expired, or already solved.",
+            content = @Content(mediaType = "application/json", schema = @Schema(ref = "#/components/schemas/ApiError")))
+    @ApiResponse(
+            responseCode = "404",
+            description = "The supplied credentials did not resolve to a BTN application.",
+            content = @Content(mediaType = "application/json", schema = @Schema(ref = "#/components/schemas/ApiError")))
     @PostMapping("/ping/syncSwarm")
-    public ResponseEntity<@NotNull String> onSwarmSync(@RequestBody BtnSwarmPeerPing ping) throws UserApplicationNotFoundException, UserApplicationBannedException, AccessDeniedException, PowCaptchaFailureException {
+    public ResponseEntity<@NotNull String> onSwarmSync(
+            @io.swagger.v3.oas.annotations.parameters.RequestBody(
+                description = "Object with a swarms array of peer observations, with cumulative traffic counts and their increments in bytes.",
+                required = true,
+                content = @Content(
+                mediaType = "application/json",
+                schema = @Schema(implementation = BtnSwarmPeerPing.class),
+                examples = @ExampleObject(value = """
+                    {
+                      "swarms": [
+                        {
+                          "downloader": "Example downloader",
+                          "downloader_progress": 1.0,
+                          "first_time_seen": "2026-01-01T11:59:00Z",
+                          "from_peer_traffic": 1024,
+                          "from_peer_traffic_offset": 512,
+                          "last_time_seen": "2026-01-01T12:00:00Z",
+                          "peer_client_name": "Example client",
+                          "peer_id": "-EX0001-abcdefgh1234",
+                          "peer_ip": "2001:db8::1",
+                          "peer_last_flags": "I",
+                          "peer_port": 51413,
+                          "peer_progress": 0.7,
+                          "to_peer_traffic": 4096,
+                          "to_peer_traffic_offset": 1024,
+                          "torrent_identifier": "0123456789abcdef0123456789abcdef01234567",
+                          "torrent_is_private": false,
+                          "torrent_size": 1048576
+                        }
+                      ]
+                    }
+                    """)))
+            @RequestBody BtnSwarmPeerPing ping
+    ) throws UserApplicationNotFoundException, UserApplicationBannedException, AccessDeniedException, PowCaptchaFailureException {
         if (configService.booleanValue("syncSwarm", "powCaptcha")
                 && !validatePowCaptcha()) {
             throw new PowCaptchaFailureException();
@@ -74,21 +154,25 @@ public class PingSwarmController extends BasePingController {
     @Component
     public static class SwarmSyncBtnAbility extends DynamicSparkleBtnAbility {
         @JsonProperty("endpoint")
+        @Schema(description = "Absolute URL used for this BTN capability.", format = "uri")
         public String getEndpoint() {
             return text("syncSwarm", "endpoint");
         }
 
         @JsonProperty("interval")
+        @Schema(description = "Recommended interval between requests in milliseconds.", minimum = "0")
         public long getInterval() {
             return longValue("syncSwarm", "interval");
         }
 
         @JsonProperty("random_initial_delay")
+        @Schema(description = "Maximum initial request delay in milliseconds.", minimum = "0")
         public long getRandomInitialDelay() {
             return longValue("syncSwarm", "randomInitialDelay");
         }
 
         @JsonProperty("pow_captcha")
+        @Schema(description = "Whether requests for this capability require proof of work.")
         public boolean isPowCaptcha() {
             return booleanValue("syncSwarm", "powCaptcha");
         }

@@ -8,6 +8,15 @@ import com.ghostchu.btn.sparkle.service.btn.BtnRuntimeConfigService;
 import com.ghostchu.btn.sparkle.service.btnability.DynamicSparkleBtnAbility;
 import com.ghostchu.btn.sparkle.constants.PointCategory;
 import com.ghostchu.btn.sparkle.service.points.PointAwardContext;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.Parameter;
+import io.swagger.v3.oas.annotations.enums.ParameterIn;
+import io.swagger.v3.oas.annotations.headers.Header;
+import io.swagger.v3.oas.annotations.media.Content;
+import io.swagger.v3.oas.annotations.media.ExampleObject;
+import io.swagger.v3.oas.annotations.media.Schema;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
+import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import org.jetbrains.annotations.NotNull;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
@@ -35,8 +44,68 @@ public class PingRulePeerIdentityController extends BasePingController {
     @Autowired
     private PointAwardContext pointAwardContext;
 
+    @BtnApplicationSecurity
+    @SecurityRequirement
+    @Operation(
+            summary = "Read the peer identity ruleset",
+            description = "Returns peer ID, client name, port, and script rules grouped by category. The current implementation always "
+                    + "returns the ruleset and its revision, even when rev matches. BTN application authentication is optional. A "
+                    + "resolved, active application may receive points for a rules fetch. When proof of work is enabled for this "
+                    + "capability, obtain a new challenge and send its ID and Base64-encoded nonce in the X-BTN-PowID and "
+                    + "X-BTN-PowSolution headers.",
+            parameters = {
+                @Parameter(
+                    name = "X-BTN-PowID",
+                    in = ParameterIn.HEADER,
+                    description = "ID returned by GET /ping/captcha/createSession. Required when this capability enables proof of work.",
+                    schema = @Schema(type = "string"),
+                    example = "123e4567-e89b-42d3-a456-426614174000"),
+                @Parameter(
+                    name = "X-BTN-PowSolution",
+                    in = ParameterIn.HEADER,
+                    description = "Standard Base64 of the nonce bytes supplied with X-BTN-PowID.",
+                    schema = @Schema(type = "string"),
+                    example = "example")
+            })
+    @ApiResponse(
+            responseCode = "200",
+            description = "Peer identity rules and their current revision.",
+            content = @Content(
+                mediaType = "application/json",
+                schema = @Schema(implementation = BtnRuleset.class),
+                examples = @ExampleObject(value = """
+                    {
+                      "client_name": {},
+                      "ip": {},
+                      "peer_id": {},
+                      "port": {
+                        "example-category": [
+                          51413
+                        ]
+                      },
+                      "script": {},
+                      "version": "12345678"
+                    }
+                    """)),
+            headers = @Header(
+                name = "X-BTN-ContentVersion",
+                description = "Current ruleset revision. Preserve the value verbatim for the next request.",
+                schema = @Schema(type = "string", example = "\"12345678\"")))
+    @ApiResponse(
+            responseCode = "403",
+            description = "This rules capability requires proof of work and the challenge was missing, invalid, expired, or already solved.",
+            content = @Content(mediaType = "application/json", schema = @Schema(ref = "#/components/schemas/ApiError")))
     @GetMapping("/ping/rulePeerIdentity")
-    public ResponseEntity<@NotNull Object> rulePeerIdentity(@RequestParam("rev") String version) throws PowCaptchaFailureException {
+    public ResponseEntity<@NotNull Object> rulePeerIdentity(
+            @Parameter(
+                name = "rev",
+                in = ParameterIn.QUERY,
+                description = "Required compatibility parameter. The current implementation returns the complete ruleset for every value.",
+                required = true,
+                schema = @Schema(type = "string"),
+                example = "\"12345678\"")
+            @RequestParam("rev") String version
+    ) throws PowCaptchaFailureException {
         if (configService.booleanValue("rulePeerIdentity", "powCaptcha")
                 && !validatePowCaptcha()) {
             throw new PowCaptchaFailureException();
@@ -95,21 +164,25 @@ public class PingRulePeerIdentityController extends BasePingController {
     @Component
     public static class RulePeerIdentityBtnModule extends DynamicSparkleBtnAbility {
         @JsonProperty("endpoint")
+        @Schema(description = "Absolute URL used for this BTN capability.", format = "uri")
         public String getEndpoint() {
             return text("rulePeerIdentity", "endpoint");
         }
 
         @JsonProperty("interval")
+        @Schema(description = "Recommended interval between requests in milliseconds.", minimum = "0")
         public long getInterval() {
             return longValue("rulePeerIdentity", "interval");
         }
 
         @JsonProperty("random_initial_delay")
+        @Schema(description = "Maximum initial request delay in milliseconds.", minimum = "0")
         public long getRandomInitialDelay() {
             return longValue("rulePeerIdentity", "randomInitialDelay");
         }
 
         @JsonProperty("pow_captcha")
+        @Schema(description = "Whether requests for this capability require proof of work.")
         public boolean isPowCaptcha() {
             return booleanValue("rulePeerIdentity", "powCaptcha");
         }
