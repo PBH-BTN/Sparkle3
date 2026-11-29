@@ -352,8 +352,8 @@ V61/V62 不回填历史；去重检查点不随原始明细清理。升级限制
   `SpaController.java` 的映射列表；否则刷新页面可能返回 404。
 - 新后台页面还要检查 `AdminLayout.vue` 导航、普通用户/协管可见性、`App.vue` 路由约束和后端
   `AdminPolicy`。
-- 控制 BTN 行为的配置、业务开关与执行计划放在 BTN 分类；按实际职责判断归属，不根据历史组件或 API
-  名称一概划入 BTN。头像缓存归站长，IP 评论区策略归内容，积分规则和积分时区归全局。
+- 控制 BTN 行为的配置和业务开关放在 BTN 分类，菜单归属按实际职责划分。任务中心和头像缓存归站长，
+  IP 评论区策略归内容，积分规则和积分时区归全局。
   分类归属由 `check-admin-migration.mjs` 校验。
 - 64 位字节数、积分和 ID 使用 `BigInt` 或 `useFormatters`，不要直接做会丢精度的 `Number` 运算。
 - ECharts 图优先复用 `EChart.vue` 和 `utils/charts.ts`；日期/字节/百分比优先复用
