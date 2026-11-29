@@ -118,6 +118,22 @@ public final class AdminModels {
     ) {
     }
 
+    public record ModerationUserView(
+            @Schema(description = "Sparkle account ID as a decimal string.")
+            String id,
+            @Schema(description = "Public display name when available.")
+            String nickname,
+            @Schema(description = "Account registration time.")
+            OffsetDateTime registerAt,
+            @Schema(description = "Start of the current suspension, if suspended.")
+            OffsetDateTime bannedAt,
+            @Schema(description = "Reason for the current suspension, if available.")
+            String bannedReason,
+            @Schema(description = "Scheduled end of the current suspension, if set.")
+            OffsetDateTime unbanAt
+    ) {
+    }
+
     public record AdminApplicationView(
             @Schema(description = "Id.")
             Long id,

@@ -36,7 +36,7 @@ class AdminRouteRegistrationTest {
         while (entries.find()) {
             String path = entries.group(1);
             boolean moderator = Boolean.parseBoolean(entries.group(2));
-            assertEquals(moderator, AdminPolicy.canAccessModeratorModule(path), path);
+            assertEquals(moderator, AdminPolicy.canAccessModeratorModule("GET", path), path);
             for (String role : new String[]{"admin", "moderator"}) {
                 var user = new User().setId(12L).setRole(role);
                 when(users.getById(12L)).thenReturn(user);

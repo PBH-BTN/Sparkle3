@@ -26,16 +26,16 @@ class AdminPolicyTest {
 
         assertFalse(AdminPolicy.isAdmin(moderator));
         assertTrue(AdminPolicy.hasModeratorAccess(moderator));
-        assertTrue(AdminPolicy.canAccessModeratorModule("/api/admin/tasks"));
-        assertTrue(AdminPolicy.canAccessModeratorModule("/api/admin/notices/12"));
-        assertTrue(AdminPolicy.canAccessModeratorModule("/api/admin/userapps/91/ban"));
-        assertTrue(AdminPolicy.canAccessModeratorModule("/api/admin/messages"));
-        assertFalse(AdminPolicy.canAccessModeratorModule("/api/admin/users"));
-        assertFalse(AdminPolicy.canAccessModeratorModule("/api/admin/ban-submissions"));
-        assertFalse(AdminPolicy.canAccessModeratorModule("/admin/ban-submissions"));
-        assertFalse(AdminPolicy.canAccessModeratorModule("/api/admin/settings"));
-        assertFalse(AdminPolicy.canAccessModeratorModule("/api/admin/afdian/message-license-import"));
-        assertFalse(AdminPolicy.canAccessModeratorModule("/api/admin/afdian/message-license-import/match"));
+        assertTrue(AdminPolicy.canAccessModeratorModule("GET", "/api/admin/tasks"));
+        assertTrue(AdminPolicy.canAccessModeratorModule("PUT", "/api/admin/notices/12"));
+        assertTrue(AdminPolicy.canAccessModeratorModule("POST", "/api/admin/userapps/91/ban"));
+        assertTrue(AdminPolicy.canAccessModeratorModule("POST", "/api/admin/messages"));
+        assertTrue(AdminPolicy.canAccessModeratorModule("GET", "/api/admin/ban-submissions"));
+        assertTrue(AdminPolicy.canAccessModeratorModule("GET", "/admin/ban-submissions"));
+        assertFalse(AdminPolicy.canAccessModeratorModule("GET", "/api/admin/users"));
+        assertFalse(AdminPolicy.canAccessModeratorModule("GET", "/api/admin/settings"));
+        assertFalse(AdminPolicy.canAccessModeratorModule("GET", "/api/admin/afdian/message-license-import"));
+        assertFalse(AdminPolicy.canAccessModeratorModule("POST", "/api/admin/afdian/message-license-import/match"));
     }
 
     @Test

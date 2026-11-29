@@ -6,6 +6,7 @@ import com.ghostchu.btn.sparkle.controller.admin.dto.IpQueryCommentAdminModels.A
 import com.ghostchu.btn.sparkle.controller.admin.dto.IpQueryCommentAdminModels.AdminCommentRow;
 import com.ghostchu.btn.sparkle.controller.admin.dto.IpQueryCommentAdminModels.AdminCommentUpdateRequest;
 import com.ghostchu.btn.sparkle.exception.BusinessException;
+import com.ghostchu.btn.sparkle.security.AdminAccessInterceptor;
 import com.ghostchu.btn.sparkle.security.SparkleUserDetails;
 import com.ghostchu.btn.sparkle.service.ipquery.IpQueryCommentAdminService;
 import io.swagger.v3.oas.annotations.media.Content;
@@ -18,12 +19,14 @@ import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.servlet.http.HttpServletRequest;
 import lombok.RequiredArgsConstructor;
+import org.springframework.http.HttpStatus;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
+import org.springframework.web.bind.annotation.RequestAttribute;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
@@ -61,9 +64,10 @@ public class AdminIpQueryCommentController {
                     + "FAILED.")
             @RequestParam(defaultValue = "") String status,
             @Parameter(description = "Include soft-deleted comments when true.")
-            @RequestParam(defaultValue = "false") boolean includeDeleted
+            @RequestParam(defaultValue = "false") boolean includeDeleted,
+            @Parameter(hidden = true) @RequestAttribute(AdminAccessInterceptor.ADMINISTRATOR) boolean administrator
     ) throws BusinessException {
-        return commentService.list(
+        PageResult<AdminCommentRow> result = commentService.list(
                 page,
                 size,
                 keyword,
@@ -71,6 +75,9 @@ public class AdminIpQueryCommentController {
                 status,
                 includeDeleted
         );
+        return administrator ? result : new PageResult<>(
+                result.records().stream().map(AdminCommentRow::forModerator).toList(),
+                result.current(), result.size(), result.total(), result.pages());
     }
 
     @Operation(
@@ -86,10 +93,10 @@ public class AdminIpQueryCommentController {
     @GetMapping("/{id}")
     public AdminCommentDetail detail(
             @Parameter(description = "Numeric IP query comment ID.", required = true)
-            @PathVariable long id
-    )
-            throws BusinessException {
-        return commentService.detail(id);
+            @PathVariable long id,
+            @Parameter(hidden = true) @RequestAttribute(AdminAccessInterceptor.ADMINISTRATOR) boolean administrator
+    ) throws BusinessException {
+        return detailForRole(commentService.detail(id), administrator);
     }
 
     @Operation(
@@ -137,8 +144,8 @@ public class AdminIpQueryCommentController {
 
     @Operation(
             summary = "Update an IP query comment",
-            description = "Changes comment content or moderation status. Include the last known revision to detect "
-                    + "concurrent edits."
+            description = "Changes comment content or moderation status. Moderators may approve or reject the current "
+                    + "revision. Editing content requires an administrator."
     )
     @ApiResponse(responseCode = "200", description = "The updated comment and its revision history.",
             useReturnTypeSchema = true)
@@ -171,20 +178,30 @@ public class AdminIpQueryCommentController {
                     """)))
             @RequestBody AdminCommentUpdateRequest request,
             @AuthenticationPrincipal SparkleUserDetails principal,
+            @Parameter(hidden = true) @RequestAttribute(AdminAccessInterceptor.ADMINISTRATOR) boolean administrator,
             HttpServletRequest httpRequest
     ) throws BusinessException {
-        return commentService.update(
+        if (!administrator) {
+            if (request.content() != null || !("APPROVED".equals(request.moderationStatus())
+                    || "REJECTED".equals(request.moderationStatus()))) {
+                throw new BusinessException(HttpStatus.FORBIDDEN, "You can only approve or reject a comment");
+            }
+            if (request.revision() == null) {
+                throw new BusinessException(HttpStatus.BAD_REQUEST, "Reload the comment before reviewing it");
+            }
+        }
+        return detailForRole(commentService.update(
                 principal.getUserId(),
                 id,
                 request,
                 httpRequest.getRemoteAddr(),
                 httpRequest.getHeader("User-Agent")
-        );
+        ), administrator);
     }
 
     @Operation(
             summary = "Soft-delete an IP query comment",
-            description = "Soft-deletes the comment and returns its updated detail. Administrators can restore it."
+            description = "Soft-deletes the comment and returns its updated detail. A moderator or administrator can restore it."
     )
     @ApiResponse(responseCode = "200", description = "The comment with its deletion state updated.",
             useReturnTypeSchema = true)
@@ -196,9 +213,10 @@ public class AdminIpQueryCommentController {
     public AdminCommentDetail delete(
             @Parameter(description = "Numeric IP query comment ID.", required = true)
             @PathVariable long id,
-            @AuthenticationPrincipal SparkleUserDetails principal
+            @AuthenticationPrincipal SparkleUserDetails principal,
+            @Parameter(hidden = true) @RequestAttribute(AdminAccessInterceptor.ADMINISTRATOR) boolean administrator
     ) throws BusinessException {
-        return commentService.delete(principal.getUserId(), id);
+        return detailForRole(commentService.delete(principal.getUserId(), id), administrator);
     }
 
     @Operation(
@@ -215,9 +233,10 @@ public class AdminIpQueryCommentController {
     public AdminCommentDetail restore(
             @Parameter(description = "Numeric IP query comment ID.", required = true)
             @PathVariable long id,
-            @AuthenticationPrincipal SparkleUserDetails principal
+            @AuthenticationPrincipal SparkleUserDetails principal,
+            @Parameter(hidden = true) @RequestAttribute(AdminAccessInterceptor.ADMINISTRATOR) boolean administrator
     ) throws BusinessException {
-        return commentService.restore(principal.getUserId(), id);
+        return detailForRole(commentService.restore(principal.getUserId(), id), administrator);
     }
 
     @Operation(
@@ -238,8 +257,13 @@ public class AdminIpQueryCommentController {
     public AdminCommentDetail reaudit(
             @Parameter(description = "Numeric IP query comment ID.", required = true)
             @PathVariable long id,
-            @AuthenticationPrincipal SparkleUserDetails principal
+            @AuthenticationPrincipal SparkleUserDetails principal,
+            @Parameter(hidden = true) @RequestAttribute(AdminAccessInterceptor.ADMINISTRATOR) boolean administrator
     ) throws BusinessException {
-        return commentService.reaudit(principal.getUserId(), id);
+        return detailForRole(commentService.reaudit(principal.getUserId(), id), administrator);
+    }
+
+    private static AdminCommentDetail detailForRole(AdminCommentDetail detail, boolean administrator) {
+        return administrator ? detail : detail.forModerator();
     }
 }

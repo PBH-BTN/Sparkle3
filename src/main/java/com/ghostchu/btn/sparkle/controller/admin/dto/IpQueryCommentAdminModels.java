@@ -48,6 +48,11 @@ public final class IpQueryCommentAdminModels {
             @Schema(description = "Deleted At as an ISO 8601 date-time.")
             OffsetDateTime deletedAt
     ) {
+        public AdminCommentRow forModerator() {
+            return new AdminCommentRow(id, network, parentCommentId, authorUserId, null, null, content, revision,
+                    moderationStatus, moderationReason, reviewGeneration, null, null, anonymized, deleted,
+                    latestJobStatus, createdAt, updatedAt, deletedAt);
+        }
     }
 
     public record AdminCommentRevisionView(
@@ -70,6 +75,10 @@ public final class IpQueryCommentAdminModels {
             @Schema(description = "When the resource was created.")
             OffsetDateTime createdAt
     ) {
+        public AdminCommentRevisionView forModerator() {
+            return new AdminCommentRevisionView(revision, content, moderationStatus, moderationReason,
+                    editorUserId, null, null, null, createdAt);
+        }
     }
 
     public record AdminCommentDetail(
@@ -78,6 +87,10 @@ public final class IpQueryCommentAdminModels {
             @Schema(description = "Revisions.")
             List<AdminCommentRevisionView> revisions
     ) {
+        public AdminCommentDetail forModerator() {
+            return new AdminCommentDetail(comment.forModerator(),
+                    revisions.stream().map(AdminCommentRevisionView::forModerator).toList());
+        }
     }
 
     public record AdminCommentCreateRequest(

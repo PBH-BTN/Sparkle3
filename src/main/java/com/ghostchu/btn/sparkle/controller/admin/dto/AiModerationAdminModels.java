@@ -84,6 +84,16 @@ public final class AiModerationAdminModels {
     ) {
     }
 
+    public record ModerationQueueView(
+            @Schema(description = "Moderation queue metrics.")
+            ModerationMetricsView metrics,
+            @Schema(description = "Most recent moderation jobs.")
+            List<ModerationJobView> recentJobs,
+            @Schema(description = "When the queue was read.")
+            OffsetDateTime generatedAt
+    ) {
+    }
+
     public record AiModerationAdminView(
             @Schema(description = "Settings.")
             AiModerationSettingsView settings,

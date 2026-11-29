@@ -7,10 +7,12 @@ import com.ghostchu.btn.sparkle.controller.admin.dto.AiModerationAdminModels.IpQ
 import com.ghostchu.btn.sparkle.controller.admin.dto.AiModerationAdminModels.IpQueryCommentSettingsView;
 import com.ghostchu.btn.sparkle.controller.admin.dto.AiModerationAdminModels.ModerationJobView;
 import com.ghostchu.btn.sparkle.controller.admin.dto.AiModerationAdminModels.ModerationMetricsView;
+import com.ghostchu.btn.sparkle.controller.admin.dto.AiModerationAdminModels.ModerationQueueView;
 import com.ghostchu.btn.sparkle.controller.admin.dto.AiModerationAdminModels.ModerationTestRequest;
 import com.ghostchu.btn.sparkle.controller.admin.dto.AiModerationAdminModels.ModerationTestResult;
 import com.ghostchu.btn.sparkle.controller.admin.dto.AiModerationAdminModels.RequeueResult;
 import com.ghostchu.btn.sparkle.exception.BusinessException;
+import com.ghostchu.btn.sparkle.security.AdminAccessInterceptor;
 import com.ghostchu.btn.sparkle.security.SparkleUserDetails;
 import com.ghostchu.btn.sparkle.service.ai.AiModerationService;
 import com.ghostchu.btn.sparkle.service.ai.AiModerationSettings;
@@ -32,6 +34,7 @@ import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
+import org.springframework.web.bind.annotation.RequestAttribute;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
@@ -60,6 +63,16 @@ public class AdminAiModerationController {
     @GetMapping
     public AiModerationAdminView get() {
         return view();
+    }
+
+    @GetMapping("/queue")
+    @Operation(summary = "Read the moderation queue",
+            description = "Returns queue metrics and recent jobs. Provider diagnostics require an administrator.")
+    @ApiResponse(responseCode = "200", description = "Moderation queue status.", useReturnTypeSchema = true)
+    public ModerationQueueView queue(
+            @Parameter(hidden = true) @RequestAttribute(AdminAccessInterceptor.ADMINISTRATOR) boolean administrator
+    ) {
+        return queueView(administrator);
     }
 
     @Operation(
@@ -244,7 +257,7 @@ public class AdminAiModerationController {
     private AiModerationAdminView view() {
         AiModerationSettings settings = settingsService.get();
         var commentSettings = querySettingsService.get();
-        var metrics = moderationService.metrics();
+        var queue = queueView(true);
         return new AiModerationAdminView(
                 new AiModerationSettingsView(
                         settings.enabled(),
@@ -262,6 +275,13 @@ public class AdminAiModerationController {
                         commentSettings.maxLength(),
                         commentSettings.hourlyLimit()
                 ),
+                queue.metrics(), queue.recentJobs(), queue.generatedAt()
+        );
+    }
+
+    private ModerationQueueView queueView(boolean administrator) {
+        var metrics = moderationService.metrics();
+        return new ModerationQueueView(
                 new ModerationMetricsView(
                         metrics.pending(),
                         metrics.running(),
@@ -279,9 +299,9 @@ public class AdminAiModerationController {
                                 job.getStatus(),
                                 job.getAttemptCount() == null ? 0 : job.getAttemptCount(),
                                 job.getMaxAttempts() == null ? 0 : job.getMaxAttempts(),
-                                job.getProviderModel(),
+                                administrator ? job.getProviderModel() : null,
                                 job.getRejectionReason(),
-                                job.getLastError(),
+                                administrator ? job.getLastError() : null,
                                 job.getCreatedAt(),
                                 job.getCompletedAt()
                         ))

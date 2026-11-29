@@ -2,6 +2,7 @@ package com.ghostchu.btn.sparkle.security;
 
 import com.ghostchu.btn.sparkle.entity.User;
 import org.springframework.security.core.GrantedAuthority;
+import org.springframework.util.AntPathMatcher;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 
 import java.util.Collection;
@@ -14,6 +15,13 @@ public final class AdminPolicy {
     public static final String ROLE_ADMIN_AUTHORITY = "ROLE_ADMIN";
     public static final String MODERATOR_AUTHORITY = "moderator";
     public static final String ROLE_MODERATOR_AUTHORITY = "ROLE_MODERATOR";
+
+    private static final AntPathMatcher PATHS = new AntPathMatcher();
+    private static final Set<String> MODERATOR_PAGES = Set.of(
+            "/admin", "/admin/tasks", "/admin/announcements", "/admin/userapps", "/admin/github-sync",
+            "/admin/btn", "/admin/modules", "/admin/rules", "/admin/messages", "/admin/users",
+            "/admin/ip-query-comments", "/admin/moderation-queue", "/admin/ban-submissions"
+    );
 
     private AdminPolicy() {
     }
@@ -56,29 +64,42 @@ public final class AdminPolicy {
                 .toList();
     }
 
-    public static boolean canAccessModeratorModule(String requestUri) {
-        if (requestUri == null) {
+    public static boolean canAccessModeratorModule(String method, String path) {
+        if (path == null) {
             return false;
         }
-        if ("/admin".equals(requestUri)) {
+        boolean read = "GET".equals(method) || "HEAD".equals(method);
+        if (read && (MODERATOR_PAGES.contains(path) || PATHS.match("/admin/btn/*", path))) {
             return true;
         }
-        return requestUri.startsWith("/admin/tasks")
-                || requestUri.startsWith("/admin/announcements")
-                || requestUri.startsWith("/admin/userapps")
-                || requestUri.startsWith("/admin/github-sync")
-                || requestUri.startsWith("/admin/btn")
-                || requestUri.startsWith("/admin/modules")
-                || requestUri.startsWith("/admin/rules")
-                || requestUri.startsWith("/admin/messages")
-                || requestUri.startsWith("/api/admin/tasks")
-                || requestUri.startsWith("/api/admin/notices")
-                || requestUri.startsWith("/api/admin/userapps")
-                || requestUri.startsWith("/api/admin/github-sync")
-                || requestUri.startsWith("/api/admin/btn")
-                || requestUri.startsWith("/api/admin/modules")
-                || requestUri.startsWith("/api/admin/rules")
-                || requestUri.startsWith("/api/admin/messages");
+        if (modulePath(path, "/api/admin/notices") || modulePath(path, "/api/admin/btn")
+                || modulePath(path, "/api/admin/rules") || path.equals("/api/admin/messages")) {
+            return true;
+        }
+        if (read) {
+            return switch (path) {
+                case "/api/admin/tasks", "/api/admin/modules", "/api/admin/github-sync", "/api/admin/userapps",
+                     "/api/admin/users/moderation", "/api/admin/ai-moderation/queue", "/api/admin/ban-submissions",
+                     "/api/admin/ban-submissions/ranking", "/api/admin/ip-query-comments" -> true;
+                default -> PATHS.match("/api/admin/ip-query-comments/{id}", path);
+            };
+        }
+        return switch (method) {
+            case "POST" -> path.equals("/api/admin/github-sync/run")
+                    || PATHS.match("/api/admin/github-sync/targets/{id}/run", path)
+                    || PATHS.match("/api/admin/userapps/{id}/ban", path)
+                    || PATHS.match("/api/admin/users/moderation/{id}/ban", path)
+                    || PATHS.match("/api/admin/ip-query-comments/{id}/restore", path)
+                    || PATHS.match("/api/admin/ip-query-comments/{id}/reaudit", path);
+            case "PUT" -> PATHS.match("/api/admin/modules/{id}", path)
+                    || PATHS.match("/api/admin/ip-query-comments/{id}", path);
+            case "DELETE" -> PATHS.match("/api/admin/ip-query-comments/{id}", path);
+            default -> false;
+        };
+    }
+
+    private static boolean modulePath(String path, String module) {
+        return path.equals(module) || path.startsWith(module + "/");
     }
 
 }

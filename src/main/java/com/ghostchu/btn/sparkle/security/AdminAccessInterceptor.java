@@ -12,6 +12,8 @@ import org.springframework.web.servlet.HandlerInterceptor;
 @Component
 @RequiredArgsConstructor
 public class AdminAccessInterceptor implements HandlerInterceptor {
+    public static final String ADMINISTRATOR = "sparkle.admin.administrator";
+
     private final IUserService userService;
 
     @Override
@@ -27,21 +29,22 @@ public class AdminAccessInterceptor implements HandlerInterceptor {
             boolean moderator = AdminPolicy.isModerator(user) && !request.getRequestURI().startsWith("/debug/");
             allowed = admin
                     || (moderator
-                    && AdminPolicy.canAccessModeratorModule(request.getRequestURI()));
+                    && AdminPolicy.canAccessModeratorModule(request.getMethod(), request.getRequestURI()));
+            if (allowed) {
+                request.setAttribute(ADMINISTRATOR, admin);
+                return true;
+            }
             if (!allowed && moderator && !request.getRequestURI().startsWith("/api/")) {
                 response.sendRedirect("/admin/tasks");
                 return false;
             }
-        }
-        if (allowed) {
-            return true;
         }
         if (request.getRequestURI().startsWith("/api/")) {
             response.setStatus(HttpServletResponse.SC_FORBIDDEN);
             response.setContentType(MediaType.APPLICATION_JSON_VALUE);
             response.setCharacterEncoding("UTF-8");
             response.getWriter().write(
-                    "{\"success\":false,\"message\":\"Administrator or moderator access required\",\"data\":null}"
+                    "{\"success\":false,\"message\":\"You do not have permission to use this feature\",\"data\":null}"
             );
         } else {
             response.sendRedirect("/");

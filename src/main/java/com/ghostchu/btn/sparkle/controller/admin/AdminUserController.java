@@ -6,6 +6,7 @@ import com.ghostchu.btn.sparkle.constants.AvatarVisibility;
 import com.ghostchu.btn.sparkle.constants.PointsVisibility;
 import com.ghostchu.btn.sparkle.constants.UsernameVisibility;
 import com.ghostchu.btn.sparkle.controller.admin.dto.AdminModels.AdminUserView;
+import com.ghostchu.btn.sparkle.controller.admin.dto.AdminModels.ModerationUserView;
 import com.ghostchu.btn.sparkle.controller.admin.dto.AdminModels.PageResult;
 import com.ghostchu.btn.sparkle.entity.User;
 import com.ghostchu.btn.sparkle.entity.UserRel;
@@ -113,11 +114,7 @@ public class AdminUserController {
         } else if (role != null && !role.isBlank()) {
             wrapper.apply("{0} = ANY(roles)", role.trim());
         }
-        if ("banned".equalsIgnoreCase(status)) {
-            wrapper.apply(SuspensionStatus.SUSPENDED_SQL);
-        } else if ("active".equalsIgnoreCase(status)) {
-            wrapper.apply(SuspensionStatus.NOT_SUSPENDED_SQL);
-        }
+        applyStatusFilter(wrapper, status);
         wrapper.orderByDesc("register_at").orderByDesc("id");
 
         Page<User> result = userService.page(new Page<>(safePage, safeSize), wrapper);
@@ -136,6 +133,79 @@ public class AdminUserController {
                 ))
                 .toList();
         return new PageResult<>(records, result.getCurrent(), result.getSize(), result.getTotal(), result.getPages());
+    }
+
+    @GetMapping("/moderation")
+    @Operation(summary = "Search accounts for moderation",
+            description = "Searches non-staff accounts by exact account ID or a publicly visible display name.")
+    @ApiResponse(responseCode = "200", description = "Matching accounts and their current suspension status.",
+            useReturnTypeSchema = true)
+    public PageResult<ModerationUserView> moderationUsers(
+            @Parameter(description = "One-based page number.")
+            @RequestParam(defaultValue = "1") long page,
+            @Parameter(description = "Requested page size, up to 100.")
+            @RequestParam(defaultValue = "20") long size,
+            @Parameter(description = "Exact account ID or partial public display name.")
+            @RequestParam(required = false) String keyword,
+            @Parameter(description = "Filter by active or banned.")
+            @RequestParam(required = false) String status
+    ) {
+        QueryWrapper<User> wrapper = new QueryWrapper<User>()
+                .apply("NOT (roles && ARRAY['admin', 'moderator'])");
+        if (keyword != null && !keyword.isBlank()) {
+            String search = keyword.trim();
+            Long id = parseLong(search);
+            wrapper.and(condition -> {
+                condition.apply("""
+                        LOWER(nickname) LIKE LOWER({0})
+                        AND (nickname_moderation_status IS NULL OR nickname_moderation_status = 'APPROVED')
+                        AND EXISTS (SELECT 1 FROM user_privacy_settings privacy
+                                    WHERE privacy.user_id = "user".id AND privacy.username_visibility = 'FULL')
+                        """, "%" + search + "%");
+                if (id != null) {
+                    condition.or().eq("id", id);
+                }
+            });
+        }
+        applyStatusFilter(wrapper, status);
+        wrapper.orderByDesc("register_at").orderByDesc("id");
+        Page<User> result = userService.page(
+                new Page<>(Math.max(1, page), Math.min(100, Math.max(1, size))), wrapper);
+        var privacy = userPrivacyService.getAll(result.getRecords().stream().map(User::getId).toList());
+        var records = result.getRecords().stream()
+                .map(user -> moderationView(user, privacy.getOrDefault(user.getId(), UserPrivacySettings.defaults(user.getId()))))
+                .toList();
+        return new PageResult<>(records, result.getCurrent(), result.getSize(), result.getTotal(), result.getPages());
+    }
+
+    @PostMapping("/moderation/{id}/ban")
+    @Operation(summary = "Suspend or restore a non-staff account",
+            description = "Changes the suspension of a regular or supporter account. Staff accounts are outside this operation.")
+    @ApiResponse(responseCode = "200", description = "Account and effective suspension status.",
+            useReturnTypeSchema = true)
+    @ApiResponse(responseCode = "404", description = "The account does not exist or is outside this operation.",
+            content = @Content(mediaType = "application/json", schema = @Schema(ref = "#/components/schemas/ApiError")))
+    public ModerationUserView moderateUserSuspension(
+            @Parameter(description = "Numeric Sparkle account ID.")
+            @PathVariable long id,
+            @io.swagger.v3.oas.annotations.parameters.RequestBody(
+                    required = true,
+                    content = @Content(mediaType = "application/json",
+                            examples = @ExampleObject(name = "suspend", value = """
+                    {
+                      "banned": true,
+                      "reason": "Repeated violations after a warning."
+                    }
+                    """)))
+            @RequestBody ModerationSuspensionRequest request,
+            @AuthenticationPrincipal SparkleUserDetails principal
+    ) throws BusinessException {
+        if (request.banned() == null) {
+            throw new BusinessException(HttpStatus.BAD_REQUEST, "Choose whether to suspend or restore the account");
+        }
+        User user = suspensionService.moderateUserSuspension(
+                principal.getUserId(), id, request.banned(), request.reason(), request.unbanAt());
+        return moderationView(user, userPrivacyService.get(id));
     }
 
     @PostMapping
@@ -441,6 +511,26 @@ public class AdminUserController {
         return user;
     }
 
+    private static void applyStatusFilter(QueryWrapper<User> wrapper, String status) {
+        if ("banned".equalsIgnoreCase(status)) {
+            wrapper.apply(SuspensionStatus.SUSPENDED_SQL);
+        } else if ("active".equalsIgnoreCase(status)) {
+            wrapper.apply(SuspensionStatus.NOT_SUSPENDED_SQL);
+        }
+    }
+
+    private static ModerationUserView moderationView(User user, UserPrivacySettings privacy) {
+        boolean suspended = user.isSuspended();
+        return new ModerationUserView(
+                String.valueOf(user.getId()),
+                user.isNicknamePubliclyVisible() && privacy.allowsFullUsername() ? user.getNickname() : null,
+                user.getRegisterAt(),
+                suspended ? user.getBannedAt() : null,
+                suspended ? user.getBannedReason() : null,
+                suspended ? user.getUnbanAt() : null
+        );
+    }
+
     private AdminUserView toView(
             User user,
             String githubLogin,
@@ -568,6 +658,17 @@ public class AdminUserController {
             UsernameVisibility usernameVisibility,
             @Schema(description = "Controls whether other users see the account's points.")
             PointsVisibility pointsVisibility
+    ) {
+    }
+
+    public record ModerationSuspensionRequest(
+            @Schema(description = "Use true to suspend the account or false to restore it.",
+                    requiredMode = Schema.RequiredMode.REQUIRED)
+            Boolean banned,
+            @Schema(description = "Audit reason required when suspending the account.", maxLength = 500)
+            String reason,
+            @Schema(description = "Optional future date-time for automatic restoration.")
+            OffsetDateTime unbanAt
     ) {
     }
 

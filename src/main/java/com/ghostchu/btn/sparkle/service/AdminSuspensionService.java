@@ -7,10 +7,12 @@ import com.ghostchu.btn.sparkle.entity.Userapp;
 import com.ghostchu.btn.sparkle.exception.BusinessException;
 import com.ghostchu.btn.sparkle.mapper.UserMapper;
 import com.ghostchu.btn.sparkle.mapper.UserappMapper;
+import com.ghostchu.btn.sparkle.security.AdminPolicy;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
@@ -21,6 +23,22 @@ import java.time.ZoneOffset;
 public class AdminSuspensionService {
     private final UserMapper userMapper;
     private final UserappMapper userappMapper;
+
+    @Transactional(rollbackFor = BusinessException.class)
+    public User moderateUserSuspension(long operatorId, long userId, boolean suspended, String reason,
+                                       OffsetDateTime unbanAt) throws BusinessException {
+        if (operatorId == userId) {
+            throw new BusinessException(HttpStatus.NOT_FOUND, "User not found");
+        }
+        User user = userMapper.selectForUpdate(userId);
+        if (user == null || user.roleNames().contains(AdminPolicy.ADMIN_AUTHORITY)
+                || user.roleNames().contains(AdminPolicy.MODERATOR_AUTHORITY)) {
+            throw new BusinessException(HttpStatus.NOT_FOUND, "User not found");
+        }
+        setUserSuspended(user, suspended, reason, unbanAt);
+        log.info("Staff user {} {} account {}", operatorId, suspended ? "suspended" : "restored", userId);
+        return user;
+    }
 
     public void setUserSuspended(User user, boolean suspended, String reason, OffsetDateTime unbanAt) throws BusinessException {
         var change = validate(suspended, reason, unbanAt);
