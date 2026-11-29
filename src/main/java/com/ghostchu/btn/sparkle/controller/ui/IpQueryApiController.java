@@ -1,5 +1,7 @@
 package com.ghostchu.btn.sparkle.controller.ui;
 
+import com.ghostchu.btn.sparkle.service.audit.AuditWrite;
+import com.ghostchu.btn.sparkle.controller.admin.dto.OperationAuditModels.Target;
 import com.ghostchu.btn.sparkle.controller.ui.dto.IpQueryModels.CommentPage;
 import com.ghostchu.btn.sparkle.controller.ui.dto.IpQueryModels.CommentView;
 import com.ghostchu.btn.sparkle.controller.ui.dto.IpQueryModels.CreateCommentRequest;
@@ -29,6 +31,10 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
+import static com.ghostchu.btn.sparkle.controller.admin.dto.OperationAuditModels.Module.CONTENT;
+import static com.ghostchu.btn.sparkle.controller.admin.dto.OperationAuditModels.Operation.CREATE;
+import static com.ghostchu.btn.sparkle.controller.admin.dto.OperationAuditModels.Operation.DELETE;
+import static com.ghostchu.btn.sparkle.controller.admin.dto.OperationAuditModels.Operation.UPDATE;
 
 @RestController
 @Tag(name = "IP lookup and comments")
@@ -87,6 +93,7 @@ public class IpQueryApiController {
         );
     }
 
+    @AuditWrite(module = CONTENT, operation = CREATE, target = Target.COMMENT)
     @PostMapping("/comments")
     @Operation(summary = "Publish an IP comment or reply",
         description = "Posts a new comment for the supplied address or CIDR. Supplying parentId creates a reply to a visible comment. New content follows the configured moderation policy.")
@@ -125,6 +132,7 @@ public class IpQueryApiController {
         );
     }
 
+    @AuditWrite(module = CONTENT, operation = UPDATE, target = Target.COMMENT, targetVariable = "id")
     @PutMapping("/comments/{id}")
     @Operation(summary = "Edit your IP comment",
         description = "Updates a comment owned by the caller. Send the last received revision to detect concurrent changes.")
@@ -169,6 +177,7 @@ public class IpQueryApiController {
         );
     }
 
+    @AuditWrite(module = CONTENT, operation = DELETE, target = Target.COMMENT, targetVariable = "id")
     @DeleteMapping("/comments/{id}")
     @Operation(summary = "Delete your IP comment",
         description = "Removes a comment owned by the caller from the visible discussion.")

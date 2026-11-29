@@ -1,5 +1,7 @@
 package com.ghostchu.btn.sparkle.controller.ui;
 
+import com.ghostchu.btn.sparkle.service.audit.AuditWrite;
+import com.ghostchu.btn.sparkle.controller.admin.dto.OperationAuditModels.Target;
 import com.ghostchu.btn.sparkle.constants.NotificationCategory;
 import com.ghostchu.btn.sparkle.controller.ui.dto.MessageModels.NotificationPreferenceUpdate;
 import com.ghostchu.btn.sparkle.controller.ui.dto.MessageModels.NotificationPreferencesResponse;
@@ -27,6 +29,8 @@ import org.springframework.web.server.ResponseStatusException;
 import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
+import static com.ghostchu.btn.sparkle.controller.admin.dto.OperationAuditModels.Module.ACCOUNT;
+import static com.ghostchu.btn.sparkle.controller.admin.dto.OperationAuditModels.Operation.UPDATE;
 
 @RestController
 @Tag(name = "Notification Preference")
@@ -46,6 +50,7 @@ public class NotificationPreferenceApiController {
         return response(preferenceService.list(currentUserId(principal)));
     }
 
+    @AuditWrite(module = ACCOUNT, operation = UPDATE, target = Target.SETTINGS)
     @PutMapping("/preferences")
     @Operation(summary = "Update notification preferences",
         description = "Updates the supplied categories and returns all effective preferences. Category keys are case-insensitive. Omitted channel values retain their existing settings. Mandatory channels remain enabled.")

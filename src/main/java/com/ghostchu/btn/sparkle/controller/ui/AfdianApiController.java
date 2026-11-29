@@ -1,5 +1,6 @@
 package com.ghostchu.btn.sparkle.controller.ui;
 
+import com.ghostchu.btn.sparkle.service.audit.AuditWrite;
 import com.ghostchu.btn.sparkle.controller.ui.dto.AfdianPublicModels.BindRequest;
 import com.ghostchu.btn.sparkle.controller.ui.dto.AfdianPublicModels.BindingView;
 import com.ghostchu.btn.sparkle.controller.ui.dto.AfdianPublicModels.LicenseAvailabilityView;
@@ -24,6 +25,9 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.server.ResponseStatusException;
+import static com.ghostchu.btn.sparkle.controller.admin.dto.OperationAuditModels.Module.MEMBERSHIPS;
+import static com.ghostchu.btn.sparkle.controller.admin.dto.OperationAuditModels.Operation.CREATE;
+import static com.ghostchu.btn.sparkle.controller.admin.dto.OperationAuditModels.Operation.DELETE;
 
 @RestController
 @Tag(name = "Afdian account binding and licenses")
@@ -42,6 +46,7 @@ public class AfdianApiController {
         return afdianService.bindingForUser(userId(principal));
     }
 
+    @AuditWrite(module = MEMBERSHIPS, operation = CREATE, independent = true)
     @PostMapping("/bind")
     @Operation(summary = "Bind an Afdian account",
         description = "Links the sponsor account from a completed Afdian order to the caller. The order number must contain 4–128 ASCII letters, digits, underscores or hyphens after trimming.")
@@ -76,6 +81,7 @@ public class AfdianApiController {
         );
     }
 
+    @AuditWrite(module = MEMBERSHIPS, operation = DELETE, independent = true)
     @DeleteMapping
     @Operation(summary = "Remove the Afdian binding",
         description = "Removes the caller's Afdian membership binding. Previously issued licenses remain stored.")
@@ -99,6 +105,7 @@ public class AfdianApiController {
         return licenseService.availability(userId(principal));
     }
 
+    @AuditWrite(module = MEMBERSHIPS, operation = CREATE, independent = true)
     @PostMapping("/licenses")
     @Operation(summary = "Generate a PeerBanHelper license",
         description = "Consumes an eligible donation slot and issues a PeerBanHelper license for the caller.")

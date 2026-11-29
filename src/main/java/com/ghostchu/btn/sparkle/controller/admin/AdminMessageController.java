@@ -1,5 +1,7 @@
 package com.ghostchu.btn.sparkle.controller.admin;
 
+import com.ghostchu.btn.sparkle.service.audit.AuditWrite;
+import com.ghostchu.btn.sparkle.controller.admin.dto.OperationAuditModels.Target;
 import com.ghostchu.btn.sparkle.controller.ui.dto.MessageModels.StaffMessageRequest;
 import com.ghostchu.btn.sparkle.controller.ui.dto.MessageModels.StaffMessageResult;
 import com.ghostchu.btn.sparkle.exception.BusinessException;
@@ -20,6 +22,8 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.server.ResponseStatusException;
+import static com.ghostchu.btn.sparkle.controller.admin.dto.OperationAuditModels.Module.CONTENT;
+import static com.ghostchu.btn.sparkle.controller.admin.dto.OperationAuditModels.Operation.CREATE;
 
 @RestController
 @RequestMapping("/api/admin/messages")
@@ -27,6 +31,7 @@ import org.springframework.web.server.ResponseStatusException;
 public class AdminMessageController {
     private final UserMessageService messageService;
 
+    @AuditWrite(module = CONTENT, operation = CREATE, target = Target.MESSAGE)
     @PostMapping
     @Operation(summary = "Dispatch a staff message",
             description = "Sends one staff message or broadcasts to active accounts. Returns a dispatch ID, count of recipients "

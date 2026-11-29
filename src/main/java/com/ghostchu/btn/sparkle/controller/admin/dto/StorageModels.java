@@ -67,7 +67,9 @@ public final class StorageModels {
             @Schema(description = "Compression Policy.")
             PolicyView compressionPolicy,
             @Schema(description = "Retention Policy.")
-            PolicyView retentionPolicy
+            PolicyView retentionPolicy,
+            @Schema(description = "Whether the two storage policies can be managed through the admin API.")
+            boolean policyEditable
     ) {
     }
 

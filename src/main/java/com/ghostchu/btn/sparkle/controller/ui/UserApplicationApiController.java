@@ -1,5 +1,7 @@
 package com.ghostchu.btn.sparkle.controller.ui;
 
+import com.ghostchu.btn.sparkle.service.audit.AuditWrite;
+import com.ghostchu.btn.sparkle.controller.admin.dto.OperationAuditModels.Target;
 import com.ghostchu.btn.sparkle.controller.ui.dto.UiModels.ApplicationCredentials;
 import com.ghostchu.btn.sparkle.controller.ui.userapp.dto.UserApplicationDto;
 import com.ghostchu.btn.sparkle.exception.AccessDeniedException;
@@ -36,6 +38,10 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import static com.ghostchu.btn.sparkle.controller.admin.dto.OperationAuditModels.Module.APPLICATIONS;
+import static com.ghostchu.btn.sparkle.controller.admin.dto.OperationAuditModels.Operation.CREATE;
+import static com.ghostchu.btn.sparkle.controller.admin.dto.OperationAuditModels.Operation.DELETE;
+import static com.ghostchu.btn.sparkle.controller.admin.dto.OperationAuditModels.Operation.UPDATE;
 
 @RestController
 @Tag(name = "BTN applications")
@@ -109,6 +115,7 @@ public class UserApplicationApiController {
         return bypassService.list(requireOwnedApplication(appId,userDetails));
     }
 
+    @AuditWrite(module = APPLICATIONS, operation = CREATE, target = Target.APPLICATION)
     @PostMapping
     @Operation(summary = "Create a BTN application",
         description = "Creates a BTN application for the current user and returns its application credentials. Save the secret from the creation response.")
@@ -149,6 +156,7 @@ public class UserApplicationApiController {
         return credentials(application);
     }
 
+    @AuditWrite(module = APPLICATIONS, operation = UPDATE, target = Target.APPLICATION, targetVariable = "appId")
     @PostMapping("/{appId}/reset-secret")
     @Operation(summary = "Reset a BTN application secret",
         description = "Replaces the secret for a BTN application owned by the current user. Existing application clients must update their credential.")
@@ -171,6 +179,7 @@ public class UserApplicationApiController {
         return credentials(userappService.resetUserApplicationSecret(application.getId()));
     }
 
+    @AuditWrite(module = APPLICATIONS, operation = UPDATE, target = Target.APPLICATION, targetVariable = "appId")
     @PostMapping("/{appId}/resetAppSecret")
     @Operation(summary = "Reset a BTN application secret using the legacy URL", deprecated = true,
             description = "Compatibility alias for POST /api/ui/userapps/{appId}/reset-secret. The old secret stops working when reset succeeds.",
@@ -187,6 +196,7 @@ public class UserApplicationApiController {
         return resetSecret(appId, userDetails);
     }
 
+    @AuditWrite(module = APPLICATIONS, operation = DELETE, target = Target.APPLICATION, targetVariable = "appId")
     @DeleteMapping("/{appId}")
     @Operation(summary = "Delete your BTN application",
         description = "Deletes a BTN application owned by the caller.")

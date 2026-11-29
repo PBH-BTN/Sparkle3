@@ -1,5 +1,7 @@
 package com.ghostchu.btn.sparkle.controller.debug;
 
+import com.ghostchu.btn.sparkle.service.audit.AuditWrite;
+import com.ghostchu.btn.sparkle.controller.admin.dto.OperationAuditModels.Target;
 import com.ghostchu.btn.sparkle.service.impl.StatisticsRefreshServiceImpl;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.headers.Header;
@@ -12,6 +14,8 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.bind.annotation.RequestMapping;
+import static com.ghostchu.btn.sparkle.controller.admin.dto.OperationAuditModels.Module.TASKS;
+import static com.ghostchu.btn.sparkle.controller.admin.dto.OperationAuditModels.Operation.EXECUTE;
 
 
 @RestController
@@ -37,6 +41,7 @@ public class StatisticsRefreshDebugController {
                 name = "Location",
                 description = "Redirect target URI.",
                 schema = @Schema(type = "string", format = "uri-reference")))
+    @AuditWrite(module = TASKS, operation = EXECUTE, target = Target.TASK, independent = true)
     @GetMapping("/executeBanCountRefreshCron")
     public ResponseEntity<@NotNull String> executeBanCountRefreshCron() {
         service.onBanCountRefresh();
@@ -58,6 +63,7 @@ public class StatisticsRefreshDebugController {
                 name = "Location",
                 description = "Redirect target URI.",
                 schema = @Schema(type = "string", format = "uri-reference")))
+    @AuditWrite(module = TASKS, operation = EXECUTE, target = Target.TASK, independent = true)
     @GetMapping("/executeSwarmTrackerRefreshCron")
     public ResponseEntity<@NotNull String> executeSwarmTrackerRefreshCron() {
         service.onSwarmTracker();
@@ -79,6 +85,7 @@ public class StatisticsRefreshDebugController {
                 name = "Location",
                 description = "Redirect target URI.",
                 schema = @Schema(type = "string", format = "uri-reference")))
+    @AuditWrite(module = TASKS, operation = EXECUTE, target = Target.TASK, independent = true)
     @GetMapping("/executeUserAppleRefreshCron")
     public ResponseEntity<@NotNull String> executeUserAppleRefreshCron() {
         service.onUserAppUpdate();
@@ -100,6 +107,7 @@ public class StatisticsRefreshDebugController {
                 name = "Location",
                 description = "Redirect target URI.",
                 schema = @Schema(type = "string", format = "uri-reference")))
+    @AuditWrite(module = TASKS, operation = EXECUTE, target = Target.TASK, independent = true)
     @GetMapping("/executeTorrentUpdate")
     public ResponseEntity<@NotNull String> executeTorrentUpdate() {
         service.onTorrentUpdate();

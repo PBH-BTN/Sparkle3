@@ -1,5 +1,7 @@
 package com.ghostchu.btn.sparkle.controller.admin;
 
+import com.ghostchu.btn.sparkle.service.audit.AuditWrite;
+import com.ghostchu.btn.sparkle.controller.admin.dto.OperationAuditModels.Target;
 import com.ghostchu.btn.sparkle.controller.admin.dto.AdminModels.RuntimeConfigView;
 import com.ghostchu.btn.sparkle.exception.BusinessException;
 import com.ghostchu.btn.sparkle.security.SparkleUserDetails;
@@ -18,6 +20,8 @@ import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
+import static com.ghostchu.btn.sparkle.controller.admin.dto.OperationAuditModels.Module.CONFIGURATION;
+import static com.ghostchu.btn.sparkle.controller.admin.dto.OperationAuditModels.Operation.UPDATE;
 
 @RestController
 @Tag(name = "Runtime configuration")
@@ -50,6 +54,7 @@ public class AdminConfigController {
                     + "violates its limits.",
             content = @Content(mediaType = "application/json",
                     schema = @Schema(ref = "#/components/schemas/ApiError")))
+    @AuditWrite(module = CONFIGURATION, operation = UPDATE, target = Target.SETTINGS)
     @PutMapping
     public RuntimeConfigView update(
             @io.swagger.v3.oas.annotations.parameters.RequestBody(

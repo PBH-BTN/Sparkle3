@@ -1,5 +1,7 @@
 package com.ghostchu.btn.sparkle.controller.admin;
 
+import com.ghostchu.btn.sparkle.service.audit.AuditWrite;
+import com.ghostchu.btn.sparkle.controller.admin.dto.OperationAuditModels.Target;
 import com.ghostchu.btn.sparkle.controller.admin.dto.AdminSettingsModels.*;
 import com.ghostchu.btn.sparkle.exception.BusinessException;
 import com.ghostchu.btn.sparkle.security.SparkleUserDetails;
@@ -12,6 +14,8 @@ import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
+import static com.ghostchu.btn.sparkle.controller.admin.dto.OperationAuditModels.Module.CONFIGURATION;
+import static com.ghostchu.btn.sparkle.controller.admin.dto.OperationAuditModels.Operation.UPDATE;
 
 @RestController
 @RequestMapping("/api/admin/settings")
@@ -29,6 +33,7 @@ public class AdminSettingsController {
         return settings.statistics();
     }
 
+    @AuditWrite(module = CONFIGURATION, operation = UPDATE, target = Target.SETTINGS)
     @PutMapping("/statistics")
     @Operation(summary = "Update swarm statistics settings",
             description = "Updates swarm statistics settings. Other runtime settings retain their existing values.")
@@ -62,6 +67,7 @@ public class AdminSettingsController {
         return settings.homepageDisplay();
     }
 
+    @AuditWrite(module = CONFIGURATION, operation = UPDATE, target = Target.SETTINGS)
     @PutMapping("/homepage-display")
     @Operation(summary = "Update homepage display settings",
             description = "Updates homepage network traffic visibility. Each staff-only flag independently restricts its metric "
@@ -99,6 +105,7 @@ public class AdminSettingsController {
         return settings.contactTemplate();
     }
 
+    @AuditWrite(module = CONFIGURATION, operation = UPDATE, target = Target.SETTINGS)
     @PutMapping("/contact-template")
     @Operation(summary = "Update contact email templates",
             description = "Updates both user contact email templates. The title and content placeholders are substituted during "
@@ -132,6 +139,7 @@ public class AdminSettingsController {
         return settings.features();
     }
 
+    @AuditWrite(module = CONFIGURATION, operation = UPDATE, target = Target.SETTINGS)
     @PutMapping("/features")
     @Operation(summary = "Update site feature settings",
             description = "Enables or disables client discovery without changing the remaining site settings.")

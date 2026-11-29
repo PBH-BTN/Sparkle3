@@ -1,5 +1,7 @@
 package com.ghostchu.btn.sparkle.controller.ui;
 
+import com.ghostchu.btn.sparkle.service.audit.AuditWrite;
+import com.ghostchu.btn.sparkle.controller.admin.dto.OperationAuditModels.Target;
 import com.ghostchu.btn.sparkle.constants.AvatarVisibility;
 import com.ghostchu.btn.sparkle.constants.LifetimeTrafficVisibility;
 import com.ghostchu.btn.sparkle.mapper.UserLifetimeTrafficMapper;
@@ -42,6 +44,9 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.server.ResponseStatusException;
+import static com.ghostchu.btn.sparkle.controller.admin.dto.OperationAuditModels.Module.ACCOUNT;
+import static com.ghostchu.btn.sparkle.controller.admin.dto.OperationAuditModels.Operation.CREATE;
+import static com.ghostchu.btn.sparkle.controller.admin.dto.OperationAuditModels.Operation.UPDATE;
 
 @RestController
 @Tag(name = "User profiles and privacy")
@@ -94,6 +99,7 @@ public class UserApiController {
         return publicProfileService.profile(currentUser.getId(), uid);
     }
 
+    @AuditWrite(module = ACCOUNT, operation = CREATE, target = Target.USER, targetVariable = "uid")
     @PostMapping("/profile/{uid}/email")
     @Operation(summary = "Send a contact email",
         description = "Sends a plain-text contact email when recipient and instance policies allow it. The subject and text limits are 80 and 2000 characters respectively. The response reports remaining sends out of 15 per day.")
@@ -139,6 +145,7 @@ public class UserApiController {
         );
     }
 
+    @AuditWrite(module = ACCOUNT, operation = CREATE, target = Target.USER, targetVariable = "uid", independent = true)
     @PostMapping("/profile/{uid}/message")
     @Operation(summary = "Send a direct message",
         description = "Sends a direct inbox message when recipient policy allows it. The subject and content limits are 500 and 20000 characters respectively. The response reports remaining sends out of 15 per day.")
@@ -196,6 +203,7 @@ public class UserApiController {
         );
     }
 
+    @AuditWrite(module = ACCOUNT, operation = UPDATE, target = Target.USER)
     @PutMapping("/privacy")
     @Operation(summary = "Update your privacy settings",
         description = "Updates the caller's visibility settings. Avatar, nickname and points visibility are required. Omitting lifetime traffic visibility preserves its current value.")

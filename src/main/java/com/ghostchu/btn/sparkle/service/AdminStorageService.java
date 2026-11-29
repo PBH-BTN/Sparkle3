@@ -120,6 +120,7 @@ public class AdminStorageService {
             String segmentBy,
             String orderBy
     ) throws BusinessException {
+        requireEditablePolicy(schemaName, tableName);
         HypertableMeta hypertable = requireHypertable(schemaName, tableName);
         TimescaleSupport support = timescaleSupport();
         validatePolicyValues(enabled, compressAfterDays, scheduleHours);
@@ -188,6 +189,7 @@ public class AdminStorageService {
             int dropAfterDays,
             int scheduleHours
     ) throws BusinessException {
+        requireEditablePolicy(schemaName, tableName);
         requireHypertable(schemaName, tableName);
         validatePolicyValues(enabled, dropAfterDays, scheduleHours);
         String relation = qualified(schemaName, tableName);
@@ -329,7 +331,8 @@ public class AdminStorageService {
                 null,
                 null,
                 PolicyView.disabled(),
-                PolicyView.disabled()
+                PolicyView.disabled(),
+                false
         );
     }
 
@@ -374,7 +377,8 @@ public class AdminStorageService {
                 optionValue(table.reloptions(), "timescaledb.compress_segmentby", "timescaledb.segmentby"),
                 optionValue(table.reloptions(), "timescaledb.compress_orderby", "timescaledb.orderby"),
                 compressionPolicy,
-                retentionPolicy
+                retentionPolicy,
+                !isAuditStorage(table.schemaName(), table.tableName())
         );
     }
 
@@ -541,6 +545,17 @@ public class AdminStorageService {
         } catch (DataAccessException exception) {
             return false;
         }
+    }
+
+    private void requireEditablePolicy(String schemaName, String tableName) throws BusinessException {
+        if (isAuditStorage(schemaName, tableName)) {
+            throw new BusinessException(HttpStatus.FORBIDDEN, "The audit log storage policy is fixed");
+        }
+    }
+
+    private static boolean isAuditStorage(String schemaName, String tableName) {
+        return "public".equals(schemaName) && ("operation_audit_events".equals(tableName)
+                || "operation_audit_identities".equals(tableName));
     }
 
     private HypertableMeta requireHypertable(String schemaName, String tableName) throws BusinessException {

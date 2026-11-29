@@ -1,5 +1,7 @@
 package com.ghostchu.btn.sparkle.controller.ui;
 
+import com.ghostchu.btn.sparkle.service.audit.AuditWrite;
+import com.ghostchu.btn.sparkle.controller.admin.dto.OperationAuditModels.Target;
 import com.ghostchu.btn.sparkle.controller.ui.dto.MessageModels.InboxPage;
 import com.ghostchu.btn.sparkle.controller.ui.dto.MessageModels.UnreadMessageCount;
 import com.ghostchu.btn.sparkle.security.SparkleUserDetails;
@@ -22,6 +24,9 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.server.ResponseStatusException;
+import static com.ghostchu.btn.sparkle.controller.admin.dto.OperationAuditModels.Module.ACCOUNT;
+import static com.ghostchu.btn.sparkle.controller.admin.dto.OperationAuditModels.Operation.DELETE;
+import static com.ghostchu.btn.sparkle.controller.admin.dto.OperationAuditModels.Operation.UPDATE;
 
 @RestController
 @Tag(name = "Inbox")
@@ -90,6 +95,7 @@ public class InboxApiController {
         return new UnreadMessageCount(messageService.unreadCount(currentUserId(principal)));
     }
 
+    @AuditWrite(module = ACCOUNT, operation = UPDATE, target = Target.MESSAGE, targetVariable = "id")
     @PostMapping("/{id}/read")
     @Operation(summary = "Mark an inbox message as read",
         description = "Marks the addressed message as read for the current recipient. A missing or already read message leaves the inbox unchanged.")
@@ -106,6 +112,7 @@ public class InboxApiController {
         messageService.markRead(currentUserId(principal), id);
     }
 
+    @AuditWrite(module = ACCOUNT, operation = UPDATE, target = Target.MESSAGE)
     @PostMapping("/read-all")
     @Operation(summary = "Mark all inbox messages as read",
         description = "Marks the current recipient's unread messages as read.")
@@ -115,6 +122,7 @@ public class InboxApiController {
         messageService.markAllRead(currentUserId(principal));
     }
 
+    @AuditWrite(module = ACCOUNT, operation = DELETE, target = Target.MESSAGE, targetVariable = "id")
     @DeleteMapping("/{id}")
     @Operation(summary = "Delete inbox entry",
         description = "Removes the addressed message from the caller's inbox. A missing or already deleted message leaves the inbox unchanged.")

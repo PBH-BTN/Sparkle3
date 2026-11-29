@@ -1,5 +1,6 @@
 package com.ghostchu.btn.sparkle.controller.admin;
 
+import com.ghostchu.btn.sparkle.service.audit.AuditWrite;
 import com.ghostchu.btn.sparkle.controller.admin.dto.AdminModels.PageResult;
 import com.ghostchu.btn.sparkle.controller.admin.dto.BanSubmissionModels.AppRank;
 import com.ghostchu.btn.sparkle.controller.admin.dto.BanSubmissionModels.ClearResult;
@@ -21,6 +22,8 @@ import org.springframework.web.bind.annotation.RestController;
 
 import java.time.OffsetDateTime;
 import java.util.List;
+import static com.ghostchu.btn.sparkle.controller.admin.dto.OperationAuditModels.Module.DATA;
+import static com.ghostchu.btn.sparkle.controller.admin.dto.OperationAuditModels.Operation.DELETE;
 
 @RestController
 @Tag(name = "Ban replay administration")
@@ -65,6 +68,7 @@ public class AdminBanSubmissionController {
     )
     @ApiResponse(responseCode = "200", description = "Number of recorded replay events removed.",
             useReturnTypeSchema = true)
+    @AuditWrite(module = DATA, operation = DELETE)
     @DeleteMapping
     public ClearResult clear(@AuthenticationPrincipal SparkleUserDetails principal) {
         int deleted = guard.clearEvents();

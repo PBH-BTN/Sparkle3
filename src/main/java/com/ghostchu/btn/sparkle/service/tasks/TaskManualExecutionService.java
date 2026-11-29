@@ -47,7 +47,7 @@ public class TaskManualExecutionService implements SmartInitializingSingleton {
             throw new BusinessException(HttpStatus.CONFLICT, "Task is already running");
         }
 
-        Thread.startVirtualThread(() -> {
+        taskStatusService.startManualRun(taskId, () -> {
             try {
                 taskStatusService.markManualExecution(taskId);
                 runner.run();
@@ -57,7 +57,7 @@ public class TaskManualExecutionService implements SmartInitializingSingleton {
                 taskStatusService.clearManualExecution(taskId);
                 taskRunning.set(false);
             }
-        });
+        }, () -> taskRunning.set(false));
         return new TaskTriggerResponse(taskId, true);
     }
 

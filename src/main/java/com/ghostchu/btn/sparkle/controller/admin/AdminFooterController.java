@@ -1,5 +1,7 @@
 package com.ghostchu.btn.sparkle.controller.admin;
 
+import com.ghostchu.btn.sparkle.service.audit.AuditWrite;
+import com.ghostchu.btn.sparkle.controller.admin.dto.OperationAuditModels.Target;
 import com.ghostchu.btn.sparkle.controller.ui.dto.FooterModels.FooterConfigView;
 import com.ghostchu.btn.sparkle.exception.BusinessException;
 import com.ghostchu.btn.sparkle.security.SparkleUserDetails;
@@ -18,6 +20,8 @@ import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
+import static com.ghostchu.btn.sparkle.controller.admin.dto.OperationAuditModels.Module.CONTENT;
+import static com.ghostchu.btn.sparkle.controller.admin.dto.OperationAuditModels.Operation.UPDATE;
 
 @RestController
 @Tag(name = "Footer configuration")
@@ -49,6 +53,7 @@ public class AdminFooterController {
             description = "Footer content exceeds its bounds or contains an invalid link, label, or support button.",
             content = @Content(mediaType = "application/json",
                     schema = @Schema(ref = "#/components/schemas/ApiError")))
+    @AuditWrite(module = CONTENT, operation = UPDATE, target = Target.SETTINGS)
     @PutMapping
     public FooterConfigView update(
             @io.swagger.v3.oas.annotations.parameters.RequestBody(

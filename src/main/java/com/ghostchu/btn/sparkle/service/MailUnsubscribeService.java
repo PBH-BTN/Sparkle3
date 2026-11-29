@@ -47,12 +47,13 @@ public class MailUnsubscribeService {
                 .map(p -> new Option(p.category().name(), p.emailEnabled())).toList();
     }
 
-    public void unsubscribe(String token, List<String> categories) {
+    public long unsubscribe(String token, List<String> categories) {
         long userId = userId(token);
         if (categories == null || categories.size() > NotificationCategory.values().length) throw invalid();
         List<NotificationCategory> parsed = categories.stream().map(value ->
                 NotificationCategory.parse(value).filter(c -> !c.isMandatory()).orElseThrow(this::invalid)).toList();
         preferences.disableEmail(userId, parsed);
+        return userId;
     }
 
     private long userId(String token) {

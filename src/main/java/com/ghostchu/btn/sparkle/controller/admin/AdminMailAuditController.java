@@ -5,6 +5,8 @@ import com.ghostchu.btn.sparkle.controller.admin.dto.MailAdminModels.AuditEntry;
 import com.ghostchu.btn.sparkle.controller.admin.dto.MailAdminModels.AuditSettings;
 import com.ghostchu.btn.sparkle.exception.BusinessException;
 import com.ghostchu.btn.sparkle.security.SparkleUserDetails;
+import com.ghostchu.btn.sparkle.controller.admin.dto.OperationAuditModels.Target;
+import com.ghostchu.btn.sparkle.service.audit.AuditWrite;
 import com.ghostchu.btn.sparkle.service.mail.MailAuditService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
@@ -20,6 +22,9 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
+
+import static com.ghostchu.btn.sparkle.controller.admin.dto.OperationAuditModels.Module.CONFIGURATION;
+import static com.ghostchu.btn.sparkle.controller.admin.dto.OperationAuditModels.Operation.UPDATE;
 
 @RestController
 @RequestMapping("/api/admin/mail/audit")
@@ -47,6 +52,7 @@ public class AdminMailAuditController {
         return mailAuditService.settings();
     }
 
+    @AuditWrite(module = CONFIGURATION, operation = UPDATE, target = Target.SETTINGS)
     @PutMapping("/settings")
     @Operation(summary = "Update SMTP mail audit settings",
             description = "Saves both settings for future SMTP deliveries. An empty address disables blind copying.")

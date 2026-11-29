@@ -1,5 +1,7 @@
 package com.ghostchu.btn.sparkle.controller.admin;
 
+import com.ghostchu.btn.sparkle.service.audit.AuditWrite;
+import com.ghostchu.btn.sparkle.controller.admin.dto.OperationAuditModels.Target;
 import com.ghostchu.btn.sparkle.controller.admin.dto.MailAdminModels.IngestionStatusView;
 import com.ghostchu.btn.sparkle.controller.admin.dto.MailAdminModels.MailSettingsUpdate;
 import com.ghostchu.btn.sparkle.controller.admin.dto.MailAdminModels.MailSettingsView;
@@ -31,6 +33,9 @@ import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
+import static com.ghostchu.btn.sparkle.controller.admin.dto.OperationAuditModels.Module.CONFIGURATION;
+import static com.ghostchu.btn.sparkle.controller.admin.dto.OperationAuditModels.Operation.EXECUTE;
+import static com.ghostchu.btn.sparkle.controller.admin.dto.OperationAuditModels.Operation.UPDATE;
 
 @RestController
 @RequestMapping("/api/admin/mail")
@@ -50,6 +55,7 @@ public class AdminMailSettingsController {
         return view(settingsService.get(), ingestionService.status());
     }
 
+    @AuditWrite(module = CONFIGURATION, operation = UPDATE, target = Target.SETTINGS)
     @PutMapping("/settings")
     @Operation(summary = "Update mail server settings",
             description = "Updates SMTP delivery, POP3 reply ingestion, and sender identities. Use the clear-password controls "
@@ -130,6 +136,7 @@ public class AdminMailSettingsController {
         return view(updated, ingestionService.status());
     }
 
+    @AuditWrite(module = CONFIGURATION, operation = EXECUTE, target = Target.SETTINGS, independent = true)
     @PostMapping("/settings/test-smtp")
     @Operation(summary = "Send an SMTP test message",
             description = "Sends a test email to the requested address using the saved SMTP settings and system sender.")
@@ -169,6 +176,7 @@ public class AdminMailSettingsController {
         }
     }
 
+    @AuditWrite(module = CONFIGURATION, operation = EXECUTE, target = Target.SETTINGS, independent = true)
     @PostMapping("/settings/test-pop3")
     @Operation(summary = "Test POP3 reply ingestion",
             description = "Tests a connection with the saved POP3 settings.")
@@ -183,6 +191,7 @@ public class AdminMailSettingsController {
         return new TestResult(true, "POP3 connection succeeded");
     }
 
+    @AuditWrite(module = CONFIGURATION, operation = EXECUTE, target = Target.SETTINGS)
     @PostMapping("/settings/scan")
     @Operation(summary = "Scan the POP3 reply mailbox",
             description = "Runs an immediate POP3 reply scan and returns import status and counts.")

@@ -1,5 +1,7 @@
 package com.ghostchu.btn.sparkle.controller.admin;
 
+import com.ghostchu.btn.sparkle.service.audit.AuditWrite;
+import com.ghostchu.btn.sparkle.controller.admin.dto.OperationAuditModels.Target;
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.ghostchu.btn.sparkle.controller.admin.dto.AdminModels.AdminApplicationView;
@@ -39,6 +41,10 @@ import java.time.ZoneOffset;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import static com.ghostchu.btn.sparkle.controller.admin.dto.OperationAuditModels.Module.APPLICATIONS;
+import static com.ghostchu.btn.sparkle.controller.admin.dto.OperationAuditModels.Operation.CREATE;
+import static com.ghostchu.btn.sparkle.controller.admin.dto.OperationAuditModels.Operation.DELETE;
+import static com.ghostchu.btn.sparkle.controller.admin.dto.OperationAuditModels.Operation.UPDATE;
 
 @RestController
 @RequestMapping("/api/admin/userapps")
@@ -115,6 +121,7 @@ public class AdminUserApplicationController {
         return new PageResult<>(records, result.getCurrent(), result.getSize(), result.getTotal(), result.getPages());
     }
 
+    @AuditWrite(module = APPLICATIONS, operation = CREATE, target = Target.APPLICATION)
     @PostMapping
     @Operation(summary = "Create a BTN application",
             description = "Creates a BTN application for an existing account and returns credentials for the client.")
@@ -159,6 +166,7 @@ public class AdminUserApplicationController {
         );
     }
 
+    @AuditWrite(module = APPLICATIONS, operation = UPDATE, target = Target.APPLICATION, targetVariable = "id")
     @PutMapping("/{id}")
     @Operation(summary = "Update a BTN application",
             description = "Updates the display name, owner, BTN Bypass setting, and optional suspension.")
@@ -200,6 +208,7 @@ public class AdminUserApplicationController {
         return toView(application, owner);
     }
 
+    @AuditWrite(module = APPLICATIONS, operation = UPDATE, target = Target.APPLICATION, targetVariable = "id")
     @PostMapping("/{id}/reset-secret")
     @Operation(summary = "Rotate a BTN application secret",
             description = "Replaces the application secret and returns the new secret in the response. Existing application "
@@ -223,6 +232,7 @@ public class AdminUserApplicationController {
         );
     }
 
+    @AuditWrite(module = APPLICATIONS, operation = UPDATE, target = Target.APPLICATION, targetVariable = "id")
     @PostMapping("/{id}/ban")
     @Operation(summary = "Suspend or restore a BTN application",
             description = "Suspends the application and returns its effective status. Send banned=false to restore it.")
@@ -254,6 +264,7 @@ public class AdminUserApplicationController {
         return toView(application, userService.getById(application.getOwner()));
     }
 
+    @AuditWrite(module = APPLICATIONS, operation = DELETE, target = Target.APPLICATION, targetVariable = "id")
     @DeleteMapping("/{id}")
     @Operation(summary = "Delete a BTN application",
             description = "Deletes the BTN application addressed by its numeric row ID.")

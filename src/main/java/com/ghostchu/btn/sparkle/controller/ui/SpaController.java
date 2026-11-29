@@ -94,6 +94,7 @@ public class SpaController {
             "/admin/btn",
             "/admin/navigation",
             "/admin/storage",
+            "/admin/audit-logs",
             "/admin/version-alerts",
             "/admin/user-contact-emails",
             "/admin/ai-moderation",

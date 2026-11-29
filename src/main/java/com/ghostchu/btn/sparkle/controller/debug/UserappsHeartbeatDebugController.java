@@ -1,5 +1,7 @@
 package com.ghostchu.btn.sparkle.controller.debug;
 
+import com.ghostchu.btn.sparkle.service.audit.AuditWrite;
+import com.ghostchu.btn.sparkle.controller.admin.dto.OperationAuditModels.Target;
 import com.ghostchu.btn.sparkle.service.impl.SwarmTrackerServiceImpl;
 import com.ghostchu.btn.sparkle.service.impl.UserIPWarningServiceImpl;
 import com.ghostchu.btn.sparkle.service.impl.UserappsHeartbeatServiceImpl;
@@ -16,6 +18,8 @@ import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.bind.annotation.RequestMapping;
 
 import java.io.IOException;
+import static com.ghostchu.btn.sparkle.controller.admin.dto.OperationAuditModels.Module.TASKS;
+import static com.ghostchu.btn.sparkle.controller.admin.dto.OperationAuditModels.Operation.EXECUTE;
 
 
 @RestController
@@ -43,6 +47,7 @@ public class UserappsHeartbeatDebugController {
                 name = "Location",
                 description = "Redirect target URI.",
                 schema = @Schema(type = "string", format = "uri-reference")))
+    @AuditWrite(module = TASKS, operation = EXECUTE, target = Target.TASK, independent = true)
     @GetMapping("/executeDeleteOldData")
     public ResponseEntity<@NotNull String> executeDeleteOldData() throws IOException {
         service.deleteOldData();
@@ -65,6 +70,7 @@ public class UserappsHeartbeatDebugController {
                 name = "Location",
                 description = "Redirect target URI.",
                 schema = @Schema(type = "string", format = "uri-reference")))
+    @AuditWrite(module = TASKS, operation = EXECUTE, target = Target.TASK, independent = true)
     @GetMapping("/executeUserIpWarningService")
     public ResponseEntity<@NotNull String> executeUserIpWarningService() throws IOException {
         userIPWarningService.userIpWarning();

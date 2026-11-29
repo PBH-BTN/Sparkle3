@@ -3,6 +3,7 @@ package com.ghostchu.btn.sparkle.service.account;
 import com.ghostchu.btn.sparkle.entity.User;
 import com.ghostchu.btn.sparkle.entity.UserAccountDeletionRequest;
 import com.ghostchu.btn.sparkle.mapper.*;
+import com.ghostchu.btn.sparkle.service.audit.OperationAuditTrail;
 import org.junit.jupiter.api.Test;
 import org.springframework.context.ApplicationEventPublisher;
 
@@ -33,14 +34,16 @@ class AccountDeletionFinalizerTest {
         when(requests.selectForUpdate(1L)).thenReturn(new UserAccountDeletionRequest()
                 .setStatus("PENDING").setRequestedAt(now.minusDays(10)).setCoolingEndsAt(now.minusDays(1)));
         when(users.selectForUpdate(1L)).thenReturn(new User().setId(1L).setEmail("test@example.test").setNickname("test"));
+        var audit = mock(OperationAuditTrail.class);
         var service = new AccountDeletionFinalizer(requests, users, apiTokens, career, traffic,
                 mock(UserappMapper.class), mock(UserRelMapper.class), mock(UserContactEmailDeliveryMapper.class),
                 mock(UserMessageMapper.class), mock(UserPrivacySettingsMapper.class), mock(IpQueryCommentMapper.class),
                 mock(IpQueryCommentRevisionMapper.class), mock(AiModerationJobMapper.class),
-                mock(ApplicationEventPublisher.class), mock(AccountDeletionPendingRegistry.class));
+                mock(ApplicationEventPublisher.class), mock(AccountDeletionPendingRegistry.class), audit);
 
         assertTrue(service.finalizeDeletion(1L));
         verify(apiTokens).revokeAll(1L);
+        verify(audit).anonymizeCompletedAccount(1L);
 
         var order = inOrder(career, traffic);
         order.verify(traffic).deleteCheckpoints(1L);

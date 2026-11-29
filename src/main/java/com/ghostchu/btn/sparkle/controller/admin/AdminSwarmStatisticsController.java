@@ -1,5 +1,6 @@
 package com.ghostchu.btn.sparkle.controller.admin;
 
+import com.ghostchu.btn.sparkle.service.audit.AuditWrite;
 import com.ghostchu.btn.sparkle.security.SparkleUserDetails;
 import com.ghostchu.btn.sparkle.service.IUserSwarmStatisticsService;
 import com.ghostchu.btn.sparkle.service.dto.SwarmStatisticsStatusDto;
@@ -11,6 +12,8 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
+import static com.ghostchu.btn.sparkle.controller.admin.dto.OperationAuditModels.Module.DATA;
+import static com.ghostchu.btn.sparkle.controller.admin.dto.OperationAuditModels.Operation.EXECUTE;
 
 @RestController
 @RequestMapping("/api/admin/swarm-statistics")
@@ -28,6 +31,7 @@ public class AdminSwarmStatisticsController {
         return statisticsService.getRefreshStatus();
     }
 
+    @AuditWrite(module = DATA, operation = EXECUTE, submitted = true, independent = true)
     @PostMapping("/refresh")
     @Operation(summary = "Refresh swarm statistics",
             description = "Requests a background swarm statistics refresh and returns current status. A disabled or already "

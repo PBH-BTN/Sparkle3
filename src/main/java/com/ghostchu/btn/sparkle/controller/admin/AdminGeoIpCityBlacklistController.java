@@ -1,5 +1,6 @@
 package com.ghostchu.btn.sparkle.controller.admin;
 
+import com.ghostchu.btn.sparkle.service.audit.AuditWrite;
 import com.ghostchu.btn.sparkle.entity.GeoIpCityBlacklistEntry;
 import com.ghostchu.btn.sparkle.exception.BusinessException;
 import com.ghostchu.btn.sparkle.security.SparkleUserDetails;
@@ -25,6 +26,11 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.util.List;
+import static com.ghostchu.btn.sparkle.controller.admin.dto.OperationAuditModels.Module.CONFIGURATION;
+import static com.ghostchu.btn.sparkle.controller.admin.dto.OperationAuditModels.Operation.CREATE;
+import static com.ghostchu.btn.sparkle.controller.admin.dto.OperationAuditModels.Operation.DELETE;
+import static com.ghostchu.btn.sparkle.controller.admin.dto.OperationAuditModels.Operation.EXECUTE;
+import static com.ghostchu.btn.sparkle.controller.admin.dto.OperationAuditModels.Operation.UPDATE;
 
 @RestController
 @Tag(name = "GeoIP city blacklist")
@@ -64,6 +70,7 @@ public class AdminGeoIpCityBlacklistController {
     )
     @ApiResponse(responseCode = "200", description = "Current or newly started generation status.",
             useReturnTypeSchema = true)
+    @AuditWrite(module = CONFIGURATION, operation = EXECUTE)
     @PostMapping("/refresh")
     public GenerationStatus refresh(
             @AuthenticationPrincipal SparkleUserDetails principal
@@ -105,6 +112,7 @@ public class AdminGeoIpCityBlacklistController {
             description = "An entry already exists for this country, province, and city.",
             content = @Content(mediaType = "application/json",
                     schema = @Schema(ref = "#/components/schemas/ApiError")))
+    @AuditWrite(module = CONFIGURATION, operation = CREATE)
     @PostMapping
     public GeoIpCityBlacklistEntry create(
             @io.swagger.v3.oas.annotations.parameters.RequestBody(
@@ -149,6 +157,7 @@ public class AdminGeoIpCityBlacklistController {
             description = "An entry already exists for this country, province, and city.",
             content = @Content(mediaType = "application/json",
                     schema = @Schema(ref = "#/components/schemas/ApiError")))
+    @AuditWrite(module = CONFIGURATION, operation = UPDATE)
     @PutMapping("/{id}")
     public GeoIpCityBlacklistEntry update(
             @Parameter(description = "Numeric GeoIP city blacklist entry ID.", required = true)
@@ -186,6 +195,7 @@ public class AdminGeoIpCityBlacklistController {
             description = "The GeoIP blacklist entry does not exist.",
             content = @Content(mediaType = "application/json",
                     schema = @Schema(ref = "#/components/schemas/ApiError")))
+    @AuditWrite(module = CONFIGURATION, operation = DELETE)
     @DeleteMapping("/{id}")
     public void delete(
             @Parameter(description = "Numeric GeoIP city blacklist entry ID.", required = true)

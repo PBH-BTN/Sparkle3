@@ -5,6 +5,7 @@ import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import com.ghostchu.btn.sparkle.constants.UserPrivacyLevel;
 import com.ghostchu.btn.sparkle.entity.User;
 import com.ghostchu.btn.sparkle.entity.UserAccountDeletionRequest;
+import com.ghostchu.btn.sparkle.service.audit.OperationAuditTrail;
 import com.ghostchu.btn.sparkle.entity.Userapp;
 import com.ghostchu.btn.sparkle.entity.UserRel;
 import com.ghostchu.btn.sparkle.entity.UserContactEmailDelivery;
@@ -56,6 +57,7 @@ public class AccountDeletionFinalizer {
     private final AiModerationJobMapper aiModerationJobMapper;
     private final ApplicationEventPublisher eventPublisher;
     private final AccountDeletionPendingRegistry pendingRegistry;
+    private final OperationAuditTrail audit;
 
     @Transactional
     public boolean finalizeDeletion(long userId) {
@@ -220,6 +222,7 @@ public class AccountDeletionFinalizer {
                         .eq(UserAccountDeletionRequest::getStatus, "PENDING")
         );
 
+        audit.anonymizeCompletedAccount(userId);
         eventPublisher.publishEvent(new AccountDeletionNotificationEvent(
                 userId,
                 user.email(),

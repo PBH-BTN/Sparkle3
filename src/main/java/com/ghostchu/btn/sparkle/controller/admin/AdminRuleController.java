@@ -1,5 +1,7 @@
 package com.ghostchu.btn.sparkle.controller.admin;
 
+import com.ghostchu.btn.sparkle.service.audit.AuditWrite;
+import com.ghostchu.btn.sparkle.controller.admin.dto.OperationAuditModels.Target;
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.ghostchu.btn.sparkle.controller.admin.dto.AdminModels.PageResult;
@@ -29,6 +31,10 @@ import org.springframework.web.server.ResponseStatusException;
 import java.util.List;
 import java.util.Set;
 import java.util.StringJoiner;
+import static com.ghostchu.btn.sparkle.controller.admin.dto.OperationAuditModels.Module.CONFIGURATION;
+import static com.ghostchu.btn.sparkle.controller.admin.dto.OperationAuditModels.Operation.CREATE;
+import static com.ghostchu.btn.sparkle.controller.admin.dto.OperationAuditModels.Operation.DELETE;
+import static com.ghostchu.btn.sparkle.controller.admin.dto.OperationAuditModels.Operation.UPDATE;
 
 @RestController
 @RequestMapping("/api/admin/rules")
@@ -106,6 +112,7 @@ public class AdminRuleController {
         return joiner.toString();
     }
 
+    @AuditWrite(module = CONFIGURATION, operation = CREATE, target = Target.RULE)
     @PostMapping
     @Operation(summary = "Create a manual BTN rule",
             description = "Saves a categorized manual BTN rule. Category and content are trimmed.")
@@ -135,6 +142,7 @@ public class AdminRuleController {
         return rule;
     }
 
+    @AuditWrite(module = CONFIGURATION, operation = UPDATE, target = Target.RULE, targetVariable = "id")
     @PutMapping("/{id}")
     @Operation(summary = "Update a manual BTN rule",
             description = "Saves a categorized manual BTN rule. Category and content are trimmed.")
@@ -169,6 +177,7 @@ public class AdminRuleController {
         return rule;
     }
 
+    @AuditWrite(module = CONFIGURATION, operation = DELETE, target = Target.RULE, targetVariable = "id")
     @DeleteMapping("/{id}")
     @Operation(summary = "Delete a manual BTN rule",
             description = "Removes a stored manual BTN rule by numeric ID. Subsequent ruleset generation uses the remaining "

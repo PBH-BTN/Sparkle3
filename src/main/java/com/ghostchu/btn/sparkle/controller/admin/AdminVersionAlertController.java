@@ -1,5 +1,6 @@
 package com.ghostchu.btn.sparkle.controller.admin;
 
+import com.ghostchu.btn.sparkle.service.audit.AuditWrite;
 import com.ghostchu.btn.sparkle.controller.admin.dto.VersionAlertModels.VersionAlertDelivery;
 import com.ghostchu.btn.sparkle.controller.admin.dto.VersionAlertModels.VersionAlertMatch;
 import com.ghostchu.btn.sparkle.controller.admin.dto.VersionAlertModels.VersionAlertRule;
@@ -27,6 +28,12 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.util.List;
+import static com.ghostchu.btn.sparkle.controller.admin.dto.OperationAuditModels.Module.APPLICATIONS;
+import static com.ghostchu.btn.sparkle.controller.admin.dto.OperationAuditModels.Operation.CREATE;
+import static com.ghostchu.btn.sparkle.controller.admin.dto.OperationAuditModels.Operation.DELETE;
+import static com.ghostchu.btn.sparkle.controller.admin.dto.OperationAuditModels.Operation.EXECUTE;
+import static com.ghostchu.btn.sparkle.controller.admin.dto.OperationAuditModels.Operation.IGNORE;
+import static com.ghostchu.btn.sparkle.controller.admin.dto.OperationAuditModels.Operation.UPDATE;
 
 @RestController
 @RequestMapping("/api/admin/version-alerts")
@@ -44,6 +51,7 @@ public class AdminVersionAlertController {
         return versionAlertService.listRules();
     }
 
+    @AuditWrite(module = APPLICATIONS, operation = CREATE)
     @PostMapping
     @Operation(summary = "Create a version alert rule",
             description = "Creates a client version alert rule used to match reported User-Agent values and notify affected "
@@ -75,6 +83,7 @@ public class AdminVersionAlertController {
         return versionAlertService.create(input, principal == null ? null : principal.getUserId());
     }
 
+    @AuditWrite(module = APPLICATIONS, operation = UPDATE)
     @PutMapping("/{id}")
     @Operation(summary = "Update a version alert rule",
             description = "Replaces the existing version alert rule and reloads the active rule list.")
@@ -110,6 +119,7 @@ public class AdminVersionAlertController {
         return versionAlertService.update(id, input, principal == null ? null : principal.getUserId());
     }
 
+    @AuditWrite(module = APPLICATIONS, operation = DELETE)
     @DeleteMapping("/{id}")
     @Operation(summary = "Delete a version alert rule",
             description = "Removes the version alert rule from future evaluations. Repeating the deletion for the same ID "
@@ -123,6 +133,7 @@ public class AdminVersionAlertController {
         versionAlertService.delete(id);
     }
 
+    @AuditWrite(module = APPLICATIONS, operation = IGNORE)
     @PostMapping("/{id}/match")
     @Operation(summary = "Evaluate a sample User-Agent",
             description = "Evaluates a sample User-Agent against this rule without sending email. The result includes the "
@@ -151,6 +162,7 @@ public class AdminVersionAlertController {
         return versionAlertService.match(id, request.userAgent());
     }
 
+    @AuditWrite(module = APPLICATIONS, operation = EXECUTE)
     @PostMapping("/{id}/test")
     @Operation(summary = "Send a version alert test email",
             description = "Evaluates a sample User-Agent and sends a test email if it matches. The response is the recorded "

@@ -1,5 +1,7 @@
 package com.ghostchu.btn.sparkle.controller.admin;
 
+import com.ghostchu.btn.sparkle.service.audit.AuditWrite;
+import com.ghostchu.btn.sparkle.controller.admin.dto.OperationAuditModels.Target;
 import com.ghostchu.btn.sparkle.controller.admin.dto.CommunityGroupModels.GroupInput;
 import com.ghostchu.btn.sparkle.controller.admin.dto.CommunityGroupModels.GroupView;
 import com.ghostchu.btn.sparkle.controller.admin.dto.CommunityGroupModels.SettingsUpdateRequest;
@@ -27,6 +29,11 @@ import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
+import static com.ghostchu.btn.sparkle.controller.admin.dto.OperationAuditModels.Module.INTEGRATIONS;
+import static com.ghostchu.btn.sparkle.controller.admin.dto.OperationAuditModels.Operation.CREATE;
+import static com.ghostchu.btn.sparkle.controller.admin.dto.OperationAuditModels.Operation.DELETE;
+import static com.ghostchu.btn.sparkle.controller.admin.dto.OperationAuditModels.Operation.IGNORE;
+import static com.ghostchu.btn.sparkle.controller.admin.dto.OperationAuditModels.Operation.UPDATE;
 
 @RestController
 @Tag(name = "Community group administration")
@@ -58,6 +65,7 @@ public class AdminCommunityGroupController {
             description = "The GitHub community settings or API URL are invalid.",
             content = @Content(mediaType = "application/json",
                     schema = @Schema(ref = "#/components/schemas/ApiError")))
+    @AuditWrite(module = INTEGRATIONS, operation = UPDATE, target = Target.GROUP)
     @PutMapping("/settings")
     public SettingsView updateSettings(
             @io.swagger.v3.oas.annotations.parameters.RequestBody(
@@ -99,6 +107,7 @@ public class AdminCommunityGroupController {
             description = "A group already uses this slug.",
             content = @Content(mediaType = "application/json",
                     schema = @Schema(ref = "#/components/schemas/ApiError")))
+    @AuditWrite(module = INTEGRATIONS, operation = CREATE, target = Target.GROUP)
     @PostMapping
     public GroupView create(
             @io.swagger.v3.oas.annotations.parameters.RequestBody(
@@ -142,6 +151,7 @@ public class AdminCommunityGroupController {
             description = "A group already uses this slug.",
             content = @Content(mediaType = "application/json",
                     schema = @Schema(ref = "#/components/schemas/ApiError")))
+    @AuditWrite(module = INTEGRATIONS, operation = UPDATE, target = Target.GROUP, targetVariable = "id")
     @PutMapping("/{id}")
     public GroupView update(
             @Parameter(description = "Numeric community group ID.", required = true)
@@ -187,6 +197,7 @@ public class AdminCommunityGroupController {
             description = "The community group does not exist.",
             content = @Content(mediaType = "application/json",
                     schema = @Schema(ref = "#/components/schemas/ApiError")))
+    @AuditWrite(module = INTEGRATIONS, operation = DELETE, target = Target.GROUP, targetVariable = "id")
     @DeleteMapping("/{id}")
     public void delete(
             @Parameter(description = "Numeric community group ID.", required = true)
@@ -226,6 +237,7 @@ public class AdminCommunityGroupController {
             description = "The GitHub community credential is not configured.",
             content = @Content(mediaType = "application/json",
                     schema = @Schema(ref = "#/components/schemas/ApiError")))
+    @AuditWrite(module = INTEGRATIONS, operation = IGNORE)
     @PostMapping("/validate-teams")
     public TeamValidationResult validateTeams(
             @io.swagger.v3.oas.annotations.parameters.RequestBody(

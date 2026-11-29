@@ -167,9 +167,9 @@ public class AnalyseModuleScheduler {
                     "Analysis module is already running"
             );
         }
-        Thread.startVirtualThread(() ->
-                runModule(moduleId, runner, moduleRunning, "MANUAL")
-        );
+        taskStatusService.startManualRun(analysisTaskId(moduleId),
+                () -> runModule(moduleId, runner, moduleRunning, "MANUAL"),
+                () -> moduleRunning.set(false));
     }
 
     private void runModule(

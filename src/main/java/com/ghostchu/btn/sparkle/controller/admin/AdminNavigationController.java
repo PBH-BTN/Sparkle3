@@ -1,5 +1,6 @@
 package com.ghostchu.btn.sparkle.controller.admin;
 
+import com.ghostchu.btn.sparkle.service.audit.AuditWrite;
 import com.ghostchu.btn.sparkle.controller.admin.dto.NavigationModels.NavigationItemInput;
 import com.ghostchu.btn.sparkle.controller.admin.dto.NavigationModels.NavigationItemView;
 import com.ghostchu.btn.sparkle.exception.BusinessException;
@@ -24,6 +25,10 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.util.List;
+import static com.ghostchu.btn.sparkle.controller.admin.dto.OperationAuditModels.Module.CONTENT;
+import static com.ghostchu.btn.sparkle.controller.admin.dto.OperationAuditModels.Operation.CREATE;
+import static com.ghostchu.btn.sparkle.controller.admin.dto.OperationAuditModels.Operation.DELETE;
+import static com.ghostchu.btn.sparkle.controller.admin.dto.OperationAuditModels.Operation.UPDATE;
 
 @RestController
 @RequestMapping("/api/admin/navigation")
@@ -40,6 +45,7 @@ public class AdminNavigationController {
         return navigationService.listAdmin();
     }
 
+    @AuditWrite(module = CONTENT, operation = CREATE)
     @PostMapping
     @Operation(summary = "Create a custom navigation entry",
             description = "Adds a custom navigation entry.")
@@ -71,6 +77,7 @@ public class AdminNavigationController {
         );
     }
 
+    @AuditWrite(module = CONTENT, operation = UPDATE)
     @PutMapping("/{id}")
     @Operation(summary = "Update a navigation entry",
             description = "Updates the selected custom navigation entry or the settings for a built-in entry.")
@@ -108,6 +115,7 @@ public class AdminNavigationController {
         );
     }
 
+    @AuditWrite(module = CONTENT, operation = DELETE)
     @DeleteMapping("/{id}")
     @Operation(summary = "Delete a custom navigation entry",
             description = "Removes a custom navigation entry.")

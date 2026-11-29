@@ -1,5 +1,6 @@
 package com.ghostchu.btn.sparkle.controller.ui.clientdiscovery;
 
+import com.ghostchu.btn.sparkle.service.audit.AuditWrite;
 import com.baomidou.mybatisplus.core.metadata.IPage;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.ghostchu.btn.sparkle.controller.ui.clientdiscovery.dto.ClientDiscoveryDto;
@@ -19,6 +20,8 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
+import static com.ghostchu.btn.sparkle.controller.admin.dto.OperationAuditModels.Module.DATA;
+import static com.ghostchu.btn.sparkle.controller.admin.dto.OperationAuditModels.Operation.IGNORE;
 
 /**
  * Client Discovery API Controller
@@ -35,6 +38,7 @@ public class ClientDiscoveryApiController {
     /**
      * Query client discovery with filters and pagination
      */
+    @AuditWrite(module = DATA, operation = IGNORE)
     @PostMapping("/query")
     @Operation(summary = "Search observed BitTorrent clients",
         description = "Searches submitter-observed BitTorrent client signatures by peer ID, client name, version and exact classification. Results default to newest observation first, with a maximum effective page size of 100.")

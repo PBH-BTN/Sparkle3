@@ -1,5 +1,7 @@
 package com.ghostchu.btn.sparkle.controller.ui;
 
+import com.ghostchu.btn.sparkle.service.audit.AuditWrite;
+import com.ghostchu.btn.sparkle.controller.admin.dto.OperationAuditModels.Target;
 import com.ghostchu.btn.sparkle.controller.ui.dto.DataExportModels.AcceptedExport;
 import com.ghostchu.btn.sparkle.controller.ui.dto.DataExportModels.ExportOptions;
 import com.ghostchu.btn.sparkle.controller.ui.dto.DataExportModels.ExportRequest;
@@ -25,6 +27,8 @@ import org.springframework.web.bind.annotation.*;
 
 import java.io.IOException;
 import java.util.UUID;
+import static com.ghostchu.btn.sparkle.controller.admin.dto.OperationAuditModels.Module.DATA;
+import static com.ghostchu.btn.sparkle.controller.admin.dto.OperationAuditModels.Operation.CREATE;
 
 @RestController
 @Tag(name = "Data Export")
@@ -56,6 +60,7 @@ public class DataExportController {
         return exports.options(userId(principal), language);
     }
 
+    @AuditWrite(module = DATA, operation = CREATE, target = Target.EXPORT)
     @PostMapping
     @ResponseStatus(HttpStatus.ACCEPTED)
     @Operation(summary = "Queue a data export",

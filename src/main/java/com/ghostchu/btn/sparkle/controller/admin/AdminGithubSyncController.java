@@ -1,5 +1,6 @@
 package com.ghostchu.btn.sparkle.controller.admin;
 
+import com.ghostchu.btn.sparkle.service.audit.AuditWrite;
 import com.ghostchu.btn.sparkle.controller.admin.dto.GithubSyncModels.RunResult;
 import com.ghostchu.btn.sparkle.controller.admin.dto.GithubSyncModels.SettingsView;
 import com.ghostchu.btn.sparkle.controller.admin.dto.GithubSyncModels.TargetInput;
@@ -27,6 +28,11 @@ import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
+import static com.ghostchu.btn.sparkle.controller.admin.dto.OperationAuditModels.Module.INTEGRATIONS;
+import static com.ghostchu.btn.sparkle.controller.admin.dto.OperationAuditModels.Operation.CREATE;
+import static com.ghostchu.btn.sparkle.controller.admin.dto.OperationAuditModels.Operation.DELETE;
+import static com.ghostchu.btn.sparkle.controller.admin.dto.OperationAuditModels.Operation.EXECUTE;
+import static com.ghostchu.btn.sparkle.controller.admin.dto.OperationAuditModels.Operation.UPDATE;
 
 @RestController
 @Tag(name = "GitHub rule synchronization")
@@ -58,6 +64,7 @@ public class AdminGithubSyncController {
             description = "The schedule is missing or its cron expression is invalid.",
             content = @Content(mediaType = "application/json",
                     schema = @Schema(ref = "#/components/schemas/ApiError")))
+    @AuditWrite(module = INTEGRATIONS, operation = UPDATE)
     @PutMapping("/settings")
     public SettingsView updateSettings(
             @io.swagger.v3.oas.annotations.parameters.RequestBody(
@@ -92,6 +99,7 @@ public class AdminGithubSyncController {
             description = "Another target writes to the same repository, branch, and file.",
             content = @Content(mediaType = "application/json",
                     schema = @Schema(ref = "#/components/schemas/ApiError")))
+    @AuditWrite(module = INTEGRATIONS, operation = CREATE)
     @PostMapping("/targets")
     public TargetView create(
             @io.swagger.v3.oas.annotations.parameters.RequestBody(
@@ -134,6 +142,7 @@ public class AdminGithubSyncController {
             description = "Another target writes to the same repository, branch, and file.",
             content = @Content(mediaType = "application/json",
                     schema = @Schema(ref = "#/components/schemas/ApiError")))
+    @AuditWrite(module = INTEGRATIONS, operation = UPDATE)
     @PutMapping("/targets/{id}")
     public TargetView update(
             @Parameter(description = "Numeric GitHub synchronization target ID.", required = true)
@@ -170,6 +179,7 @@ public class AdminGithubSyncController {
             description = "The GitHub synchronization target does not exist.",
             content = @Content(mediaType = "application/json",
                     schema = @Schema(ref = "#/components/schemas/ApiError")))
+    @AuditWrite(module = INTEGRATIONS, operation = DELETE)
     @DeleteMapping("/targets/{id}")
     public void delete(
             @Parameter(description = "Numeric GitHub synchronization target ID.", required = true)
@@ -185,6 +195,7 @@ public class AdminGithubSyncController {
     )
     @ApiResponse(responseCode = "200", description = "Aggregate counts and individual results for the attempted targets.",
             useReturnTypeSchema = true)
+    @AuditWrite(module = INTEGRATIONS, operation = EXECUTE, submitted = true, independent = true)
     @PostMapping("/run")
     public RunResult runAll() {
         return service.runAll();
@@ -205,6 +216,7 @@ public class AdminGithubSyncController {
             description = "The GitHub synchronization target does not exist.",
             content = @Content(mediaType = "application/json",
                     schema = @Schema(ref = "#/components/schemas/ApiError")))
+    @AuditWrite(module = INTEGRATIONS, operation = EXECUTE, independent = true)
     @PostMapping("/targets/{id}/run")
     public TargetRunResult runTarget(
             @Parameter(description = "Numeric GitHub synchronization target ID.", required = true)

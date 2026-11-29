@@ -1,5 +1,7 @@
 package com.ghostchu.btn.sparkle.controller.ui;
 
+import com.ghostchu.btn.sparkle.service.audit.AuditWrite;
+import com.ghostchu.btn.sparkle.controller.admin.dto.OperationAuditModels.Target;
 import com.ghostchu.btn.sparkle.controller.ui.dto.UserApiTokenModels.ApiTokenSummary;
 import com.ghostchu.btn.sparkle.controller.ui.dto.UserApiTokenModels.CreateApiTokenRequest;
 import com.ghostchu.btn.sparkle.controller.ui.dto.UserApiTokenModels.CreatedApiToken;
@@ -31,6 +33,9 @@ import org.springframework.web.bind.annotation.RestController;
 
 import java.util.List;
 import java.util.UUID;
+import static com.ghostchu.btn.sparkle.controller.admin.dto.OperationAuditModels.Module.ACCOUNT;
+import static com.ghostchu.btn.sparkle.controller.admin.dto.OperationAuditModels.Operation.CREATE;
+import static com.ghostchu.btn.sparkle.controller.admin.dto.OperationAuditModels.Operation.DELETE;
 
 @RestController
 @Tag(name = "User API tokens")
@@ -61,6 +66,7 @@ public class UserApiTokenController {
         return tokens.list(requireUserId(principal));
     }
 
+    @AuditWrite(module = ACCOUNT, operation = CREATE, target = Target.TOKEN)
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
     @Operation(summary = "Create a user API token",
@@ -103,6 +109,7 @@ public class UserApiTokenController {
         return tokens.create(requireUserId(principal), request);
     }
 
+    @AuditWrite(module = ACCOUNT, operation = DELETE, target = Target.TOKEN, targetVariable = "id")
     @DeleteMapping("/{id}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     @Operation(summary = "Revoke your API token",

@@ -1,5 +1,6 @@
 package com.ghostchu.btn.sparkle.controller.ui.swarmtracker;
 
+import com.ghostchu.btn.sparkle.service.audit.AuditWrite;
 import com.baomidou.mybatisplus.core.metadata.IPage;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.ghostchu.btn.sparkle.controller.ui.swarmtracker.dto.SwarmTrackerDto;
@@ -23,6 +24,8 @@ import org.springframework.web.bind.annotation.*;
 import java.net.InetAddress;
 import java.time.OffsetDateTime;
 import java.util.List;
+import static com.ghostchu.btn.sparkle.controller.admin.dto.OperationAuditModels.Module.DATA;
+import static com.ghostchu.btn.sparkle.controller.admin.dto.OperationAuditModels.Operation.IGNORE;
 
 /**
  * Swarm Tracker API Controller
@@ -42,6 +45,7 @@ public class SwarmTrackerApiController {
     /**
      * Query swarm tracker with filters and pagination
      */
+    @AuditWrite(module = DATA, operation = IGNORE)
     @PostMapping("/query")
     @Operation(summary = "Search swarm observations",
         description = "Searches reported observations by torrent, peer, traffic, progress and time filters. An unknown info hash yields an empty page. Without explicit filters the server skips counting, so total and pages are zero even when records are returned.")

@@ -1,5 +1,6 @@
 package com.ghostchu.btn.sparkle.controller.admin;
 
+import com.ghostchu.btn.sparkle.service.audit.AuditWrite;
 import com.ghostchu.btn.sparkle.constants.MemberPlatform;
 import com.ghostchu.btn.sparkle.controller.admin.dto.MemberPlatformModels.LicenseSettingsUpdateRequest;
 import com.ghostchu.btn.sparkle.controller.admin.dto.MemberPlatformModels.LicenseSettingsView;
@@ -39,6 +40,9 @@ import org.springframework.web.bind.annotation.RequestParam;
 
 import java.time.OffsetDateTime;
 import java.util.Map;
+import static com.ghostchu.btn.sparkle.controller.admin.dto.OperationAuditModels.Module.MEMBERSHIPS;
+import static com.ghostchu.btn.sparkle.controller.admin.dto.OperationAuditModels.Operation.EXECUTE;
+import static com.ghostchu.btn.sparkle.controller.admin.dto.OperationAuditModels.Operation.UPDATE;
 
 @RestController
 @RequestMapping("/api/admin/memberships")
@@ -69,6 +73,7 @@ public class AdminMemberPlatformController {
         return new SupporterSettings(supporterRoleService.threshold().toPlainString());
     }
 
+    @AuditWrite(module = MEMBERSHIPS, operation = UPDATE)
     @PutMapping("/supporter")
     @Operation(summary = "Update the supporter threshold",
             description = "Updates the contribution threshold used for supporter role eligibility.")
@@ -107,6 +112,7 @@ public class AdminMemberPlatformController {
         );
     }
 
+    @AuditWrite(module = MEMBERSHIPS, operation = UPDATE)
     @PutMapping("/license")
     @Operation(summary = "Update license issuance settings",
             description = "Updates the donation threshold, validity period and optional license signing key.")
@@ -145,6 +151,7 @@ public class AdminMemberPlatformController {
         return licenseSettings();
     }
 
+    @AuditWrite(module = MEMBERSHIPS, operation = UPDATE)
     @PutMapping("/{provider}")
     @Operation(summary = "Update a membership provider",
             description = "Updates the selected member platform, including its currency, fallback exchange rate and supported "
@@ -182,6 +189,7 @@ public class AdminMemberPlatformController {
         );
     }
 
+    @AuditWrite(module = MEMBERSHIPS, operation = UPDATE)
     @PutMapping("/currency")
     @Operation(summary = "Update membership exchange rates",
             description = "Updates the base currency, refreshes exchange rates and recalculates transaction amounts.")
@@ -219,6 +227,7 @@ public class AdminMemberPlatformController {
         );
     }
 
+    @AuditWrite(module = MEMBERSHIPS, operation = EXECUTE)
     @PostMapping("/sync")
     @Operation(summary = "Synchronize membership providers",
             description = "Synchronizes configured membership providers that offer a history API. The count includes successful "
@@ -229,6 +238,7 @@ public class AdminMemberPlatformController {
         return Map.of("synchronizedProviders", memberPlatformService.syncAll());
     }
 
+    @AuditWrite(module = MEMBERSHIPS, operation = EXECUTE)
     @PostMapping("/{provider}/sync")
     @Operation(summary = "Synchronize one membership provider",
             description = "Synchronizes the selected provider's historical transactions and reports the local and remote record "

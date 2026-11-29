@@ -1,5 +1,7 @@
 package com.ghostchu.btn.sparkle.controller.debug;
 
+import com.ghostchu.btn.sparkle.service.audit.AuditWrite;
+import com.ghostchu.btn.sparkle.controller.admin.dto.OperationAuditModels.Target;
 import com.ghostchu.btn.sparkle.service.impl.UserSwarmStatisticsServiceImpl;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
@@ -18,6 +20,8 @@ import org.springframework.web.bind.annotation.RequestMapping;
 
 import java.time.OffsetDateTime;
 import java.util.StringJoiner;
+import static com.ghostchu.btn.sparkle.controller.admin.dto.OperationAuditModels.Module.TASKS;
+import static com.ghostchu.btn.sparkle.controller.admin.dto.OperationAuditModels.Operation.EXECUTE;
 
 
 @RestController
@@ -81,6 +85,7 @@ public class UserSwarmStatisticDebugController {
                 name = "Location",
                 description = "Redirect target URI.",
                 schema = @Schema(type = "string", format = "uri-reference")))
+    @AuditWrite(module = TASKS, operation = EXECUTE, target = Target.TASK, submitted = true, independent = true)
     @GetMapping("/executeCronUserSwarmStatisticsUpdate")
     public ResponseEntity<@NotNull String> debugPerUserSwarmStatistic() {
         boolean started = userSwarmStatisticsService.requestManualRefresh(null);

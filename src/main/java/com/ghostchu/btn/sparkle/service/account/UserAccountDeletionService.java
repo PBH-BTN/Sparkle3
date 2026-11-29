@@ -1,5 +1,8 @@
 package com.ghostchu.btn.sparkle.service.account;
 
+import com.ghostchu.btn.sparkle.controller.admin.dto.OperationAuditModels.Operation;
+import com.ghostchu.btn.sparkle.service.audit.OperationAuditTrail;
+
 import io.swagger.v3.oas.annotations.media.Schema;
 import com.ghostchu.btn.sparkle.entity.User;
 import com.ghostchu.btn.sparkle.entity.UserRel;
@@ -56,6 +59,7 @@ public class UserAccountDeletionService {
     private final ApplicationEventPublisher eventPublisher;
     private final PlatformTransactionManager transactionManager;
     private final FindByIndexNameSessionRepository<? extends Session> sessionRepository;
+    private final OperationAuditTrail audit;
 
     public ReauthenticationIntent createReauthenticationIntent(long userId)
             throws BusinessException {
@@ -151,6 +155,7 @@ public class UserAccountDeletionService {
                             .eq(UserAccountDeletionRequest::getUserId, userId)
             );
         }
+        audit.recordAccountChange(user, Operation.UPDATE, "startAccountDeletion");
         publish(AccountDeletionNotificationEvent.Kind.STARTED,
                 user, now, coolingEndsAt, null, null);
         afterCommit(() -> pendingRegistry.mark(userId, coolingEndsAt));
@@ -317,6 +322,9 @@ public class UserAccountDeletionService {
         );
         if (updated == 0) {
             return false;
+        }
+        if ("LOGIN_ATTEMPT".equals(reasonCode)) {
+            audit.recordAccountChange(user, Operation.UPDATE, "cancelAccountDeletion");
         }
         publish(AccountDeletionNotificationEvent.Kind.CANCELLED,
                 user, request.requestedAt(), request.coolingEndsAt(), null, detail);

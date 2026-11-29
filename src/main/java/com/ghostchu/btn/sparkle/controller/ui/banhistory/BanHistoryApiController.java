@@ -1,5 +1,6 @@
 package com.ghostchu.btn.sparkle.controller.ui.banhistory;
 
+import com.ghostchu.btn.sparkle.service.audit.AuditWrite;
 import com.baomidou.mybatisplus.core.metadata.IPage;
 import com.ghostchu.btn.sparkle.controller.ui.banhistory.dto.BanHistoryQueryDto;
 import com.ghostchu.btn.sparkle.controller.ui.banhistory.dto.BanHistoryResponseDto;
@@ -18,6 +19,8 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
+import static com.ghostchu.btn.sparkle.controller.admin.dto.OperationAuditModels.Module.DATA;
+import static com.ghostchu.btn.sparkle.controller.admin.dto.OperationAuditModels.Operation.IGNORE;
 
 /**
  * Ban History API Controller
@@ -34,6 +37,7 @@ public class BanHistoryApiController {
     /**
      * Query ban history with filters and pagination
      */
+    @AuditWrite(module = DATA, operation = IGNORE)
     @PostMapping("/query")
     @Operation(summary = "Search ban history",
         description = "Searches bans over the selected inclusive period, defaulting to the last seven days. The maximum range is three calendar months. The response includes the actual date bounds in appliedFilters. Without explicit filters, records are returned and total and pages are zero because the server skips counting.")

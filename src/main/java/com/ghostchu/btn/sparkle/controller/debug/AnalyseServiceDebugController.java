@@ -1,5 +1,7 @@
 package com.ghostchu.btn.sparkle.controller.debug;
 
+import com.ghostchu.btn.sparkle.service.audit.AuditWrite;
+import com.ghostchu.btn.sparkle.controller.admin.dto.OperationAuditModels.Target;
 import com.ghostchu.btn.sparkle.service.impl.allowlist.AnalyseBtnBypassServiceImpl;
 import com.ghostchu.btn.sparkle.service.impl.denylist.AnalyseRuleConcurrentDownloadServiceImpl;
 import com.ghostchu.btn.sparkle.service.impl.denylist.AnalyseRuleOverDownloadServiceImpl;
@@ -12,6 +14,8 @@ import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
+import static com.ghostchu.btn.sparkle.controller.admin.dto.OperationAuditModels.Module.TASKS;
+import static com.ghostchu.btn.sparkle.controller.admin.dto.OperationAuditModels.Operation.EXECUTE;
 
 @RestController
 @RequestMapping("/debug/analyse")
@@ -41,6 +45,7 @@ public class AnalyseServiceDebugController {
                 name = "Location",
                 description = "Redirect target URI.",
                 schema = @Schema(type = "string", format = "uri-reference")))
+    @AuditWrite(module = TASKS, operation = EXECUTE, target = Target.TASK, independent = true)
     @RequestMapping("/executeAnalyseOverDownload")
     public String executeAnalyseOverDownload() {
         analyseRuleOverDownloadService.analyseOverDownload();
@@ -62,6 +67,7 @@ public class AnalyseServiceDebugController {
                 name = "Location",
                 description = "Redirect target URI.",
                 schema = @Schema(type = "string", format = "uri-reference")))
+    @AuditWrite(module = TASKS, operation = EXECUTE, target = Target.TASK, independent = true)
     @RequestMapping("/executeAnalyseUnTrustVote")
     public String executeAnalyseUnTrustVote() {
         analyseRuleUnTrustVoteService.analyseUntrusted();
@@ -83,6 +89,7 @@ public class AnalyseServiceDebugController {
                 name = "Location",
                 description = "Redirect target URI.",
                 schema = @Schema(type = "string", format = "uri-reference")))
+    @AuditWrite(module = TASKS, operation = EXECUTE, target = Target.TASK, independent = true)
     @RequestMapping("/executeAnalyseConcurrentDownload")
     public String executeAnalyseConcurrentDownload() {
         analyseRuleConcurrentDownloadService.analyseConcurrentDownload();
@@ -104,6 +111,7 @@ public class AnalyseServiceDebugController {
                 name = "Location",
                 description = "Redirect target URI.",
                 schema = @Schema(type = "string", format = "uri-reference")))
+    @AuditWrite(module = TASKS, operation = EXECUTE, target = Target.TASK, independent = true)
     @RequestMapping("/executeAnalyseBtnBypass")
     public String executeAnalyseBtnBypassImpl() {
         analyseBtnBypassServiceImpl.analyseBtnBypass();

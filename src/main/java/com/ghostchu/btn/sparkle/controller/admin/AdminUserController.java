@@ -1,5 +1,7 @@
 package com.ghostchu.btn.sparkle.controller.admin;
 
+import com.ghostchu.btn.sparkle.service.audit.AuditWrite;
+import com.ghostchu.btn.sparkle.controller.admin.dto.OperationAuditModels.Target;
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.ghostchu.btn.sparkle.constants.AvatarVisibility;
@@ -55,6 +57,10 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import static com.ghostchu.btn.sparkle.controller.admin.dto.OperationAuditModels.Module.USERS;
+import static com.ghostchu.btn.sparkle.controller.admin.dto.OperationAuditModels.Operation.CREATE;
+import static com.ghostchu.btn.sparkle.controller.admin.dto.OperationAuditModels.Operation.DELETE;
+import static com.ghostchu.btn.sparkle.controller.admin.dto.OperationAuditModels.Operation.UPDATE;
 
 @RestController
 @RequestMapping("/api/admin/users")
@@ -178,6 +184,7 @@ public class AdminUserController {
         return new PageResult<>(records, result.getCurrent(), result.getSize(), result.getTotal(), result.getPages());
     }
 
+    @AuditWrite(module = USERS, operation = UPDATE, target = Target.USER, targetVariable = "id")
     @PostMapping("/moderation/{id}/ban")
     @Operation(summary = "Suspend or restore a non-staff account",
             description = "Changes the suspension of a regular or supporter account. Staff accounts are outside this operation.")
@@ -208,6 +215,7 @@ public class AdminUserController {
         return moderationView(user, userPrivacyService.get(id));
     }
 
+    @AuditWrite(module = USERS, operation = CREATE, target = Target.USER)
     @PostMapping
     @Operation(summary = "Create a Sparkle account",
             description = "Creates a local account with public profile and privacy settings. The base user role is included.")
@@ -268,6 +276,7 @@ public class AdminUserController {
         return toView(user, null, privacy);
     }
 
+    @AuditWrite(module = USERS, operation = UPDATE, target = Target.USER, targetVariable = "id")
     @PutMapping("/{id}")
     @Operation(summary = "Update a Sparkle account",
             description = "Updates profile, privacy and roles. Send previousRoles to reject overwriting a concurrent role "
@@ -361,6 +370,7 @@ public class AdminUserController {
         );
     }
 
+    @AuditWrite(module = USERS, operation = UPDATE, target = Target.USER, targetVariable = "id")
     @PostMapping("/{id}/ban")
     @Operation(summary = "Suspend or restore a Sparkle account",
             description = "Changes account suspension. The response includes the effective suspension state.")
@@ -400,6 +410,7 @@ public class AdminUserController {
         );
     }
 
+    @AuditWrite(module = USERS, operation = UPDATE, target = Target.USER, targetVariable = "id")
     @PostMapping("/{id}/points")
     @Operation(summary = "Adjust a Sparkle account balance",
             description = "Applies a signed points adjustment and returns the updated account.")
@@ -454,6 +465,7 @@ public class AdminUserController {
         );
     }
 
+    @AuditWrite(module = USERS, operation = DELETE, target = Target.USER, targetVariable = "id")
     @DeleteMapping("/{id}")
     @Operation(summary = "Delete a Sparkle account",
             description = "Deletes an account after its owned BTN applications have been removed. All personal API tokens "

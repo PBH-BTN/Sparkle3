@@ -1,5 +1,7 @@
 package com.ghostchu.btn.sparkle.controller.admin;
 
+import com.ghostchu.btn.sparkle.service.audit.AuditWrite;
+import com.ghostchu.btn.sparkle.controller.admin.dto.OperationAuditModels.Target;
 import com.ghostchu.btn.sparkle.controller.admin.dto.AdminModels.PageResult;
 import com.ghostchu.btn.sparkle.controller.admin.dto.IpQueryCommentAdminModels.AdminCommentCreateRequest;
 import com.ghostchu.btn.sparkle.controller.admin.dto.IpQueryCommentAdminModels.AdminCommentDetail;
@@ -31,6 +33,11 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
+import static com.ghostchu.btn.sparkle.controller.admin.dto.OperationAuditModels.Module.CONTENT;
+import static com.ghostchu.btn.sparkle.controller.admin.dto.OperationAuditModels.Operation.CREATE;
+import static com.ghostchu.btn.sparkle.controller.admin.dto.OperationAuditModels.Operation.DELETE;
+import static com.ghostchu.btn.sparkle.controller.admin.dto.OperationAuditModels.Operation.EXECUTE;
+import static com.ghostchu.btn.sparkle.controller.admin.dto.OperationAuditModels.Operation.UPDATE;
 
 @RestController
 @Tag(name = "IP query comment administration")
@@ -118,6 +125,7 @@ public class AdminIpQueryCommentController {
             description = "The requested moderation status is PENDING and AI moderation is disabled.",
             content = @Content(mediaType = "application/json",
                     schema = @Schema(ref = "#/components/schemas/ApiError")))
+    @AuditWrite(module = CONTENT, operation = CREATE, target = Target.COMMENT)
     @PostMapping
     public AdminCommentDetail create(
             @io.swagger.v3.oas.annotations.parameters.RequestBody(
@@ -162,6 +170,7 @@ public class AdminIpQueryCommentController {
                     + "requested PENDING state.",
             content = @Content(mediaType = "application/json",
                     schema = @Schema(ref = "#/components/schemas/ApiError")))
+    @AuditWrite(module = CONTENT, operation = UPDATE, target = Target.COMMENT, targetVariable = "id")
     @PutMapping("/{id}")
     public AdminCommentDetail update(
             @Parameter(description = "Numeric IP query comment ID.", required = true)
@@ -209,6 +218,7 @@ public class AdminIpQueryCommentController {
             description = "The IP query comment does not exist.",
             content = @Content(mediaType = "application/json",
                     schema = @Schema(ref = "#/components/schemas/ApiError")))
+    @AuditWrite(module = CONTENT, operation = DELETE, target = Target.COMMENT, targetVariable = "id")
     @DeleteMapping("/{id}")
     public AdminCommentDetail delete(
             @Parameter(description = "Numeric IP query comment ID.", required = true)
@@ -229,6 +239,7 @@ public class AdminIpQueryCommentController {
             description = "The IP query comment does not exist.",
             content = @Content(mediaType = "application/json",
                     schema = @Schema(ref = "#/components/schemas/ApiError")))
+    @AuditWrite(module = CONTENT, operation = UPDATE, target = Target.COMMENT, targetVariable = "id")
     @PostMapping("/{id}/restore")
     public AdminCommentDetail restore(
             @Parameter(description = "Numeric IP query comment ID.", required = true)
@@ -253,6 +264,7 @@ public class AdminIpQueryCommentController {
             description = "The comment is deleted or AI moderation is disabled.",
             content = @Content(mediaType = "application/json",
                     schema = @Schema(ref = "#/components/schemas/ApiError")))
+    @AuditWrite(module = CONTENT, operation = EXECUTE, target = Target.COMMENT, targetVariable = "id")
     @PostMapping("/{id}/reaudit")
     public AdminCommentDetail reaudit(
             @Parameter(description = "Numeric IP query comment ID.", required = true)

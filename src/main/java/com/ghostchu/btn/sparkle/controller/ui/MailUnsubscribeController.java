@@ -1,5 +1,8 @@
 package com.ghostchu.btn.sparkle.controller.ui;
 
+import com.ghostchu.btn.sparkle.service.audit.AuditWrite;
+import com.ghostchu.btn.sparkle.service.audit.OperationAuditTrail;
+import com.ghostchu.btn.sparkle.controller.admin.dto.OperationAuditModels.Target;
 import com.ghostchu.btn.sparkle.service.MailUnsubscribeService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
@@ -14,6 +17,8 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.web.bind.annotation.*;
 import java.util.List;
 import com.ghostchu.btn.sparkle.controller.ui.dto.MailUnsubscribeModels.*;
+import static com.ghostchu.btn.sparkle.controller.admin.dto.OperationAuditModels.Module.ACCOUNT;
+import static com.ghostchu.btn.sparkle.controller.admin.dto.OperationAuditModels.Operation.UPDATE;
 
 @RestController
 @Tag(name = "Mail Unsubscribe")
@@ -34,6 +39,7 @@ public class MailUnsubscribeController {
         return service.options(token);
     }
 
+    @AuditWrite(module = ACCOUNT, operation = UPDATE, target = Target.USER)
     @PostMapping
     @Operation(summary = "Unsubscribe from selected notification emails",
         description = "Disables email notification for the supplied categories. Mandatory notification categories cannot be disabled.",
@@ -61,7 +67,7 @@ public class MailUnsubscribeController {
                     }))
             @RequestBody Update request
     ) {
-        service.unsubscribe(token, request.categories());
+        OperationAuditTrail.identifyVerifiedActor(service.unsubscribe(token, request.categories()));
     }
 
 }

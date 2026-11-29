@@ -1,5 +1,7 @@
 package com.ghostchu.btn.sparkle.controller.debug;
 
+import com.ghostchu.btn.sparkle.service.audit.AuditWrite;
+import com.ghostchu.btn.sparkle.controller.admin.dto.OperationAuditModels.Target;
 import com.ghostchu.btn.sparkle.service.impl.BanHistoryServiceImpl;
 import com.ghostchu.btn.sparkle.service.impl.GithubSyncServiceImpl;
 import io.swagger.v3.oas.annotations.Operation;
@@ -15,6 +17,8 @@ import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.bind.annotation.RequestMapping;
 
 import java.io.IOException;
+import static com.ghostchu.btn.sparkle.controller.admin.dto.OperationAuditModels.Module.TASKS;
+import static com.ghostchu.btn.sparkle.controller.admin.dto.OperationAuditModels.Operation.EXECUTE;
 
 
 @RestController
@@ -40,6 +44,7 @@ public class GithubSyncDebugController {
                 name = "Location",
                 description = "Redirect target URI.",
                 schema = @Schema(type = "string", format = "uri-reference")))
+    @AuditWrite(module = TASKS, operation = EXECUTE, target = Target.TASK, independent = true)
     @GetMapping("/executeScheduleSyncCron")
     public ResponseEntity<@NotNull String> executeScheduleSyncCron() throws IOException {
         service.scheduleSync();

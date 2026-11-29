@@ -3,12 +3,14 @@ package com.ghostchu.btn.sparkle.service.impl;
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
 import com.ghostchu.btn.sparkle.constants.UserPrivacyLevel;
+import com.ghostchu.btn.sparkle.controller.admin.dto.OperationAuditModels.Operation;
 import com.ghostchu.btn.sparkle.entity.User;
 import com.ghostchu.btn.sparkle.entity.UserRel;
 import com.ghostchu.btn.sparkle.mapper.UserMapper;
 import com.ghostchu.btn.sparkle.mapper.UserRelMapper;
 import com.ghostchu.btn.sparkle.service.IUserService;
 import com.ghostchu.btn.sparkle.service.UserPrivacyService;
+import com.ghostchu.btn.sparkle.service.audit.OperationAuditTrail;
 import com.ghostchu.btn.sparkle.service.moderation.UserProfileChangedEvent;
 import com.ghostchu.btn.sparkle.service.moderation.ContentModerationService;
 import org.apache.ibatis.cursor.Cursor;
@@ -43,6 +45,8 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, User> implements IU
     private ApplicationEventPublisher eventPublisher;
     @Autowired
     private ContentModerationService contentModeration;
+    @Autowired
+    private OperationAuditTrail audit;
 
     @Override
     public @Nullable UserRel getUserRelByBindUserId(long btnUserId) {
@@ -96,6 +100,7 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, User> implements IU
             user.setEmail(githubEmail);
             user.setLastLoginAt(OffsetDateTime.now());
             baseMapper.updateById(user);
+            audit.recordAccountChange(user, Operation.UPDATE, "githubLogin");
             if ((nicknameChanged && !nicknameRejected) || avatarChanged) {
                 eventPublisher.publishEvent(new UserProfileChangedEvent(
                         user.getId(),

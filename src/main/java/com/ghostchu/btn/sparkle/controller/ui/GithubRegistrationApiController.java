@@ -1,5 +1,7 @@
 package com.ghostchu.btn.sparkle.controller.ui;
 
+import com.ghostchu.btn.sparkle.service.audit.AuditWrite;
+import com.ghostchu.btn.sparkle.controller.admin.dto.OperationAuditModels.Target;
 import com.ghostchu.btn.sparkle.entity.User;
 import com.ghostchu.btn.sparkle.security.PendingGithubRegistration;
 import com.ghostchu.btn.sparkle.security.SparkleUserDetails;
@@ -29,6 +31,8 @@ import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.net.InetAddress;
+import static com.ghostchu.btn.sparkle.controller.admin.dto.OperationAuditModels.Module.ACCOUNT;
+import static com.ghostchu.btn.sparkle.controller.admin.dto.OperationAuditModels.Operation.CREATE;
 
 @RestController
 @Tag(name = "GitHub registration")
@@ -65,6 +69,7 @@ public class GithubRegistrationApiController {
         );
     }
 
+    @AuditWrite(module = ACCOUNT, operation = CREATE, target = Target.USER, actorIsCreatedUser = true)
     @PostMapping
     @Operation(summary = "Complete GitHub registration",
         description = "Creates the Sparkle account for the verified GitHub identity in the current pending session, then upgrades that session to an authenticated Sparkle session.")

@@ -1,5 +1,7 @@
 package com.ghostchu.btn.sparkle.controller.debug;
 
+import com.ghostchu.btn.sparkle.service.audit.AuditWrite;
+import com.ghostchu.btn.sparkle.controller.admin.dto.OperationAuditModels.Target;
 import com.ghostchu.btn.sparkle.entity.BanHistory;
 import com.ghostchu.btn.sparkle.service.impl.BanHistoryServiceImpl;
 import com.ghostchu.btn.sparkle.service.impl.UserSwarmStatisticsServiceImpl;
@@ -18,6 +20,8 @@ import org.springframework.web.bind.annotation.RequestMapping;
 
 import java.time.OffsetDateTime;
 import java.util.StringJoiner;
+import static com.ghostchu.btn.sparkle.controller.admin.dto.OperationAuditModels.Module.TASKS;
+import static com.ghostchu.btn.sparkle.controller.admin.dto.OperationAuditModels.Operation.EXECUTE;
 
 
 @RestController
@@ -43,6 +47,7 @@ public class BanHistoryDebugController {
                 name = "Location",
                 description = "Redirect target URI.",
                 schema = @Schema(type = "string", format = "uri-reference")))
+    @AuditWrite(module = TASKS, operation = EXECUTE, target = Target.TASK, independent = true)
     @GetMapping("/executeRefreshDistinctModuleNamesCacheCron")
     public ResponseEntity<@NotNull String> executeRefreshDistinctModuleNamesCacheCron() {
         banHistoryService.refreshDistinctModuleNamesCache();

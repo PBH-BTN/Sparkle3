@@ -1,5 +1,7 @@
 package com.ghostchu.btn.sparkle.controller.admin;
 
+import com.ghostchu.btn.sparkle.service.audit.AuditWrite;
+import com.ghostchu.btn.sparkle.controller.admin.dto.OperationAuditModels.Target;
 import com.ghostchu.btn.sparkle.exception.BusinessException;
 import com.ghostchu.btn.sparkle.security.SparkleUserDetails;
 import com.ghostchu.btn.sparkle.service.PbhLicenseRevocationService;
@@ -17,6 +19,8 @@ import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import static com.ghostchu.btn.sparkle.controller.admin.dto.OperationAuditModels.Module.MEMBERSHIPS;
+import static com.ghostchu.btn.sparkle.controller.admin.dto.OperationAuditModels.Operation.UPDATE;
 
 @RestController
 @RequestMapping("/api/admin/memberships/license-revocations")
@@ -41,6 +45,7 @@ public class AdminLicenseRevocationController {
         return service.list(page, size);
     }
 
+    @AuditWrite(module = MEMBERSHIPS, operation = UPDATE, target = Target.LICENSE)
     @PostMapping
     @Operation(summary = "Revoke a PeerBanHelper license",
             description = "Revokes a license by issued license ID or license key. Issued licenses can also be deleted or have "

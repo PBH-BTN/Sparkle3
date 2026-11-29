@@ -36,6 +36,8 @@ class UserServiceImplTest {
         ReflectionTestUtils.setField(service, "userPrivacyService", mock(UserPrivacyService.class));
         ReflectionTestUtils.setField(service, "eventPublisher", events);
         ReflectionTestUtils.setField(service, "contentModeration", new ContentModerationService(mock()));
+        ReflectionTestUtils.setField(service, "audit",
+                mock(com.ghostchu.btn.sparkle.service.audit.OperationAuditTrail.class));
     }
 
     @Test

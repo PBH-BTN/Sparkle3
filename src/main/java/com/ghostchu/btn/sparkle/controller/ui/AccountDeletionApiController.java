@@ -1,5 +1,7 @@
 package com.ghostchu.btn.sparkle.controller.ui;
 
+import com.ghostchu.btn.sparkle.service.audit.AuditWrite;
+import com.ghostchu.btn.sparkle.controller.admin.dto.OperationAuditModels.Target;
 import com.ghostchu.btn.sparkle.exception.BusinessException;
 import com.ghostchu.btn.sparkle.security.SparkleUserDetails;
 import com.ghostchu.btn.sparkle.service.account.UserAccountDeletionService;
@@ -18,6 +20,8 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.server.ResponseStatusException;
+import static com.ghostchu.btn.sparkle.controller.admin.dto.OperationAuditModels.Module.ACCOUNT;
+import static com.ghostchu.btn.sparkle.controller.admin.dto.OperationAuditModels.Operation.UPDATE;
 
 @RestController
 @Tag(name = "Account Deletion")
@@ -37,6 +41,7 @@ public class AccountDeletionApiController {
         return deletionService.status(requireUserId(principal));
     }
 
+    @AuditWrite(module = ACCOUNT, operation = UPDATE, target = Target.USER)
     @PostMapping("/reauthorize")
     @Operation(summary = "Start GitHub reauthorization for account deletion",
         description = "Saves a deletion intent in the browser session and returns the GitHub authorization URL. A caller using a bearer token must retain the session cookie from this response and carry it through GitHub reauthorization. Deletion takes place only after the same GitHub account authorizes the request.")

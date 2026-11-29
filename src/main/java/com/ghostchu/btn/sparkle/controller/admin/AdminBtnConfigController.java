@@ -1,5 +1,7 @@
 package com.ghostchu.btn.sparkle.controller.admin;
 
+import com.ghostchu.btn.sparkle.service.audit.AuditWrite;
+import com.ghostchu.btn.sparkle.controller.admin.dto.OperationAuditModels.Target;
 import com.ghostchu.btn.sparkle.controller.admin.dto.BtnConfigModels.BtnConfigView;
 import com.ghostchu.btn.sparkle.controller.admin.dto.BtnConfigModels.UpdateBtnConfigRequest;
 import com.ghostchu.btn.sparkle.exception.BusinessException;
@@ -26,6 +28,8 @@ import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
+import static com.ghostchu.btn.sparkle.controller.admin.dto.OperationAuditModels.Module.CONFIGURATION;
+import static com.ghostchu.btn.sparkle.controller.admin.dto.OperationAuditModels.Operation.UPDATE;
 
 @RestController
 @Tag(name = "BTN runtime configuration")
@@ -94,6 +98,7 @@ public class AdminBtnConfigController {
             description = "The BTN configuration group does not exist.",
             content = @Content(mediaType = "application/json",
                     schema = @Schema(ref = "#/components/schemas/ApiError")))
+    @AuditWrite(module = CONFIGURATION, operation = UPDATE, target = Target.SETTINGS)
     @PutMapping("/groups/{group}")
     public BtnConfigView updateGroup(
             @Parameter(description = "BTN configuration group. Supported IDs are communication, reporting, rule-delivery, "
@@ -128,6 +133,7 @@ public class AdminBtnConfigController {
             description = "A configuration key is unrecognized, a value is invalid, or the requested values conflict.",
             content = @Content(mediaType = "application/json",
                     schema = @Schema(ref = "#/components/schemas/ApiError")))
+    @AuditWrite(module = CONFIGURATION, operation = UPDATE, target = Target.SETTINGS)
     @PutMapping
     public BtnConfigView update(
             @io.swagger.v3.oas.annotations.parameters.RequestBody(

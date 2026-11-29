@@ -3,9 +3,13 @@ package com.ghostchu.btn.sparkle.service.tasks;
 import com.ghostchu.btn.sparkle.controller.admin.dto.TaskStatusModels.TaskRunView;
 import com.ghostchu.btn.sparkle.controller.admin.dto.TaskStatusModels.TaskStatusResponse;
 import com.ghostchu.btn.sparkle.controller.admin.dto.TaskStatusModels.TaskStatusView;
+import com.ghostchu.btn.sparkle.service.audit.OperationAuditTrail;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.core.env.Environment;
 import org.springframework.scheduling.support.CronExpression;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 import java.time.Duration;
 import java.time.Instant;
@@ -30,6 +34,8 @@ public class TaskStatusService {
     private static final int MAX_MESSAGE_LENGTH = 1_000;
 
     private final Environment environment;
+    @Autowired(required = false)
+    private OperationAuditTrail audit;
     private final ConcurrentMap<String, TaskDescriptor> descriptors = new ConcurrentHashMap<>();
     private final ConcurrentMap<String, TaskState> states = new ConcurrentHashMap<>();
     private final ThreadLocal<Set<String>> activeTaskIds = ThreadLocal.withInitial(HashSet::new);
@@ -37,6 +43,27 @@ public class TaskStatusService {
 
     public TaskStatusService(Environment environment) {
         this.environment = environment;
+    }
+
+    public void startManualRun(String taskId, Runnable work, Runnable release) {
+        Runnable observed = audit == null ? work : audit.trackTask(taskId, work);
+        if (!TransactionSynchronizationManager.isSynchronizationActive()) {
+            Thread.startVirtualThread(observed);
+            return;
+        }
+        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+            @Override
+            public void afterCommit() {
+                Thread.startVirtualThread(observed);
+            }
+
+            @Override
+            public void afterCompletion(int status) {
+                if (status != STATUS_COMMITTED) {
+                    release.run();
+                }
+            }
+        });
     }
 
     public void configure(MonitoredScheduledTask annotation) {
@@ -374,6 +401,9 @@ public class TaskStatusService {
                 sanitize(message)
         );
         state.record(run);
+        if (audit != null && "MANUAL".equals(removed.trigger())) {
+            audit.completeTask(descriptor.id, result);
+        }
 
         synchronized (descriptor) {
             if (descriptor.enabled && descriptor.scheduleType == TaskScheduleType.FIXED_DELAY) {

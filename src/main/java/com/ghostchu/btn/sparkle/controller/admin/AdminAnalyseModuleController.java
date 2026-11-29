@@ -1,5 +1,7 @@
 package com.ghostchu.btn.sparkle.controller.admin;
 
+import com.ghostchu.btn.sparkle.service.audit.AuditWrite;
+import com.ghostchu.btn.sparkle.controller.admin.dto.OperationAuditModels.Target;
 import com.ghostchu.btn.sparkle.controller.admin.dto.AnalyseModuleModels.ModuleView;
 import com.ghostchu.btn.sparkle.controller.admin.dto.AnalyseModuleModels.RunModuleResponse;
 import com.ghostchu.btn.sparkle.controller.admin.dto.AnalyseModuleModels.UpdateModuleRequest;
@@ -33,6 +35,9 @@ import org.springframework.web.bind.annotation.RestController;
 
 import java.util.List;
 import java.util.Map;
+import static com.ghostchu.btn.sparkle.controller.admin.dto.OperationAuditModels.Module.TASKS;
+import static com.ghostchu.btn.sparkle.controller.admin.dto.OperationAuditModels.Operation.EXECUTE;
+import static com.ghostchu.btn.sparkle.controller.admin.dto.OperationAuditModels.Operation.UPDATE;
 
 @RestController
 @Tag(name = "Analysis modules")
@@ -73,6 +78,7 @@ public class AdminAnalyseModuleController {
             description = "The analysis module does not exist.",
             content = @Content(mediaType = "application/json",
                     schema = @Schema(ref = "#/components/schemas/ApiError")))
+    @AuditWrite(module = TASKS, operation = UPDATE, target = Target.TASK)
     @PutMapping("/{id}")
     public ModuleView update(
             @Parameter(description = "Analysis module identifier from the module listing.", required = true)
@@ -133,6 +139,7 @@ public class AdminAnalyseModuleController {
             description = "The analysis module is already running.",
             content = @Content(mediaType = "application/json",
                     schema = @Schema(ref = "#/components/schemas/ApiError")))
+    @AuditWrite(module = TASKS, operation = EXECUTE, target = Target.TASK, submitted = true)
     @PostMapping("/{id}/run")
     public RunModuleResponse run(
             @Parameter(description = "Analysis module identifier from the module listing.", required = true)

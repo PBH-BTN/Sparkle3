@@ -1,5 +1,7 @@
 package com.ghostchu.btn.sparkle.controller.admin;
 
+import com.ghostchu.btn.sparkle.service.audit.AuditWrite;
+import com.ghostchu.btn.sparkle.controller.admin.dto.OperationAuditModels.Target;
 import com.ghostchu.btn.sparkle.controller.admin.dto.HomepageStatisticsModels.AdminResponse;
 import com.ghostchu.btn.sparkle.controller.admin.dto.HomepageStatisticsModels.ConfigUpdate;
 import com.ghostchu.btn.sparkle.controller.admin.dto.HomepageStatisticsModels.RefreshRequest;
@@ -22,6 +24,9 @@ import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
+import static com.ghostchu.btn.sparkle.controller.admin.dto.OperationAuditModels.Module.DATA;
+import static com.ghostchu.btn.sparkle.controller.admin.dto.OperationAuditModels.Operation.EXECUTE;
+import static com.ghostchu.btn.sparkle.controller.admin.dto.OperationAuditModels.Operation.UPDATE;
 
 @RestController
 @Tag(name = "Homepage statistics administration")
@@ -54,6 +59,7 @@ public class AdminHomepageStatisticsController {
                     + "out of bounds.",
             content = @Content(mediaType = "application/json",
                     schema = @Schema(ref = "#/components/schemas/ApiError")))
+    @AuditWrite(module = DATA, operation = UPDATE, target = Target.SETTINGS)
     @PutMapping("/config")
     public AdminResponse updateConfig(
             @io.swagger.v3.oas.annotations.parameters.RequestBody(
@@ -94,6 +100,7 @@ public class AdminHomepageStatisticsController {
             description = "The IP flag statistics module was requested explicitly while disabled.",
             content = @Content(mediaType = "application/json",
                     schema = @Schema(ref = "#/components/schemas/ApiError")))
+    @AuditWrite(module = DATA, operation = EXECUTE, target = Target.SETTINGS, submitted = true, independent = true)
     @PostMapping("/refresh")
     public AdminResponse refresh(
             @io.swagger.v3.oas.annotations.parameters.RequestBody(

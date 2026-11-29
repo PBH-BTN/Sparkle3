@@ -1,5 +1,7 @@
 package com.ghostchu.btn.sparkle.controller.admin;
 
+import com.ghostchu.btn.sparkle.service.audit.AuditWrite;
+import com.ghostchu.btn.sparkle.controller.admin.dto.OperationAuditModels.Target;
 import com.ghostchu.btn.sparkle.controller.admin.dto.AfdianMessageImportModels.ImportRequest;
 import com.ghostchu.btn.sparkle.controller.admin.dto.AfdianMessageImportModels.ImportStatus;
 import com.ghostchu.btn.sparkle.controller.admin.dto.AfdianMessageImportModels.PendingLicense;
@@ -30,6 +32,11 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.util.List;
+import static com.ghostchu.btn.sparkle.controller.admin.dto.OperationAuditModels.Module.MEMBERSHIPS;
+import static com.ghostchu.btn.sparkle.controller.admin.dto.OperationAuditModels.Operation.CREATE;
+import static com.ghostchu.btn.sparkle.controller.admin.dto.OperationAuditModels.Operation.EXECUTE;
+import static com.ghostchu.btn.sparkle.controller.admin.dto.OperationAuditModels.Operation.IGNORE;
+import static com.ghostchu.btn.sparkle.controller.admin.dto.OperationAuditModels.Operation.UPDATE;
 
 @RestController
 @Tag(name = "Afdian administration")
@@ -65,6 +72,7 @@ public class AdminAfdianController {
             description = "The license is no longer awaiting a match.",
             content = @Content(mediaType = "application/json",
                     schema = @Schema(ref = "#/components/schemas/ApiError")))
+    @AuditWrite(module = MEMBERSHIPS, operation = IGNORE, independent = true)
     @PostMapping("/message-license-import/match")
     public void matchImport(
             @io.swagger.v3.oas.annotations.parameters.RequestBody(
@@ -110,6 +118,7 @@ public class AdminAfdianController {
             description = "A message-history import is already running.",
             content = @Content(mediaType = "application/json",
                     schema = @Schema(ref = "#/components/schemas/ApiError")))
+    @AuditWrite(module = MEMBERSHIPS, operation = CREATE, target = Target.LICENSE, independent = true)
     @PostMapping("/message-license-import")
     public ImportStatus importMessages(
             @io.swagger.v3.oas.annotations.parameters.RequestBody(
@@ -149,6 +158,7 @@ public class AdminAfdianController {
             description = "The account identifier, API base URL, or replacement token is invalid.",
             content = @Content(mediaType = "application/json",
                     schema = @Schema(ref = "#/components/schemas/ApiError")))
+    @AuditWrite(module = MEMBERSHIPS, operation = UPDATE, target = Target.LICENSE, independent = true)
     @PutMapping("/settings")
     public SettingsView updateSettings(
             @io.swagger.v3.oas.annotations.parameters.RequestBody(
@@ -199,6 +209,7 @@ public class AdminAfdianController {
             description = "The Afdian integration is not configured.",
             content = @Content(mediaType = "application/json",
                     schema = @Schema(ref = "#/components/schemas/ApiError")))
+    @AuditWrite(module = MEMBERSHIPS, operation = EXECUTE, target = Target.LICENSE, independent = true)
     @PostMapping("/sync")
     public SyncResult sync() throws BusinessException {
         return afdianService.syncNow();

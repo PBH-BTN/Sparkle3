@@ -1,5 +1,7 @@
 package com.ghostchu.btn.sparkle.controller.admin;
 
+import com.ghostchu.btn.sparkle.service.audit.AuditWrite;
+import com.ghostchu.btn.sparkle.controller.admin.dto.OperationAuditModels.Target;
 import com.ghostchu.btn.sparkle.controller.admin.dto.AnnouncementModels.AnnouncementInput;
 import com.ghostchu.btn.sparkle.controller.admin.dto.AnnouncementModels.AnnouncementView;
 import com.ghostchu.btn.sparkle.exception.BusinessException;
@@ -25,6 +27,10 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.util.List;
+import static com.ghostchu.btn.sparkle.controller.admin.dto.OperationAuditModels.Module.CONTENT;
+import static com.ghostchu.btn.sparkle.controller.admin.dto.OperationAuditModels.Operation.CREATE;
+import static com.ghostchu.btn.sparkle.controller.admin.dto.OperationAuditModels.Operation.DELETE;
+import static com.ghostchu.btn.sparkle.controller.admin.dto.OperationAuditModels.Operation.UPDATE;
 
 @RestController
 @Tag(name = "Notice administration")
@@ -56,6 +62,7 @@ public class AdminAnnouncementController {
                     + "display window is invalid.",
             content = @Content(mediaType = "application/json",
                     schema = @Schema(ref = "#/components/schemas/ApiError")))
+    @AuditWrite(module = CONTENT, operation = CREATE, target = Target.ANNOUNCEMENT)
     @PostMapping
     public AnnouncementView create(
             @io.swagger.v3.oas.annotations.parameters.RequestBody(
@@ -100,6 +107,7 @@ public class AdminAnnouncementController {
             description = "The notice does not exist.",
             content = @Content(mediaType = "application/json",
                     schema = @Schema(ref = "#/components/schemas/ApiError")))
+    @AuditWrite(module = CONTENT, operation = UPDATE, target = Target.ANNOUNCEMENT, targetVariable = "id")
     @PutMapping("/{id}")
     public AnnouncementView update(
             @Parameter(description = "Numeric notice identifier.", required = true)
@@ -141,6 +149,7 @@ public class AdminAnnouncementController {
             description = "The notice does not exist.",
             content = @Content(mediaType = "application/json",
                     schema = @Schema(ref = "#/components/schemas/ApiError")))
+    @AuditWrite(module = CONTENT, operation = DELETE, target = Target.ANNOUNCEMENT, targetVariable = "id")
     @DeleteMapping("/{id}")
     public void delete(
             @Parameter(description = "Numeric notice identifier.", required = true)

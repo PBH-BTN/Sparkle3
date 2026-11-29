@@ -1,5 +1,7 @@
 package com.ghostchu.btn.sparkle.controller.admin;
 
+import com.ghostchu.btn.sparkle.service.audit.AuditWrite;
+import com.ghostchu.btn.sparkle.controller.admin.dto.OperationAuditModels.Target;
 import com.ghostchu.btn.sparkle.controller.admin.dto.StorageModels.BanHistoryDeletePreview;
 import com.ghostchu.btn.sparkle.controller.admin.dto.StorageModels.BanHistoryDeleteResult;
 import com.ghostchu.btn.sparkle.controller.admin.dto.StorageModels.StorageOverview;
@@ -23,6 +25,10 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.time.OffsetDateTime;
+import static com.ghostchu.btn.sparkle.controller.admin.dto.OperationAuditModels.Module.DATA;
+import static com.ghostchu.btn.sparkle.controller.admin.dto.OperationAuditModels.Operation.DELETE;
+import static com.ghostchu.btn.sparkle.controller.admin.dto.OperationAuditModels.Operation.IGNORE;
+import static com.ghostchu.btn.sparkle.controller.admin.dto.OperationAuditModels.Operation.UPDATE;
 
 @RestController
 @RequestMapping("/api/admin/storage")
@@ -39,6 +45,7 @@ public class AdminStorageController {
         return storageService.overview();
     }
 
+    @AuditWrite(module = DATA, operation = UPDATE, target = Target.SETTINGS)
     @PutMapping("/hypertables/{schema}/{table}/compression-policy")
     @Operation(summary = "Update a hypertable compression policy",
             description = "Enables, replaces or removes the selected hypertable's compression policy and returns its current "
@@ -47,6 +54,7 @@ public class AdminStorageController {
             useReturnTypeSchema = true)
     @ApiResponse(responseCode = "400", description = "The relation is not a hypertable or a policy limit, column, or ordering is invalid.",
             content = @Content(mediaType = "application/json", schema = @Schema(ref = "#/components/schemas/ApiError")))
+    @ApiResponse(responseCode = "403", description = "The audit storage policy is fixed.")
     @ApiResponse(responseCode = "409", description = "TimescaleDB could not update the compression policy.",
             content = @Content(mediaType = "application/json", schema = @Schema(ref = "#/components/schemas/ApiError")))
     public TableStorageView updateCompressionPolicy(
@@ -81,6 +89,7 @@ public class AdminStorageController {
         );
     }
 
+    @AuditWrite(module = DATA, operation = UPDATE, target = Target.SETTINGS)
     @PutMapping("/hypertables/{schema}/{table}/retention-policy")
     @Operation(summary = "Update a hypertable retention policy",
             description = "Enables, replaces or removes the selected hypertable's retention policy and returns its current "
@@ -89,6 +98,7 @@ public class AdminStorageController {
             useReturnTypeSchema = true)
     @ApiResponse(responseCode = "400", description = "The relation is not a hypertable or a policy age or schedule is out of range.",
             content = @Content(mediaType = "application/json", schema = @Schema(ref = "#/components/schemas/ApiError")))
+    @ApiResponse(responseCode = "403", description = "The audit storage policy is fixed.")
     @ApiResponse(responseCode = "409", description = "TimescaleDB could not update the retention policy.",
             content = @Content(mediaType = "application/json", schema = @Schema(ref = "#/components/schemas/ApiError")))
     public TableStorageView updateRetentionPolicy(
@@ -119,6 +129,7 @@ public class AdminStorageController {
         );
     }
 
+    @AuditWrite(module = DATA, operation = IGNORE)
     @PostMapping("/ban-history/preview-delete")
     @Operation(summary = "Preview ban history deletion",
             description = "Returns eligible chunk counts for a hypertable or an eligible row count for a plain table.")
@@ -143,6 +154,7 @@ public class AdminStorageController {
         return storageService.previewBanHistoryDelete(request.cutoff());
     }
 
+    @AuditWrite(module = DATA, operation = DELETE, target = Target.SETTINGS)
     @PostMapping("/ban-history/delete")
     @Operation(summary = "Delete older ban history",
             description = "Permanently deletes eligible ban history before the cutoff. Preview the deletion before sending the "

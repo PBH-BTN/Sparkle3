@@ -1,5 +1,7 @@
 package com.ghostchu.btn.sparkle.controller.admin;
 
+import com.ghostchu.btn.sparkle.service.audit.AuditWrite;
+import com.ghostchu.btn.sparkle.controller.admin.dto.OperationAuditModels.Target;
 import com.ghostchu.btn.sparkle.controller.admin.dto.FlarumIntegrationAdminModels.SettingsView;
 import com.ghostchu.btn.sparkle.controller.admin.dto.FlarumIntegrationAdminModels.UpdateTokenRequest;
 import com.ghostchu.btn.sparkle.exception.BusinessException;
@@ -19,6 +21,8 @@ import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
+import static com.ghostchu.btn.sparkle.controller.admin.dto.OperationAuditModels.Module.INTEGRATIONS;
+import static com.ghostchu.btn.sparkle.controller.admin.dto.OperationAuditModels.Operation.UPDATE;
 
 @RestController
 @Tag(name = "Flarum administration")
@@ -50,6 +54,7 @@ public class AdminFlarumIntegrationController {
             description = "The replacement credential is missing or too short.",
             content = @Content(mediaType = "application/json",
                     schema = @Schema(ref = "#/components/schemas/ApiError")))
+    @AuditWrite(module = INTEGRATIONS, operation = UPDATE, target = Target.SETTINGS)
     @PutMapping("/token")
     public SettingsView updateToken(
             @io.swagger.v3.oas.annotations.parameters.RequestBody(

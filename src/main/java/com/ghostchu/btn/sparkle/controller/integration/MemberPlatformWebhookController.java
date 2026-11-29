@@ -1,5 +1,6 @@
 package com.ghostchu.btn.sparkle.controller.integration;
 
+import com.ghostchu.btn.sparkle.service.audit.AuditWrite;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.ghostchu.btn.sparkle.exception.BusinessException;
@@ -25,6 +26,8 @@ import org.springframework.web.bind.annotation.RestController;
 import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.Map;
+import static com.ghostchu.btn.sparkle.controller.admin.dto.OperationAuditModels.Module.MEMBERSHIPS;
+import static com.ghostchu.btn.sparkle.controller.admin.dto.OperationAuditModels.Operation.IGNORE;
 
 /**
  * Receives provider webhooks. Patreon sends JSON with an HMAC-MD5 signature;
@@ -87,6 +90,7 @@ public class MemberPlatformWebhookController {
             content = @Content(schema = @Schema(ref = "#/components/schemas/ApiError")))
     @ApiResponse(responseCode = "503", description = PROVIDER_UNAVAILABLE,
             content = @Content(schema = @Schema(ref = "#/components/schemas/ApiError")))
+    @AuditWrite(module = MEMBERSHIPS, operation = IGNORE)
     @PostMapping(
             value = "/{provider}",
             consumes = MediaType.APPLICATION_JSON_VALUE
@@ -131,6 +135,7 @@ public class MemberPlatformWebhookController {
             content = @Content(schema = @Schema(ref = "#/components/schemas/ApiError")))
     @ApiResponse(responseCode = "503", description = PROVIDER_UNAVAILABLE,
             content = @Content(schema = @Schema(ref = "#/components/schemas/ApiError")))
+    @AuditWrite(module = MEMBERSHIPS, operation = IGNORE)
     @PostMapping(
             value = "/{provider}",
             consumes = MediaType.APPLICATION_FORM_URLENCODED_VALUE

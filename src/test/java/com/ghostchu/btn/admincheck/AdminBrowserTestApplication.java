@@ -63,7 +63,7 @@ public class AdminBrowserTestApplication {
         defaults.put("spring.datasource.dynamic.datasource.master.password", password);
         defaults.put("spring.datasource.dynamic.datasource.master.driver-class-name", "org.postgresql.Driver");
         defaults.put("spring.data.redis.host", "127.0.0.1");
-        defaults.put("spring.data.redis.port", "16388");
+        defaults.put("spring.data.redis.port", System.getenv().getOrDefault("SPARKLE_ADMIN_TEST_REDIS_PORT", "16388"));
         defaults.put("spring.security.oauth2.client.registration.github.client-id", "local-admin-test");
         defaults.put("spring.security.oauth2.client.registration.github.client-secret", "local-admin-test");
         defaults.put("spring.web.resources.static-locations", "file:./build/generated/frontend/");

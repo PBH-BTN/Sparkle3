@@ -1,5 +1,7 @@
 package com.ghostchu.btn.sparkle.controller.admin;
 
+import com.ghostchu.btn.sparkle.service.audit.AuditWrite;
+import com.ghostchu.btn.sparkle.controller.admin.dto.OperationAuditModels.Target;
 import com.ghostchu.btn.sparkle.controller.admin.dto.TaskStatusModels.TaskStatusView;
 import com.ghostchu.btn.sparkle.controller.admin.dto.TaskStatusModels.TaskStatusResponse;
 import com.ghostchu.btn.sparkle.controller.admin.dto.TaskStatusModels.TaskTriggerResponse;
@@ -20,6 +22,8 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
+import static com.ghostchu.btn.sparkle.controller.admin.dto.OperationAuditModels.Module.TASKS;
+import static com.ghostchu.btn.sparkle.controller.admin.dto.OperationAuditModels.Operation.EXECUTE;
 
 @RestController
 @RequestMapping("/api/admin/tasks")
@@ -39,6 +43,7 @@ public class AdminTaskStatusController {
         return taskStatusService.snapshot();
     }
 
+    @AuditWrite(module = TASKS, operation = EXECUTE, target = Target.TASK, submitted = true)
     @PostMapping("/{id}/run")
     @Operation(summary = "Run a monitored task",
             description = "Starts an eligible scheduled task immediately. The response confirms acceptance, and subsequent "

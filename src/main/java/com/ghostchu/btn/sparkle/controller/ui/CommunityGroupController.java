@@ -1,5 +1,7 @@
 package com.ghostchu.btn.sparkle.controller.ui;
 
+import com.ghostchu.btn.sparkle.service.audit.AuditWrite;
+import com.ghostchu.btn.sparkle.controller.admin.dto.OperationAuditModels.Target;
 import com.ghostchu.btn.sparkle.controller.ui.dto.CommunityGroupPublicModels.GithubJoinResult;
 import com.ghostchu.btn.sparkle.controller.ui.dto.CommunityGroupPublicModels.GithubStatusView;
 import com.ghostchu.btn.sparkle.controller.ui.dto.CommunityGroupPublicModels.GroupView;
@@ -24,6 +26,8 @@ import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.util.List;
+import static com.ghostchu.btn.sparkle.controller.admin.dto.OperationAuditModels.Module.INTEGRATIONS;
+import static com.ghostchu.btn.sparkle.controller.admin.dto.OperationAuditModels.Operation.CREATE;
 
 @RestController
 @Tag(name = "Community Group")
@@ -57,6 +61,7 @@ public class CommunityGroupController {
         return groupService.status(userId(principal), id);
     }
 
+    @AuditWrite(module = INTEGRATIONS, operation = CREATE, target = Target.GROUP, targetVariable = "id", independent = true)
     @PostMapping("/{id}/join")
     @Operation(summary = "Request a GitHub community invitation",
         description = "Requests a GitHub invitation for the linked account and the group's configured teams. An active or pending membership is returned without sending another invitation.")

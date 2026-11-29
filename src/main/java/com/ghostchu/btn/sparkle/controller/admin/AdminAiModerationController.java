@@ -1,5 +1,6 @@
 package com.ghostchu.btn.sparkle.controller.admin;
 
+import com.ghostchu.btn.sparkle.service.audit.AuditWrite;
 import com.ghostchu.btn.sparkle.controller.admin.dto.AiModerationAdminModels.AiModerationAdminView;
 import com.ghostchu.btn.sparkle.controller.admin.dto.AiModerationAdminModels.AiModerationSettingsUpdate;
 import com.ghostchu.btn.sparkle.controller.admin.dto.AiModerationAdminModels.AiModerationSettingsView;
@@ -41,6 +42,9 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.time.OffsetDateTime;
+import static com.ghostchu.btn.sparkle.controller.admin.dto.OperationAuditModels.Module.CONTENT;
+import static com.ghostchu.btn.sparkle.controller.admin.dto.OperationAuditModels.Operation.EXECUTE;
+import static com.ghostchu.btn.sparkle.controller.admin.dto.OperationAuditModels.Operation.UPDATE;
 
 @RestController
 @Tag(name = "AI moderation")
@@ -86,6 +90,7 @@ public class AdminAiModerationController {
                     + "invalid.",
             content = @Content(mediaType = "application/json",
                     schema = @Schema(ref = "#/components/schemas/ApiError")))
+    @AuditWrite(module = CONTENT, operation = UPDATE)
     @PutMapping("/settings")
     public AiModerationAdminView updateSettings(
             @io.swagger.v3.oas.annotations.parameters.RequestBody(
@@ -137,6 +142,7 @@ public class AdminAiModerationController {
             description = "The comment settings, maximum length, or hourly limit are invalid.",
             content = @Content(mediaType = "application/json",
                     schema = @Schema(ref = "#/components/schemas/ApiError")))
+    @AuditWrite(module = CONTENT, operation = UPDATE)
     @PutMapping("/comments")
     public AiModerationAdminView updateComments(
             @io.swagger.v3.oas.annotations.parameters.RequestBody(
@@ -182,6 +188,7 @@ public class AdminAiModerationController {
             description = "The moderation provider did not return a usable decision.",
             content = @Content(mediaType = "application/json",
                     schema = @Schema(ref = "#/components/schemas/ApiError")))
+    @AuditWrite(module = CONTENT, operation = EXECUTE, independent = true)
     @PostMapping("/test")
     public ModerationTestResult test(
             @io.swagger.v3.oas.annotations.parameters.RequestBody(
@@ -234,6 +241,7 @@ public class AdminAiModerationController {
             description = "AI moderation is disabled.",
             content = @Content(mediaType = "application/json",
                     schema = @Schema(ref = "#/components/schemas/ApiError")))
+    @AuditWrite(module = CONTENT, operation = EXECUTE)
     @PostMapping("/comments/requeue")
     public RequeueResult requeueAll() throws BusinessException {
         return new RequeueResult(commentService.requeueAll());
@@ -245,6 +253,7 @@ public class AdminAiModerationController {
     )
     @ApiResponse(responseCode = "200", description = "Number of jobs reset for retry.",
             useReturnTypeSchema = true)
+    @AuditWrite(module = CONTENT, operation = EXECUTE)
     @PostMapping("/jobs/retry")
     public RequeueResult retry(
             @Parameter(description = "Optional moderation content type, such as COMMENT, USERNAME or AVATAR. Omit to retry "

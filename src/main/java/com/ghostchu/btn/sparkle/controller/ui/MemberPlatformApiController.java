@@ -1,5 +1,6 @@
 package com.ghostchu.btn.sparkle.controller.ui;
 
+import com.ghostchu.btn.sparkle.service.audit.AuditWrite;
 import com.ghostchu.btn.sparkle.constants.MemberPlatform;
 import com.ghostchu.btn.sparkle.controller.ui.dto.AfdianPublicModels.LicenseAvailabilityView;
 import com.ghostchu.btn.sparkle.controller.ui.dto.AfdianPublicModels.LicenseView;
@@ -31,6 +32,9 @@ import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.util.List;
+import static com.ghostchu.btn.sparkle.controller.admin.dto.OperationAuditModels.Module.MEMBERSHIPS;
+import static com.ghostchu.btn.sparkle.controller.admin.dto.OperationAuditModels.Operation.CREATE;
+import static com.ghostchu.btn.sparkle.controller.admin.dto.OperationAuditModels.Operation.DELETE;
 
 @RestController
 @Tag(name = "Membership bindings and licenses")
@@ -52,6 +56,7 @@ public class MemberPlatformApiController {
         return memberPlatformService.userProviders(userId(principal));
     }
 
+    @AuditWrite(module = MEMBERSHIPS, operation = CREATE, independent = true)
     @PostMapping("/{provider}/bind")
     @Operation(summary = "Bind a membership provider account",
         description = "Uses a provider-specific order, receipt or account identifier to link a membership provider to the current account.")
@@ -101,6 +106,7 @@ public class MemberPlatformApiController {
         );
     }
 
+    @AuditWrite(module = MEMBERSHIPS, operation = DELETE, independent = true)
     @DeleteMapping("/{provider}")
     @Operation(summary = "Remove a membership provider binding",
         description = "Disconnects the selected membership provider from the current account.")
@@ -137,6 +143,7 @@ public class MemberPlatformApiController {
         return licenseService.availability(userId(principal));
     }
 
+    @AuditWrite(module = MEMBERSHIPS, operation = CREATE, independent = true)
     @PostMapping("/licenses")
     @Operation(summary = "Generate a PeerBanHelper license",
         description = "Consumes an eligible provider donation slot and issues a PeerBanHelper license.")
