@@ -457,16 +457,6 @@ export const adminPages: AdminPage[] = [
     }
   },
   {
-    'id': 'tasks',
-    'category': 'btn',
-    'path': '/admin/tasks',
-    'name': 'admin-tasks',
-    'label': 'admin.organization.pages.tasks',
-    'view': 'AdminTaskStatusView',
-    'moderator': true,
-    'props': {}
-  },
-  {
     'id': 'announcements',
     'category': 'operations',
     'path': '/admin/announcements',
@@ -618,6 +608,16 @@ export const adminPages: AdminPage[] = [
     'label': 'admin.organization.pages.storage',
     'view': 'AdminStorageView',
     'moderator': false,
+    'props': {}
+  },
+  {
+    'id': 'tasks',
+    'category': 'webmaster',
+    'path': '/admin/tasks',
+    'name': 'admin-tasks',
+    'label': 'admin.organization.pages.tasks',
+    'view': 'AdminTaskStatusView',
+    'moderator': true,
     'props': {}
   },
   {
