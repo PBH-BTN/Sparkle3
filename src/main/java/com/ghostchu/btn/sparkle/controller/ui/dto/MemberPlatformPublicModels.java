@@ -1,5 +1,7 @@
 package com.ghostchu.btn.sparkle.controller.ui.dto;
 
+import io.swagger.v3.oas.annotations.media.Schema;
+
 import java.time.OffsetDateTime;
 import java.util.List;
 
@@ -8,6 +10,8 @@ public final class MemberPlatformPublicModels {
     }
 
     public record BindRequest(
+            @Schema(description = "Completed transaction proof. Supply an order, receipt or account identifier accepted by the selected provider. Surrounding whitespace is removed.",
+                    minLength = 3, maxLength = 255, requiredMode = Schema.RequiredMode.REQUIRED)
             String proof
     ) {
     }

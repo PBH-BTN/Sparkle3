@@ -1,6 +1,7 @@
 package com.ghostchu.btn.sparkle.openapi;
 
 import com.ghostchu.btn.sparkle.security.AdminPolicy;
+import io.swagger.v3.core.util.Json31;
 import io.swagger.v3.oas.models.OpenAPI;
 import io.swagger.v3.oas.models.Operation;
 import io.swagger.v3.oas.models.PathItem;
@@ -9,6 +10,7 @@ import io.swagger.v3.oas.models.media.Content;
 import io.swagger.v3.oas.models.media.MediaType;
 import io.swagger.v3.oas.models.media.Schema;
 import io.swagger.v3.oas.models.media.StringSchema;
+import io.swagger.v3.oas.models.parameters.Parameter;
 import io.swagger.v3.oas.models.responses.ApiResponse;
 import io.swagger.v3.oas.models.responses.ApiResponses;
 import io.swagger.v3.oas.models.security.SecurityRequirement;
@@ -34,6 +36,12 @@ final class OpenApiRouteDetails {
     static void customize(OpenAPI document) {
         OpenApiProtocolDetails.addFilterEndpoints(document);
         document.getPaths().forEach((path, item) -> item.readOperationsMap().forEach((method, operation) -> {
+            if (operation.getParameters() != null) {
+                // Swagger may reuse the same scalar schema across unrelated parameters.
+                operation.setParameters(operation.getParameters().stream()
+                        .map(parameter -> Json31.mapper().convertValue(parameter, Parameter.class))
+                        .collect(java.util.stream.Collectors.toCollection(ArrayList::new)));
+            }
             operation.setOperationId(operationId(method, path));
             operation.setSecurity(new ArrayList<>());
             if (path.startsWith("/api/integrations/flarum/")) {
@@ -159,8 +167,11 @@ final class OpenApiRouteDetails {
             operation.setResponses(new ApiResponses());
         }
         var response = operation.getResponses().computeIfAbsent(status, ignored -> new ApiResponse());
-        if (response.getDescription() == null || response.getDescription().equals("default response")) {
+        String previous = response.getDescription();
+        if (previous == null || previous.equals("default response") || description.contains(previous)) {
             response.setDescription(description);
+        } else if (!previous.contains(description)) {
+            response.setDescription(previous.endsWith(".") ? previous + " " + description : previous + ". " + description);
         }
         // Springdoc may infer the handler's success DTO when an annotated error has no content.
         // Error statuses added here use Sparkle's actual exception envelope.

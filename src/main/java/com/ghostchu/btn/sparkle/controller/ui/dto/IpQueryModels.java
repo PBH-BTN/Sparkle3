@@ -2,6 +2,7 @@ package com.ghostchu.btn.sparkle.controller.ui.dto;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
 import com.ghostchu.btn.sparkle.service.impl.QueryIpServiceImpl.IpQueryResult;
+import io.swagger.v3.oas.annotations.media.Schema;
 
 import java.time.OffsetDateTime;
 import java.util.List;
@@ -54,10 +55,15 @@ public final class IpQueryModels {
     }
 
     public record CommentAccess(
+            @Schema(description = "Whether this instance displays IP comments.")
             boolean visible,
+            @Schema(description = "Whether this instance accepts new comments and edits.")
             boolean publishingEnabled,
+            @Schema(description = "Whether submissions are queued for content moderation.")
             boolean moderationEnabled,
+            @Schema(description = "Maximum accepted length of normalized comment text.")
             int maxLength,
+            @Schema(description = "Maximum non-deleted comments a caller can submit per rolling hour.")
             int hourlyLimit
     ) {
     }
@@ -77,6 +83,7 @@ public final class IpQueryModels {
             long pages,
             String scope,
             CommentAccess access,
+            @Schema(description = "Visible quotes of approved, non-deleted parent comments, keyed by comment ID. May include parents from other pages. Omitted when no quotes are available.")
             @JsonInclude(JsonInclude.Include.NON_EMPTY) Map<Long, CommentQuote> replyQuotes
     ) {
         public CommentPage(List<CommentView> records, long current, long size, long total, long pages,
@@ -135,14 +142,22 @@ public final class IpQueryModels {
     }
 
     public record CreateCommentRequest(
+            @Schema(description = "Address or CIDR that identifies a comment scope. The server normalizes it to a supported network prefix.",
+                    requiredMode = Schema.RequiredMode.REQUIRED, example = "192.0.2.11")
             String scope,
+            @Schema(description = "Optional approved parent comment ID. Replies use their parent's network.", nullable = true)
             Long parentId,
+            @Schema(description = "Plain-text comment, subject to the limits in commentAccess.", requiredMode = Schema.RequiredMode.REQUIRED)
             String content
     ) {
     }
 
     public record UpdateCommentRequest(
+            @Schema(description = "Replacement plain-text content, subject to the limits in commentAccess.",
+                    requiredMode = Schema.RequiredMode.REQUIRED)
             String content,
+            @Schema(description = "Revision returned by the comment API. When supplied it must match the current revision.",
+                    nullable = true, minimum = "1")
             Integer revision
     ) {
     }

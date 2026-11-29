@@ -1,5 +1,7 @@
 package com.ghostchu.btn.sparkle.openapi;
 
+import com.fasterxml.jackson.dataformat.yaml.YAMLFactory;
+import com.fasterxml.jackson.dataformat.yaml.YAMLGenerator;
 import com.ghostchu.btn.sparkle.controller.debug.AnalyseServiceDebugController;
 import com.ghostchu.btn.sparkle.controller.debug.BanHistoryDebugController;
 import com.ghostchu.btn.sparkle.controller.debug.GithubSyncDebugController;
@@ -21,11 +23,12 @@ import io.swagger.v3.oas.models.servers.Server;
 import jakarta.servlet.http.HttpSession;
 import org.springdoc.core.customizers.OpenApiCustomizer;
 import org.springdoc.core.customizers.OperationCustomizer;
+import org.springdoc.core.properties.SpringDocConfigProperties;
+import org.springdoc.core.providers.ObjectMapperProvider;
 import org.springdoc.core.utils.SpringDocUtils;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.PropertySource;
-import org.springframework.core.annotation.Order;
 import org.springframework.security.web.csrf.CsrfToken;
 
 import java.util.List;
@@ -114,14 +117,27 @@ public class OpenApiConfiguration {
     }
 
     @Bean
+    ObjectMapperProvider sparkleDocumentationMappers(SpringDocConfigProperties properties) {
+        var provider = new ObjectMapperProvider(properties);
+        // Keep string examples such as dates and timestamps quoted for YAML consumers that infer scalar types.
+        ((YAMLFactory) provider.yamlMapper().getFactory()).disable(YAMLGenerator.Feature.MINIMIZE_QUOTES);
+        return provider;
+    }
+
+    @Bean
     OperationCustomizer sparkleOperationDocumentation() {
         return OpenApiOperationDetails::customize;
     }
 
     @Bean
-    @Order(0)
-    OpenApiCustomizer sparkleRouteDocumentation() {
-        return OpenApiRouteDetails::customize;
+    OpenApiCustomizer sparkleApiDocumentation() {
+        return document -> {
+            OpenApiRouteDetails.customize(document);
+            OpenApiAdminDetails.customize(document);
+            OpenApiWireModels.customize(document);
+            OpenApiFieldDetails.customize(document);
+            OpenApiExamples.customize(document);
+        };
     }
 
     private static SecurityScheme headerKey(String name, String description) {

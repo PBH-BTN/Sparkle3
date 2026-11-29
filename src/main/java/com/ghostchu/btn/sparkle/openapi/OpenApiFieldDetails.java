@@ -1,9 +1,7 @@
 package com.ghostchu.btn.sparkle.openapi;
 
+import io.swagger.v3.oas.models.OpenAPI;
 import io.swagger.v3.oas.models.media.Schema;
-import org.springdoc.core.customizers.OpenApiCustomizer;
-import org.springframework.context.annotation.Bean;
-import org.springframework.context.annotation.Configuration;
 
 import java.util.Collections;
 import java.util.IdentityHashMap;
@@ -12,8 +10,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.regex.Pattern;
 
-@Configuration(proxyBeanMethods = false)
-class OpenApiFieldDetails {
+final class OpenApiFieldDetails {
     private static final Pattern WORD_BOUNDARY = Pattern.compile(
             "(?<=[a-z0-9])(?=[A-Z])|(?<=[A-Z])(?=[A-Z][a-z])");
     private static final Map<String, String> FIELDS = Map.ofEntries(
@@ -39,19 +36,17 @@ class OpenApiFieldDetails {
             "total", "Total matching records across all pages.",
             "pages", "Total number of available pages.");
 
-    @Bean
-    OpenApiCustomizer sparkleFieldDocumentation() {
-        return document -> {
-            Map<String, Schema> schemas = document.getComponents().getSchemas();
-            if (schemas == null) {
-                return;
-            }
-            Set<Schema<?>> visited = Collections.newSetFromMap(new IdentityHashMap<>());
-            schemas.values().forEach(schema -> documentFields(schema, visited));
-        };
+    private OpenApiFieldDetails() {
     }
 
-    private void documentFields(Schema<?> schema, Set<Schema<?>> visited) {
+    static void customize(OpenAPI document) {
+        Map<String, Schema> schemas = document.getComponents().getSchemas();
+        if (schemas == null) return;
+        Set<Schema<?>> visited = Collections.newSetFromMap(new IdentityHashMap<>());
+        schemas.values().forEach(schema -> documentFields(schema, visited));
+    }
+
+    private static void documentFields(Schema<?> schema, Set<Schema<?>> visited) {
         if (schema == null || !visited.add(schema)) {
             return;
         }
@@ -81,7 +76,7 @@ class OpenApiFieldDetails {
         }
     }
 
-    private String describe(String name, Schema<?> field) {
+    private static String describe(String name, Schema<?> field) {
         String words = WORD_BOUNDARY.matcher(name.replace('_', ' ').replace('-', ' ')).replaceAll(" ");
         if (words.isBlank()) {
             return "Property " + name + ".";

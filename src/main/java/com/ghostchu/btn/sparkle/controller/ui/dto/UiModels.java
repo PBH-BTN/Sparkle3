@@ -183,7 +183,11 @@ public final class UiModels {
     }
 
     public record ContactEmailRequest(
+            @Schema(description = "Plain-text email subject. The sanitized subject must be nonempty.", minLength = 1,
+                    maxLength = 80, requiredMode = Schema.RequiredMode.REQUIRED)
             String subject,
+            @Schema(description = "Plain-text email content. The sanitized content must be nonempty.", minLength = 1,
+                    maxLength = 2000, requiredMode = Schema.RequiredMode.REQUIRED)
             String content
     ) {
     }

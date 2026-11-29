@@ -1,5 +1,6 @@
 package com.ghostchu.btn.sparkle.openapi;
 
+import io.swagger.v3.core.util.Json31;
 import io.swagger.v3.core.util.Yaml31;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
@@ -53,7 +54,7 @@ class OpenApiDocumentTest {
                 .andExpect(status().isOk()).andReturn().getResponse().getContentAsByteArray();
         document = new ObjectMapper().readTree(json);
         var yamlTree = Yaml31.mapper().readTree(yaml);
-        assertThat(yamlTree.path("paths").size()).isEqualTo(document.path("paths").size());
+        assertThat(yamlTree).isEqualTo(Json31.mapper().readTree(json));
         assertThat(document.path("openapi").asText()).startsWith("3.1.");
 
         String exportDirectory = System.getProperty("sparkle.openapi.output");
@@ -143,6 +144,87 @@ class OpenApiDocumentTest {
             assertThat(operationIds.add(id)).as("Operation ID %s", id).isTrue();
         }));
         assertReferencesResolve(document);
+    }
+
+    @Test
+    void everyDocumentedPayloadHasAnExampleAndEveryOperationHasBehaviorNotes() {
+        var incomplete = new java.util.ArrayList<String>();
+        document.path("paths").properties().forEach(path -> path.getValue().properties().forEach(entry -> {
+            if (!OPENAPI_METHODS.contains(entry.getKey())) return;
+            var operation = entry.getValue();
+            String label = entry.getKey().toUpperCase(Locale.ROOT) + " " + path.getKey();
+            String summary = operation.path("summary").asText();
+            String specific = operation.path("description").asText()
+                    .replaceFirst("^" + java.util.regex.Pattern.quote(summary) + "\\.?\\s*", "")
+                    .replaceAll("Requires an administrator(?: or moderator)?\\.\\s*", "")
+                    .replaceAll("BTN clients should send the application headers\\. Legacy clients also support the appId and appSecret pair or the installationId query parameter\\.\\s*", "");
+            if (specific.isBlank()) incomplete.add(label + " has no operation-specific behavior notes");
+            var request = operation.path("requestBody").path("content");
+            requireContentExamples(request, label + " request", incomplete);
+            request.properties().forEach(media -> {
+                if (media.getValue().path("examples").has("illustration")) {
+                    incomplete.add(label + " request has no operation-specific example for " + media.getKey());
+                }
+            });
+            operation.path("responses").properties().forEach(response -> {
+                String status = label + " response " + response.getKey();
+                if (response.getValue().path("description").asText().isBlank()) incomplete.add(status + " has no description");
+                requireContentExamples(response.getValue().path("content"), status, incomplete);
+            });
+        }));
+        assertThat(incomplete).isEmpty();
+    }
+
+    @Test
+    void examplesAndSchemasDocumentImportantWireConventions() {
+        var schemas = document.path("components").path("schemas");
+        assertThat(schemaByName(schemas, "BanHistoryDto").path("properties").path("peer_ip").path("type").toString())
+                .contains("string").doesNotContain("object");
+        assertThat(schemaByName(schemas, "HomeStats").at("/properties/banHistory/properties").isObject()).isTrue();
+        assertThat(schemaByName(schemas, "PointsLogEntry").at("/properties/details/properties/breakdown/items").isObject()).isTrue();
+
+        var token = document.path("paths").path("/api/ui/api-tokens").path("post");
+        assertThat(token.at("/requestBody/content/application~1json").toString()).contains("expiresAt");
+        assertThat(token.at("/responses/201/content/application~1json").toString()).contains("sbt_");
+        assertThat(token.at("/responses/401/content/application~1json/examples/error/value").path("data").isNull()).isTrue();
+
+        var paths = document.path("paths");
+        assertThat(paths.path("/api/ui/notices").at("/get/parameters/0/schema/enum").toString())
+                .contains("GLOBAL_TOP", "HOME_HERO");
+        assertThat(paths.path("/api/admin/memberships/transactions").at("/get/parameters").toString())
+                .contains("AFDIAN").doesNotContain("GLOBAL_TOP", "HOME_HERO");
+        assertThat(paths.path("/api/ui/exports/{id}/download").at("/head/responses/200/content").isMissingNode()).isTrue();
+    }
+
+    private static JsonNode schemaByName(JsonNode schemas, String name) {
+        return schemas.properties().stream().filter(entry -> entry.getKey().endsWith("." + name))
+                .map(java.util.Map.Entry::getValue).findFirst().orElseThrow();
+    }
+
+    @Test
+    void sampleDownloadRangesMatchTheSampleArchive() {
+        var download = document.path("paths").path("/api/ui/exports/{id}/download").path("get");
+        var archive = sampleBytes(download.at("/responses/200/content/application~1x-xz"));
+        var partial = sampleBytes(download.at("/responses/206/content/application~1x-xz"));
+        assertThat(archive).hasSize(84);
+        assertThat(partial).containsExactly(java.util.Arrays.copyOf(archive, 32));
+        assertThat(download.at("/responses/206/headers/Content-Range/example").asText()).isEqualTo("bytes 0-31/84");
+    }
+
+    private static byte[] sampleBytes(JsonNode media) {
+        String dataUrl = media.at("/examples/binaryBody/externalValue").asText();
+        assertThat(dataUrl).startsWith("data:application/x-xz;base64,");
+        return java.util.Base64.getDecoder().decode(dataUrl.substring(dataUrl.indexOf(',') + 1));
+    }
+
+    private static void requireContentExamples(JsonNode content, String label, List<String> incomplete) {
+        if (content.isMissingNode()) return;
+        content.properties().forEach(media -> {
+            JsonNode model = media.getValue();
+            String body = label + " (" + media.getKey() + ")";
+            if (model.path("schema").isMissingNode()) incomplete.add(body + " has no schema");
+            if (!model.has("example") && model.path("examples").isEmpty()) incomplete.add(body + " has no example");
+        });
     }
 
     private static void assertReferencesResolve(JsonNode node) {

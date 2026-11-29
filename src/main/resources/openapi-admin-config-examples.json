@@ -1,0 +1,195 @@
+{
+  "put /api/admin/ai-moderation/comments": {
+    "commentsEnabled": true,
+    "commentsVisible": true,
+    "maxLength": 2000,
+    "hourlyLimit": 15
+  },
+  "put /api/admin/ai-moderation/settings": {
+    "enabled": false,
+    "baseUrl": "https://moderation.example.invalid/v1",
+    "model": "comment-review-model",
+    "rubric": "Approve discussion about IP observations. Reject spam and personal information.",
+    "timeoutSeconds": 30,
+    "maxAttempts": 3,
+    "moderateAvatars": false
+  },
+  "post /api/admin/ai-moderation/test": {
+    "content": "This network entry was observed during a maintenance window."
+  },
+  "put /api/admin/btn": {
+    "values": {
+      "sparkle.ping.config.min-protocol-version": "20",
+      "sparkle.ping.config.max-protocol-version": "20",
+      "sparkle.ping.heartbeat.interval": "300000"
+    }
+  },
+  "put /api/admin/btn/groups/{group}": {
+    "values": {
+      "sparkle.ping.sync-banhistory.interval": "900000",
+      "sparkle.ping.sync-banhistory.random-initial-delay": "15000"
+    }
+  },
+  "put /api/admin/config": {
+    "protocolMinVersion": 20,
+    "protocolMaxVersion": 20,
+    "queryIpPowCaptcha": true,
+    "clientDiscoveryEnabled": true,
+    "swarmStatisticsEnabled": true,
+    "swarmStatisticsRefreshMinutes": 60,
+    "swarmStatisticsWindowDays": 7,
+    "homepageNetworkTrafficEnabled": true,
+    "homepageNetworkTrafficStaffOnly": false,
+    "homepageTotalLossStaffOnly": true,
+    "homepageReportedStaffOnly": false,
+    "homepageConfirmedStaffOnly": false,
+    "homepageActivityStaffOnly": false,
+    "homepageAverageLossStaffOnly": true,
+    "userContactEmailSubjectTemplate": "[Sparkle contact] {{title}}",
+    "userContactEmailBodyTemplate": "Message from {{senderName}}:\n\n{{content}}"
+  },
+  "put /api/admin/content-moderation": {
+    "enabled": true,
+    "version": "7",
+    "words": "example spam phrase\nexample prohibited advertisement"
+  },
+  "put /api/admin/database-config": {
+    "key": "sparkle.career.dedup-retention-days",
+    "value": "14"
+  },
+  "put /api/admin/exports": {
+    "maxRows": 1000000,
+    "maxFileMiB": 15360,
+    "retentionHours": 72,
+    "downloadMbps": 300,
+    "dailySlots": 5,
+    "poolMiB": 102400,
+    "promptZh": "请在导出完成后的三天内下载存档。",
+    "promptEn": "Download the archive within three days after the export completes."
+  },
+  "put /api/admin/flarum-integration/token": {
+    "token": "replace-with-your-shared-token",
+    "clearToken": false
+  },
+  "put /api/admin/footer-config": {
+    "disclaimerZh": "本站发布供研究使用的汇总统计。",
+    "disclaimerEn": "This site publishes aggregate statistics for research.",
+    "disclaimerAudience": "AUTHENTICATED",
+    "icp": "",
+    "icpAudience": "AUTHENTICATED",
+    "columns": [
+      {
+        "titleZh": "项目",
+        "titleEn": "Project",
+        "links": [
+          {
+            "labelZh": "文档",
+            "labelEn": "Documentation",
+            "href": "https://docs.example.invalid/sparkle"
+          }
+        ]
+      }
+    ],
+    "columnsAudience": "AUTHENTICATED",
+    "timeAudience": "AUTHENTICATED",
+    "loginAudience": "ADMIN",
+    "performanceMetrics": [
+      {
+        "key": "httpRps",
+        "enabled": true,
+        "audience": "ADMIN"
+      }
+    ],
+    "supportButtons": [
+      {
+        "labelZh": "支持本项目",
+        "labelEn": "Support this project",
+        "href": "https://support.example.invalid/sparkle",
+        "iconUrl": "/images/support.svg"
+      }
+    ]
+  },
+  "put /api/admin/github-sync/settings": {
+    "schedule": "0 30 * * * *",
+    "clearToken": false
+  },
+  "post /api/admin/github-sync/targets": {
+    "name": "Published manual rules",
+    "repositoryOwner": "example-org",
+    "repositoryName": "sparkle-rule-mirror",
+    "branchName": "main",
+    "filePath": "rules/manual-denylist.txt",
+    "enabled": false,
+    "sourceIds": ["manual-rules"]
+  },
+  "put /api/admin/github-sync/targets/{id}": {
+    "name": "Published manual rules",
+    "repositoryOwner": "example-org",
+    "repositoryName": "sparkle-rule-mirror",
+    "branchName": "main",
+    "filePath": "generated/manual-denylist.txt",
+    "enabled": false,
+    "sourceIds": ["manual-rules"]
+  },
+  "put /api/admin/homepage-statistics/config": {
+    "modules": [
+      {
+        "module": "network-charts",
+        "enabled": true,
+        "refreshIntervalMinutes": 15
+      }
+    ]
+  },
+  "post /api/admin/homepage-statistics/refresh": {
+    "module": "network-charts"
+  },
+  "put /api/admin/mail/settings": {
+    "smtpEnabled": true,
+    "smtpHost": "smtp.example.invalid",
+    "smtpPort": 587,
+    "smtpSecurity": "STARTTLS",
+    "smtpAuth": false,
+    "smtpConnectionTimeoutSeconds": 10,
+    "smtpReadTimeoutSeconds": 15,
+    "smtpWriteTimeoutSeconds": 15,
+    "smtpFromAddress": "noreply@example.invalid",
+    "smtpFromName": "Sparkle BTN",
+    "pop3Enabled": false,
+    "pop3Port": 995,
+    "pop3Security": "SSL",
+    "pop3ConnectionTimeoutSeconds": 10,
+    "pop3PollIntervalSeconds": 60,
+    "pop3MaxMessagesPerPoll": 50,
+    "systemSender": {
+      "address": "alerts@example.invalid",
+      "name": "Sparkle BTN alerts"
+    },
+    "userSender": {
+      "address": "messages@example.invalid",
+      "name": "Sparkle BTN messages"
+    }
+  },
+  "post /api/admin/mail/settings/test-smtp": {
+    "recipient": "operator@example.invalid"
+  },
+  "put /api/admin/settings/contact-template": {
+    "subject": "[Sparkle contact] {{title}}",
+    "body": "Message from {{senderName}}:\n\n{{content}}"
+  },
+  "put /api/admin/settings/features": {
+    "clientDiscoveryEnabled": true
+  },
+  "put /api/admin/settings/homepage-display": {
+    "enabled": true,
+    "activityStaffOnly": false,
+    "averageLossStaffOnly": true,
+    "confirmedStaffOnly": false,
+    "reportedStaffOnly": false,
+    "totalLossStaffOnly": true
+  },
+  "put /api/admin/settings/statistics": {
+    "enabled": true,
+    "refreshMinutes": 60,
+    "windowDays": 7
+  }
+}
