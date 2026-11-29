@@ -132,8 +132,8 @@ public class AdminConfigService {
                 trafficEnabled && (staff || !effectiveAudience(HOMEPAGE_CONFIRMED_STAFF_ONLY, config.homepageConfirmedStaffOnly())),
                 trafficEnabled && (staff || !effectiveAudience(HOMEPAGE_ACTIVITY_STAFF_ONLY, config.homepageActivityStaffOnly())),
                 trafficEnabled && (staff || !effectiveAudience(HOMEPAGE_AVERAGE_LOSS_STAFF_ONLY, config.homepageAverageLossStaffOnly())),
-                staff || !effectiveBoolean(HOMEPAGE_TOTAL_LOSS_STAFF_ONLY,
-                        config.homepageTotalLossStaffOnly(), defaults.homepageTotalLossStaffOnly())
+                trafficEnabled && (staff || !effectiveBoolean(HOMEPAGE_TOTAL_LOSS_STAFF_ONLY,
+                        config.homepageTotalLossStaffOnly(), defaults.homepageTotalLossStaffOnly()))
         );
     }
 

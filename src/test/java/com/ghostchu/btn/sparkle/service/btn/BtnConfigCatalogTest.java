@@ -66,7 +66,9 @@ class BtnConfigCatalogTest {
         assertTrue(keys.contains("sparkle.query.query-ip.bans-counting-duration"));
         assertTrue(keys.contains("sparkle.ranking.weight.user-swarm-statistics.sent-traffic-other-ack"));
         assertTrue(keys.contains("sparkle.admin.user-ip-warning.cron"));
-        assertTrue(keys.contains("sparkle.measure.prefix-length.ipv4"));
+        assertEquals(Set.of("sparkle.measure.globalping-token"), keys.stream()
+                .filter(key -> key.startsWith("sparkle.measure."))
+                .collect(java.util.stream.Collectors.toSet()));
         assertTrue(BtnConfigCatalog.definition("sparkle.measure.globalping-token").sensitive());
         assertTrue(keys.contains("sparkle.points.time-zone"));
         assertTrue(keys.contains("sparkle.version-alert.from-address"));

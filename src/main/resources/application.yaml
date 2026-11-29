@@ -236,9 +236,7 @@ sparkle:
       threshold-traffic: 15000000000
       # Performance optimization: use materialized view for 95%+ faster queries
       # Set to true after running v15 migration to enable materialized view
-      use-materialized-view: false
       # Auto-refresh materialized view before each analysis (recommended for accuracy)
-      materialized-view-refresh: true
     concurrent-download-analyse:
       enabled: true
       schedule: "0 0 * * * *"
@@ -396,14 +394,7 @@ sparkle:
       duration: 1209600000
       cron: "0 0 * * * *"
   measure:
-    enable: true
     globalping-token: ""
-    globalping-result-retrieve-cron: "0 */10 * * * *"
-    globalping-start-measure-cron: "0 */10 * * * *"
-    expired-after: 31104000000
-    prefix-length:
-      ipv4: 30
-      ipv6: 48
   homepage:
     network-traffic-enabled: true
     network-traffic-staff-only: false

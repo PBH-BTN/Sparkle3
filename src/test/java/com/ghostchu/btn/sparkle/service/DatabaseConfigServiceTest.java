@@ -54,6 +54,17 @@ class DatabaseConfigServiceTest {
         assertFalse(service.isDeprecatedKey("sparkle.homepage-statistics-refresh.modules.network-charts.enabled"));
     }
 
+    @Test
+    void marksStartupSettingsForRestartAndHidesRetiredEntries() {
+        String retired = "sparkle.analyse.overdownload-analyse.use-materialized-view";
+        when(configMapper.selectById(retired)).thenReturn(entry(retired, "true"));
+        when(configMapper.selectList(any())).thenReturn(List.of(entry(retired, "true")));
+        assertThrows(BusinessException.class, () -> service.update(retired, "false", 1L));
+        assertTrue(service.list("", "").isEmpty());
+        assertFalse(service.isHotReload("sparkle.exports.directory"));
+        assertFalse(service.isHotReload("sparkle.ai.moderation.worker-delay-ms"));
+    }
+
     private static final String ROOT_URL = "sparkle.root-url";
     private static final String FOOTER_CONFIG = "sparkle.footer.config";
     private static final String INTEGRATION_TOKEN = "sparkle.github-sync.token";

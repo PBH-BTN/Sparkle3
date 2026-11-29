@@ -109,15 +109,18 @@ public class DatabaseConfigService {
         }
         wrapper.orderByAsc("config_group").orderByAsc("config_key");
         return configMapper.selectList(wrapper).stream()
+                .filter(entry -> !isRetiredInAdmin(entry.getConfigKey()))
                 .map(this::toEntry)
                 .toList();
     }
 
     public @NotNull ConfigSummary summary() {
-        List<AppConfigEntry> entries = configMapper.selectList(null);
+        List<AppConfigEntry> entries = configMapper.selectList(null).stream()
+                .filter(entry -> !isRetiredInAdmin(entry.getConfigKey()))
+                .toList();
         long yamlEntries = entries.stream().filter(item -> "yaml".equals(item.getSource())).count();
         long sensitiveEntries = entries.stream().filter(item -> Boolean.TRUE.equals(item.getSensitive())).count();
-        long hotEntries = entries.stream().filter(item -> Boolean.TRUE.equals(item.getHotReload())).count();
+        long hotEntries = entries.stream().filter(item -> isHotReload(item.getConfigKey())).count();
         List<String> groups = entries.stream().map(AppConfigEntry::getConfigGroup)
                 .distinct().sorted().toList();
         OffsetDateTime lastUpdatedAt = entries.stream()
@@ -154,6 +157,9 @@ public class DatabaseConfigService {
         }
         if (Boolean.TRUE.equals(row.getSensitive())) {
             throw new BusinessException(HttpStatus.BAD_REQUEST, "Sensitive configuration is read-only");
+        }
+        if (isRetiredInAdmin(key)) {
+            throw new BusinessException(HttpStatus.BAD_REQUEST, "This setting has been retired");
         }
         validateValueType(row.getValueType(), value);
         if (CareerDeduplicationService.RETENTION_DAYS_KEY.equals(key)
@@ -245,7 +251,7 @@ public class DatabaseConfigService {
         String key = entry.getConfigKey();
         String rawValue = entry.getConfigValue();
         boolean sensitive = Boolean.TRUE.equals(entry.getSensitive());
-        boolean hotReload = Boolean.TRUE.equals(entry.getHotReload());
+        boolean hotReload = isHotReload(key);
         boolean environmentOverride = false;
         if (!sensitive) {
             environmentOverride = hasExternalOverride(key, rawValue);
@@ -278,6 +284,12 @@ public class DatabaseConfigService {
     }
 
     public boolean isHotReload(String key) {
+        if (Set.of("sparkle.exports.directory",
+                "sparkle.ai.moderation.comment-reaudit-cron",
+                "sparkle.ai.moderation.worker-delay-ms",
+                "sparkle.ai.moderation.worker-initial-delay-ms").contains(key)) {
+            return false;
+        }
         return HOT_RELOAD_KEYS.contains(key)
                 || key.startsWith("sparkle.ping.")
                 || "sparkle.root-url".equals(key)
@@ -324,11 +336,35 @@ public class DatabaseConfigService {
                 || key.startsWith("sparkle.homepage-statistics-refresh.modules.bittorrent-traffic-data.")
                 || key.startsWith("sparkle.homepage-statistics-refresh.modules.bittorrent-traffic-rankings.")
                 || "sparkle.analyse.overdownload-analyse.threshold".equals(key)
+                || "sparkle.afdian.license-plan-ids".equals(key)
+                || isRemovedUnimplementedConfigKey(key)
                 || "sparkle.ranking.database-type".equals(key)
                 || "sparkle.swarm-statistics-track.cron".equals(key)
                 || "sparkle.swarm-statistics-track.duration".equals(key)
                 || isRemovedPointConfigKey(key)
                 || isRemovedHeartbeatQueueKey(key);
+    }
+
+    public static boolean isRemovedUnimplementedConfigKey(String key) {
+        return switch (key) {
+            case "sparkle.analyse.overdownload-analyse.use-materialized-view",
+                 "sparkle.analyse.overdownload-analyse.materialized-view-refresh",
+                 "sparkle.measure.enable",
+                 "sparkle.measure.expired-after",
+                 "sparkle.measure.globalping-result-retrieve-cron",
+                 "sparkle.measure.globalping-start-measure-cron",
+                 "sparkle.measure.prefix-length.ipv4",
+                 "sparkle.measure.prefix-length.ipv6" -> true;
+            default -> false;
+        };
+    }
+
+    private boolean isRetiredInAdmin(String key) {
+        return isDeprecatedKey(key) || Set.of(
+                "sparkle.github-sync.org-name",
+                "sparkle.github-sync.repository-name",
+                "sparkle.github-sync.branch-name"
+        ).contains(key);
     }
 
     public static boolean isRemovedHeartbeatQueueKey(String key) {

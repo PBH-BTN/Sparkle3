@@ -81,6 +81,7 @@ class BusinessConfigMigrationTest {
         }
         sqlKeys.removeIf(DatabaseConfigService::isRemovedPointConfigKey);
         sqlKeys.removeIf(DatabaseConfigService::isRemovedHeartbeatQueueKey);
+        sqlKeys.removeIf(DatabaseConfigService::isRemovedUnimplementedConfigKey);
 
         assertEquals(yamlKeys, sqlKeys);
     }

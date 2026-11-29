@@ -31,6 +31,7 @@ class AdminConfigServiceTest {
         config.update(new RuntimeConfigView(1, 10, false, true, true, 60, 7, null, null, null, null, null, null, null, "{{title}}", "{{content}}"), 1L);
         assertFalse(config.homepageTrafficAccess(signedInUser).traffic());
         verify(databaseConfig, times(1)).update(NETWORK_TRAFFIC_KEY, "false", 1L);
+        assertFalse(config.homepageTrafficAccess(new User().setRole("admin")).totalLoss());
     }
 
     @Test

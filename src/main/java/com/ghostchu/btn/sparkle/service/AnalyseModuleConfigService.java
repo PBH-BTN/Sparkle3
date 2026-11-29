@@ -51,9 +51,7 @@ public class AnalyseModuleConfigService {
                     cron("schedule", "schedule", "0 23 */2 * * *"),
                     durationHours("duration", "duration", 432_000_000L),
                     decimal("threshold-ratio", "threshold-ratio", "3.2"),
-                    bytesGib("threshold-traffic", "threshold-traffic", 15_000_000_000L),
-                    bool("use-materialized-view", "use-materialized-view", false),
-                    bool("materialized-view-refresh", "materialized-view-refresh", false)
+                    bytesGib("threshold-traffic", "threshold-traffic", 15_000_000_000L)
             ),
             module("concurrent-download-analyse", "concurrent-download-analyse",
                     bool("enabled", "enabled", true),

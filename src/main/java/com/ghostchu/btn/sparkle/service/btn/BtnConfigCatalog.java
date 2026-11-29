@@ -448,27 +448,7 @@ public final class BtnConfigCatalog {
             ),
             Definition.cron("userIpWarning", "cron", "-"),
 
-            Definition.bool("measure", "enable", false),
             Definition.secret("measure", "globalpingToken", "foobar"),
-            Definition.cron(
-                    "measure",
-                    "globalpingResultRetrieveCron",
-                    "0 */5 * * * *"
-            ),
-            Definition.cron(
-                    "measure",
-                    "globalpingStartMeasureCron",
-                    "0 49 * * * *"
-            ),
-            Definition.integer(
-                    "measure",
-                    "expiredAfter",
-                    31_104_000_000L,
-                    60_000,
-                    315_360_000_000L
-            ),
-            Definition.integer("measurePrefix", "ipv4", 24, 0, 32),
-            Definition.integer("measurePrefix", "ipv6", 48, 0, 128),
 
             Definition.integer(
                     "security",

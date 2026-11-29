@@ -37,10 +37,6 @@ public class AnalyseRuleOverDownloadServiceImpl extends AbstractAnalyseRuleServi
     private double thresholdRatio;
     @Value("${sparkle.analyse.overdownload-analyse.threshold-traffic}")
     private long thresholdTraffic;
-    @Value("${sparkle.analyse.overdownload-analyse.use-materialized-view:false}")
-    private boolean useMaterializedView;
-    @Value("${sparkle.analyse.overdownload-analyse.materialized-view-refresh:true}")
-    private boolean materializedViewRefresh;
     @Autowired
     @Qualifier("stringStringRedisTemplate")
     protected RedisTemplate<String, String> redisTemplate;
@@ -61,85 +57,11 @@ public class AnalyseRuleOverDownloadServiceImpl extends AbstractAnalyseRuleServi
         long activeThresholdTraffic = moduleConfigService.longValue(
                 "overdownload-analyse", "threshold-traffic", thresholdTraffic
         );
-        boolean activeUseMaterializedView = moduleConfigService.booleanValue(
-                "overdownload-analyse", "use-materialized-view", useMaterializedView
-        );
-        boolean activeMaterializedViewRefresh = moduleConfigService.booleanValue(
-                "overdownload-analyse", "materialized-view-refresh", materializedViewRefresh
-        );
         long startTime = System.currentTimeMillis();
-        log.info("[OverDownload Analysis] Starting over-download analysis for last {} days (mode: {})",
-                activeDuration / (24 * 60 * 60 * 1000),
-                activeUseMaterializedView ? "Materialized View" : "Direct Query");
-
-        // Refresh materialized view if enabled and using materialized view
-        if (activeUseMaterializedView && activeMaterializedViewRefresh) {
-            try {
-                long refreshStart = System.currentTimeMillis();
-                log.info("[OverDownload Analysis] Refreshing materialized view...");
-                this.baseMapper.refreshOverDownloadMaterializedView();
-                long refreshTime = System.currentTimeMillis() - refreshStart;
-                log.info("[OverDownload Analysis] Materialized view refreshed in {} ms", refreshTime);
-            } catch (Exception e) {
-                log.error("[OverDownload Analysis] Failed to refresh materialized view, falling back to direct query", e);
-                // Fall back to direct query on refresh failure
-                analyseWithDirectQuery(
-                        startTime,
-                        activeDuration,
-                        activeThresholdRatio,
-                        activeThresholdTraffic
-                );
-                return;
-            }
-        }
-
-        if (activeUseMaterializedView) {
-            throw new UnsupportedOperationException("materialized view not support!");
-            // analyseWithMaterializedView(startTime);
-        } else {
-            analyseWithDirectQuery(
-                    startTime,
-                    activeDuration,
-                    activeThresholdRatio,
-                    activeThresholdTraffic
-            );
-        }
+        log.info("[OverDownload Analysis] Starting over-download analysis for last {} days",
+                activeDuration / (24 * 60 * 60 * 1000));
+        analyseWithDirectQuery(startTime, activeDuration, activeThresholdRatio, activeThresholdTraffic);
     }
-
-//    private void analyseWithMaterializedView(long startTime) {
-//        Map<IPAddress, AggregateCrossTorrentMixCalc> aggregateMap = new HashMap<>();
-//        AtomicLong processedRows = new AtomicLong(0);
-//        AtomicLong filteredRows = new AtomicLong(0);
-//
-//        this.baseMapper.analyseOverDownloadedFromMaterializedViewWithHandler(
-//                OffsetDateTime.now().minus(duration, ChronoUnit.MILLIS),
-//                resultContext -> {
-//                    processedRows.incrementAndGet();
-//                    AnalyseOverDownloadedResult result = resultContext.getResultObject();
-//                    if (result.getTorrentSize() <= 0) {
-//                        filteredRows.incrementAndGet();
-//                        return;
-//                    }
-//
-//                    var inet = IPAddressUtil.getIPAddress(result.getPeerIp());
-//                    if (inet.isIPv6()) {
-//                        inet = inet.toPrefixBlock(56);
-//                    }
-//                    var mixCalc = aggregateMap.getOrDefault(inet, new AggregateCrossTorrentMixCalc());
-//                    mixCalc.setTorrentCount(mixCalc.getTorrentCount() + 1);
-//                    mixCalc.setTotalFromPeerTraffic(mixCalc.getTotalFromPeerTraffic() + result.getTotalFromPeerTraffic());
-//                    mixCalc.setTotalToPeerTraffic(mixCalc.getTotalToPeerTraffic() + result.getTotalToPeerTraffic());
-//                    mixCalc.setTotalTorrentSize(mixCalc.getTotalTorrentSize() + result.getTorrentSize());
-//                    aggregateMap.put(inet, mixCalc);
-//                }
-//        );
-//
-//        long queryEndTime = System.currentTimeMillis();
-//        log.info("[OverDownload Analysis] Materialized view query completed in {} ms, processed {} rows, filtered {} rows, aggregated to {} unique IPs",
-//                queryEndTime - startTime, processedRows.get(), filteredRows.get(), aggregateMap.size());
-//
-//        processResults(aggregateMap, startTime, queryEndTime, processedRows.get());
-//    }
 
     private void analyseWithDirectQuery(
             long startTime,
