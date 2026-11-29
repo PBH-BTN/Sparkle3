@@ -14,6 +14,7 @@ const views: Record<string, NonNullable<RouteRecordRaw['component']>> = {
   AdminFlarumIntegrationView: () => import('@/views/admin/AdminFlarumIntegrationView.vue'),
   AdminFooterSettingsView: () => import('@/views/admin/AdminFooterSettingsView.vue'),
   AdminGithubSyncView: () => import('@/views/admin/AdminGithubSyncView.vue'),
+  AdminHeartbeatLookupView: () => import('@/views/admin/AdminHeartbeatLookupView.vue'),
   AdminHomepageStatisticsView: () => import('@/views/admin/AdminHomepageStatisticsView.vue'),
   AdminIpQueryCommentsView: () => import('@/views/admin/AdminIpQueryCommentsView.vue'),
   AdminMailSettingsView: () => import('@/views/admin/AdminMailSettingsView.vue'),

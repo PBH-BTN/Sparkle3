@@ -25,6 +25,15 @@ export interface AdminPage<T> {
   pages: number
 }
 
+export interface HeartbeatApplicationMatch {
+  appId: string
+  appComment: string
+  ownerId: string
+  ownerNickname: string
+  matchedIpCount: number
+  lastSeenAt: string
+}
+
 export interface BanSubmissionAppRank {
   appId: string
   replayBatches: number

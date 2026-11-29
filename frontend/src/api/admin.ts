@@ -59,6 +59,7 @@ import type {
   GithubSyncTargetInput,
   GithubSyncTargetRunResult,
   GithubSyncUpdateSettings,
+  HeartbeatApplicationMatch,
   LicenseSettings,
   SupporterSettings,
   MailIngestionStatus,
@@ -112,6 +113,10 @@ export const adminApi = {
   updateExportSettings: (body: DataExportSettings) =>
     request<DataExportSettings>('/api/admin/exports', { method: 'PUT', body: JSON.stringify(body) }),
   dashboard: () => request<AdminDashboard>('/api/admin/dashboard'),
+  heartbeatApplications: (query: { ip: string; page: number; size: number }) =>
+    request<AdminPage<HeartbeatApplicationMatch>>(
+      `/api/admin/heartbeat-lookup${queryString(query)}`, {}, { notifyOnError: false },
+    ),
   banSubmissions: (query: {
     page: number
     size: number

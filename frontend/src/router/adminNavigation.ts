@@ -365,6 +365,16 @@ export const adminPages: AdminPage[] = [
     'props': {}
   },
   {
+    'id': 'heartbeat-lookup',
+    'category': 'btn',
+    'path': '/admin/heartbeat-lookup',
+    'name': 'admin-heartbeat-lookup',
+    'label': 'admin.organization.pages.heartbeat-lookup',
+    'view': 'AdminHeartbeatLookupView',
+    'moderator': false,
+    'props': {}
+  },
+  {
     'id': 'auto-accounts',
     'category': 'btn',
     'path': '/admin/btn/auto-accounts',

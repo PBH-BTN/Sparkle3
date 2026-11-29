@@ -39,7 +39,7 @@ assert.deepEqual(adminPages.filter((page) => page.view === 'AdminBtnConfigView')
 const nonBtnCategories = { cache: 'webmaster', 'comment-policy': 'content', 'points-modules': 'global', 'points-timezone': 'global' }
 for (const [id, category] of Object.entries(nonBtnCategories)) assert.equal(adminPages.find((page) => page.id === id)?.category, category, `Incorrect non-BTN category: ${id}`)
 for (const page of adminPages.filter((page) => page.view === 'AdminBtnConfigView')) assert.equal(page.category, nonBtnCategories[page.id] ?? 'btn', `Incorrect configuration category: ${page.id}`)
-for (const id of ['site-features', 'userapps', 'version-alerts', 'traffic-statistics', 'tasks', 'rules', 'modules', 'github-sync', 'ban-submissions']) {
+for (const id of ['site-features', 'userapps', 'heartbeat-lookup', 'version-alerts', 'traffic-statistics', 'tasks', 'rules', 'modules', 'github-sync', 'ban-submissions']) {
   assert.equal(adminPages.find((page) => page.id === id)?.category, 'btn', `BTN behavior controls must stay in BTN: ${id}`)
 }
 const scopes = {
