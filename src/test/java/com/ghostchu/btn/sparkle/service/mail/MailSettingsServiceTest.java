@@ -13,6 +13,21 @@ import static org.mockito.Mockito.*;
 
 class MailSettingsServiceTest {
     @Test
+    void sendsUserMailWithTheSmtpFallbackWhenOnlySystemHasAnExplicitSender() {
+        var database = mock(DatabaseConfigService.class);
+        when(database.getRawValues(anyList())).thenReturn(Map.of(
+                MailSettingsService.SYSTEM_FROM_ADDRESS, "system@example.invalid",
+                MailSettingsService.USER_FROM_ADDRESS, "",
+                MailSettingsService.USER_FROM_NAME, "",
+                MailSettingsService.SMTP_FROM_ADDRESS, "fallback@example.invalid",
+                MailSettingsService.SMTP_FROM_NAME, "Fallback sender"));
+        var service = new MailSettingsService(database, new MockEnvironment(), mock(ApplicationEventPublisher.class));
+
+        assertEquals(new MailRuntimeSettings.SenderIdentity("fallback@example.invalid", "Fallback sender"),
+                service.effectiveUserSender(service.get()));
+    }
+
+    @Test
     void channelSavePreservesOmittedSenderIdentitiesAndExistingPasswords() throws Exception {
         var database = mock(DatabaseConfigService.class);
         when(database.getRawValues(anyList())).thenReturn(Map.of(

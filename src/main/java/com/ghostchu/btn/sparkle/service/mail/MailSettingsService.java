@@ -228,6 +228,10 @@ public class MailSettingsService {
         return firstNonBlank(settings.userSender().name(), settings.smtp().fromName(), "Sparkle BTN");
     }
 
+    public SenderIdentity effectiveUserSender(@NotNull MailRuntimeSettings settings) {
+        return new SenderIdentity(userSenderAddress(settings), userSenderName(settings));
+    }
+
     public String replyAddress(@NotNull MailRuntimeSettings settings) {
         return firstNonBlank(settings.pop3().replyAddress(), settings.pop3().username());
     }

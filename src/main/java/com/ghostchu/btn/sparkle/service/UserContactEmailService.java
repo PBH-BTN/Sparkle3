@@ -133,7 +133,7 @@ public class UserContactEmailService {
             throws BusinessException {
         try {
             smtpMailService.send(
-                    mailSettingsService.get().userSender(),
+                    mailSettingsService.effectiveUserSender(mailSettingsService.get()),
                     recipient,
                     subject,
                     content,

@@ -81,7 +81,7 @@ public class MessageMailService {
             boolean system = "SYSTEM".equalsIgnoreCase(row.senderKind());
             var senderIdentity = system
                     ? settings.systemSender()
-                    : settings.userSender();
+                    : mailSettingsService.effectiveUserSender(settings);
             boolean canReply = row.replyToken() != null
                     && row.senderUserId() != null
                     && "DIRECT_MESSAGE".equalsIgnoreCase(row.category())
