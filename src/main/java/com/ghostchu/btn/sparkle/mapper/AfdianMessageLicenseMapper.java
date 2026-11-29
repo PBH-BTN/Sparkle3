@@ -54,11 +54,12 @@ public interface AfdianMessageLicenseMapper {
 
     @Insert("""
             INSERT INTO pbh_licenses (license_id, provider, userid,
-                source_type, source_order_no, plan_id, consumed_amount, license_key, license_payload,
+                source_type, source_order_no, plan_id, consumed_amount, consumed_currency, license_key, license_payload,
                 issued_at, start_at, expire_at, import_fingerprint, import_message_id, import_match, imported_by)
             VALUES (#{license.licenseId,typeHandler=com.ghostchu.btn.sparkle.converter.UuidTypeHandler},
                 'AFDIAN', #{license.externalUserId}, #{license.sourceType},
-                #{license.sourceOrderNo}, #{license.planId}, #{license.consumedAmount}, #{license.licenseKey},
+                #{license.sourceOrderNo}, #{license.planId}, #{license.consumedAmount}, #{license.consumedCurrency},
+                #{license.licenseKey},
                 CAST(#{license.licensePayload} AS jsonb), #{license.issuedAt}, #{license.startAt}, #{license.expireAt},
                 #{fingerprint}, #{messageId}, #{match}, #{operatorId})
             ON CONFLICT DO NOTHING
@@ -70,9 +71,11 @@ public interface AfdianMessageLicenseMapper {
     @Update("""
             UPDATE pbh_licenses SET source_type = #{type}, source_order_no = #{orderId},
                 plan_id = #{sku}, import_match = #{match},
-                consumed_amount = COALESCE((SELECT amount_base FROM member_transactions t
-                    WHERE t.provider = pbh_licenses.provider AND t.external_user_id = pbh_licenses.userid
-                      AND t.external_transaction_id = #{orderId}), 0)
+                (consumed_amount, consumed_currency) = (SELECT COALESCE(t.amount_base, 0), t.base_currency
+                    FROM (SELECT 1) fallback
+                    LEFT JOIN member_transactions t
+                      ON t.provider = pbh_licenses.provider AND t.external_user_id = pbh_licenses.userid
+                     AND t.external_transaction_id = #{orderId})
             WHERE id = #{id} AND import_match = 'UNMATCHED'
             """)
     int match(@Param("id") long id, @Param("type") String type, @Param("orderId") String orderId,
@@ -80,12 +83,12 @@ public interface AfdianMessageLicenseMapper {
 
     @Update("""
             UPDATE pbh_licenses SET source_type = #{type}, source_order_no = #{orderId},
-                plan_id = #{sku}, consumed_amount = #{amount}, import_match = #{match}
+                plan_id = #{sku}, consumed_amount = #{amount}, consumed_currency = #{currency}, import_match = #{match}
             WHERE id = #{id} AND import_match IN ('UNMATCHED', 'HEURISTIC')
             """)
     int matchFromMessage(@Param("id") long id, @Param("type") String type, @Param("orderId") String orderId,
                          @Param("sku") String sku, @Param("amount") java.math.BigDecimal amount,
-                         @Param("match") String match);
+                         @Param("currency") String currency, @Param("match") String match);
 
     @Select("SELECT import_match FROM pbh_licenses WHERE id = #{id}")
     String matchStatus(long id);

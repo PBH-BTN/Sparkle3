@@ -59,8 +59,10 @@ public class AfdianMessageLicenseWriter {
     public String register(String userId, String messageId, PbhLicenseDecoder.Decoded decoded,
                            Long operatorId, AfdianMessageReceipt receipt) throws Exception {
         String orderId = decoded.payload().path("paymentOrderId").asText("");
-        BigDecimal receiptAmount = receipt != null && (orderId.isBlank() || orderId.equals(receipt.orderId()))
-                ? exchangeRates.convert(receipt.amountCny(), "CNY") : null;
+        boolean matchingReceipt = receipt != null && (orderId.isBlank() || orderId.equals(receipt.orderId()));
+        String receiptCurrency = matchingReceipt ? exchangeRates.baseCurrency() : null;
+        BigDecimal receiptAmount = matchingReceipt
+                ? exchangeRates.convert(receipt.amountCny(), "CNY", receiptCurrency) : null;
         mapper.lock();
         PbhLicense existing = mapper.existing(decoded.key());
         if (existing != null && (!"AFDIAN".equals(existing.getProvider())
@@ -72,12 +74,12 @@ public class AfdianMessageLicenseWriter {
         }
         MemberTransaction order = orderId.isBlank() ? null : mapper.exact(userId, orderId);
         String match = "EXACT";
-        if (receipt != null && (orderId.isBlank() || orderId.equals(receipt.orderId()))) {
+        if (matchingReceipt) {
             // The card identifies the order even when it has not reached the local ledger yet.
             MemberTransaction local = mapper.exact(userId, receipt.orderId());
             order = local == null ? new MemberTransaction().setExternalTransactionId(receipt.orderId())
                     .setTransactionType(receipt.sourceType()).setSku(receipt.sku())
-                    .setAmountBase(receiptAmount) : local;
+                    .setAmountBase(receiptAmount).setBaseCurrency(receiptCurrency) : local;
             match = "MESSAGE_CARD";
         } else if (orderId.isBlank()) {
             var candidates = mapper.candidates(userId, decoded.createdAt());
@@ -87,7 +89,8 @@ public class AfdianMessageLicenseWriter {
         if (existing != null) {
             if (order == null) return "UNMATCHED";
             mapper.matchFromMessage(existing.getId(), order.getTransactionType(), order.getExternalTransactionId(),
-                    order.getSku(), order.getAmountBase() == null ? BigDecimal.ZERO : order.getAmountBase(), match);
+                    order.getSku(), order.getAmountBase() == null ? BigDecimal.ZERO : order.getAmountBase(),
+                    order.getBaseCurrency(), match);
             log.info("Afdian message license reconciled by administrator {}", operatorId);
             return "RECONCILED";
         }
@@ -100,6 +103,7 @@ public class AfdianMessageLicenseWriter {
                 .setSourceOrderNo(order == null ? (orderId.isBlank() ? null : orderId) : order.getExternalTransactionId())
                 .setPlanId(order == null ? null : order.getSku())
                 .setConsumedAmount(order == null || order.getAmountBase() == null ? BigDecimal.ZERO : order.getAmountBase())
+                .setConsumedCurrency(order == null ? null : order.getBaseCurrency())
                 .setLicenseKey(decoded.key()).setLicensePayload(decoded.payload().toString())
                 .setIssuedAt(decoded.createdAt()).setStartAt(decoded.startAt()).setExpireAt(decoded.expireAt());
         int inserted = mapper.insert(license, fingerprint, messageId, order == null ? "UNMATCHED" : match, operatorId);

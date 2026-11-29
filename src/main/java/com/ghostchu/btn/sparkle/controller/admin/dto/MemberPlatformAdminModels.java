@@ -136,6 +136,8 @@ public final class MemberPlatformAdminModels {
             String planId,
             @Schema(description = "Consumed Amount.")
             String consumedAmount,
+            @Schema(description = "Currency of the consumed amount, or null when the historical currency is unknown.")
+            String consumedCurrency,
             @Schema(description = "Status.")
             String status,
             @Schema(description = "Issued At as an ISO 8601 date-time.")

@@ -212,14 +212,12 @@ public class AdminMemberPlatformController {
             @RequestBody CurrencyUpdateRequest request,
             @AuthenticationPrincipal SparkleUserDetails principal
     ) throws BusinessException {
-        exchangeRateService.updateSettings(
+        int recalculatedTransactions = memberPlatformService.updateSettlementSettings(
                 request.baseCurrency(),
                 request.exchangeRateApiUrl(),
+                request.donationLicenseAmount(),
                 principal == null ? null : principal.getUserId()
         );
-        exchangeRateService.refresh();
-        int recalculatedTransactions =
-                memberPlatformService.recalculateTransactionBaseAmounts();
         return Map.of(
                 "baseCurrency", exchangeRateService.baseCurrency(),
                 "exchangeRateApiUrl", exchangeRateService.apiUrl(),
@@ -388,7 +386,9 @@ public class AdminMemberPlatformController {
             String baseCurrency,
             @Schema(description = "HTTP(S) URL template containing the {currency} placeholder.",
                     requiredMode = Schema.RequiredMode.REQUIRED, format = "uri-template")
-            String exchangeRateApiUrl
+            String exchangeRateApiUrl,
+            @Schema(description = "Donation license threshold in the new base currency. Required when changing currency.")
+            String donationLicenseAmount
     ) {
     }
 

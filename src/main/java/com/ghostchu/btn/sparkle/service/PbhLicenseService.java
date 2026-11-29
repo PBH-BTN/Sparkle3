@@ -123,6 +123,7 @@ public class PbhLicenseService {
         String sourceOrderNo;
         String planId;
         BigDecimal consumedAmount;
+        String consumedCurrency;
         if (product != null) {
             int updated = transactionMapper.consumeLicenseSlot(product.getId());
             if (updated == 0) {
@@ -134,11 +135,13 @@ public class PbhLicenseService {
             planId = product.getSku();
             consumedAmount = product.getAmountBase() == null
                     ? BigDecimal.ZERO : product.getAmountBase();
+            consumedCurrency = product.getBaseCurrency();
         } else {
             sourceType = "DONATION";
             sourceOrderNo = null;
             planId = null;
             consumedAmount = settingsService.donationLicenseAmount();
+            consumedCurrency = exchangeRateService.baseCurrency();
         }
 
         OffsetDateTime now = OffsetDateTime.now();
@@ -190,6 +193,7 @@ public class PbhLicenseService {
                 .setSourceOrderNo(sourceOrderNo)
                 .setPlanId(planId)
                 .setConsumedAmount(consumedAmount)
+                .setConsumedCurrency(consumedCurrency)
                 .setLicenseKey(key)
                 .setLicensePayload(payloadJson)
                 .setStartAt(now)
@@ -326,6 +330,7 @@ public class PbhLicenseService {
                             license.getConsumedAmount() == null
                                     ? "0"
                                     : license.getConsumedAmount().toPlainString(),
+                            license.getConsumedCurrency(),
                             licenseStatus(license, now),
                             license.getIssuedAt(),
                             license.getStartAt(),

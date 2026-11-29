@@ -35,6 +35,8 @@ public class PbhLicense {
     private String planId;
     @TableField("consumed_amount")
     private BigDecimal consumedAmount;
+    @TableField("consumed_currency")
+    private String consumedCurrency;
     @TableField("license_key")
     private String licenseKey;
     @TableField(value = "license_payload", typeHandler = JsonbStringTypeHandler.class)

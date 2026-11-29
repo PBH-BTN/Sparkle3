@@ -130,29 +130,11 @@ public class AfdianSettingsService {
             boolean clearPrivateKey,
             @Nullable Long operatorId
     ) throws BusinessException {
-        BigDecimal donationAmount;
-        try {
-            donationAmount = new BigDecimal(
-                    donationAmountRaw == null ? "" : donationAmountRaw.trim()
-            );
-        } catch (NumberFormatException exception) {
-            throw new BusinessException(HttpStatus.BAD_REQUEST,
-                    "License donation amount must be a valid number");
-        }
-        if (donationAmount.signum() <= 0
-                || donationAmount.compareTo(new BigDecimal("1000000")) > 0) {
-            throw new BusinessException(HttpStatus.BAD_REQUEST,
-                    "License donation amount must be between 0 and 1,000,000");
-        }
         if (validYears < 1 || validYears > 1_000) {
             throw new BusinessException(HttpStatus.BAD_REQUEST,
                     "License validity must be between 1 and 1,000 years");
         }
-        databaseConfigService.update(
-                LICENSE_DONATION_AMOUNT_KEY,
-                donationAmount.stripTrailingZeros().toPlainString(),
-                operatorId
-        );
+        updateDonationLicenseAmount(donationAmountRaw, operatorId);
         databaseConfigService.update(
                 LICENSE_VALID_YEARS_KEY,
                 String.valueOf(validYears),
@@ -175,6 +157,29 @@ public class AfdianSettingsService {
                     operatorId
             );
         }
+    }
+
+    public void updateDonationLicenseAmount(String donationAmountRaw, @Nullable Long operatorId)
+            throws BusinessException {
+        BigDecimal donationAmount;
+        try {
+            donationAmount = new BigDecimal(
+                    donationAmountRaw == null ? "" : donationAmountRaw.trim()
+            );
+        } catch (NumberFormatException exception) {
+            throw new BusinessException(HttpStatus.BAD_REQUEST,
+                    "License donation amount must be a valid number");
+        }
+        if (donationAmount.signum() <= 0
+                || donationAmount.compareTo(new BigDecimal("1000000")) > 0) {
+            throw new BusinessException(HttpStatus.BAD_REQUEST,
+                    "License donation amount must be between 0 and 1,000,000");
+        }
+        databaseConfigService.update(
+                LICENSE_DONATION_AMOUNT_KEY,
+                donationAmount.stripTrailingZeros().toPlainString(),
+                operatorId
+        );
     }
 
     public String validateApiBaseUrl(String value) throws BusinessException {

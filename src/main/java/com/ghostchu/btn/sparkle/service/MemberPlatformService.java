@@ -456,8 +456,19 @@ public class MemberPlatformService {
         syncAll();
     }
 
-    public int recalculateTransactionBaseAmounts() throws BusinessException {
-        String baseCurrency = exchangeRateService.baseCurrency();
+    @Transactional(rollbackFor = Exception.class)
+    public int updateSettlementSettings(String currency, String ratesUrl, @Nullable String donationAmount,
+                                        @Nullable Long operatorId) throws BusinessException {
+        String normalizedCurrency = exchangeRateService.validateCurrency(currency);
+        if (!normalizedCurrency.equals(exchangeRateService.baseCurrency()) || donationAmount != null) {
+            afdianSettingsService.updateDonationLicenseAmount(donationAmount, operatorId);
+        }
+        exchangeRateService.updateSettings(normalizedCurrency, ratesUrl, operatorId);
+        exchangeRateService.refresh();
+        return recalculateTransactionBaseAmounts(normalizedCurrency);
+    }
+
+    private int recalculateTransactionBaseAmounts(String baseCurrency) throws BusinessException {
         Long after = null;
         int changed = 0;
         while (true) {
@@ -466,11 +477,12 @@ public class MemberPlatformService {
             if (transactions.isEmpty()) return changed;
             for (MemberTransaction transaction : transactions) {
                 String currency = transaction.getCurrency() == null ? baseCurrency : transaction.getCurrency();
+                BigDecimal amountBase = exchangeRateService.convert(transaction.getAmount(), currency, baseCurrency);
                 var values = new MemberTransaction()
-                        .setAmountCny(exchangeRateService.convert(transaction.getAmount(), "CNY"))
-                        .setAmountBase(exchangeRateService.convert(transaction.getAmount(), currency))
+                        .setAmountCny("CNY".equals(baseCurrency) ? amountBase
+                                : exchangeRateService.convert(transaction.getAmount(), currency, "CNY"))
+                        .setAmountBase(amountBase)
                         .setBaseCurrency(baseCurrency);
-                // Conversion can fetch rates. Only the final conditional update holds row locks.
                 changed += transactionMapper.update(values, new QueryWrapper<MemberTransaction>()
                         .eq("id", transaction.getId())
                         .eq("amount", transaction.getAmount())
@@ -609,15 +621,15 @@ public class MemberPlatformService {
                 || transaction.currency().isBlank()
                 ? config.currency()
                 : exchangeRateService.validateCurrency(transaction.currency());
-        BigDecimal amountBase = convertWithFallback(amount, currency, config);
         String baseCurrency = exchangeRateService.baseCurrency();
+        BigDecimal amountBase = convertWithFallback(amount, currency, baseCurrency, config);
         BigDecimal amountCny;
         if ("CNY".equals(currency)) {
             amountCny = amount;
         } else if ("CNY".equals(baseCurrency)) {
             amountCny = amountBase;
         } else {
-            amountCny = exchangeRateService.convert(amount, "CNY");
+            amountCny = exchangeRateService.convert(amount, currency, "CNY");
         }
         String status = transaction.status() == null
                 || transaction.status().isBlank()
@@ -883,10 +895,11 @@ public class MemberPlatformService {
     private BigDecimal convertWithFallback(
             BigDecimal amount,
             String currency,
+            String baseCurrency,
             ConfigRow config
     ) throws BusinessException {
         try {
-            return exchangeRateService.convert(amount, currency);
+            return exchangeRateService.convert(amount, currency, baseCurrency);
         } catch (BusinessException exception) {
             if (currency.equalsIgnoreCase(config.currency())
                     && config.exchangeRate() != null

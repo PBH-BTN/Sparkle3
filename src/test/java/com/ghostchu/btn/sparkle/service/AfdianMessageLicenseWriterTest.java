@@ -33,7 +33,7 @@ class AfdianMessageLicenseWriterTest {
         assertEquals("DUPLICATE", writer.register("user", "2", decoded(""), 42L));
         assertEquals("DUPLICATE", writer.register("user", "3", decoded(""), 42L));
         verify(mapper, never()).insert(any(), anyString(), anyString(), anyString(), any());
-        verify(mapper, never()).matchFromMessage(anyLong(), anyString(), anyString(), any(), any(), anyString());
+        verify(mapper, never()).matchFromMessage(anyLong(), anyString(), anyString(), any(), any(), any(), anyString());
     }
 
     @Test
@@ -42,7 +42,7 @@ class AfdianMessageLicenseWriterTest {
         when(mapper.matchStatus(1L)).thenReturn("UNMATCHED");
         when(mapper.exact("user", "order-1")).thenReturn(order());
         assertEquals("RECONCILED", writer.register("user", "2", decoded(",\"paymentOrderId\":\"order-1\""), 42L));
-        verify(mapper).matchFromMessage(1L, "PRODUCT", "order-1", "sku", java.math.BigDecimal.ZERO, "EXACT");
+        verify(mapper).matchFromMessage(1L, "PRODUCT", "order-1", "sku", java.math.BigDecimal.ZERO, "USD", "EXACT");
         verify(mapper, never()).insert(any(), anyString(), anyString(), anyString(), any());
     }
 
@@ -80,10 +80,11 @@ class AfdianMessageLicenseWriterTest {
         when(mapper.existing("key")).thenReturn(existing());
         when(mapper.matchStatus(1L)).thenReturn("UNMATCHED");
         var amount = new java.math.BigDecimal("68.00");
-        when(exchangeRates.convert(amount, "CNY")).thenReturn(amount);
+        when(exchangeRates.baseCurrency()).thenReturn("USD");
+        when(exchangeRates.convert(amount, "CNY", "USD")).thenReturn(amount);
         var receipt = new AfdianMessageReceipt("card-order", "PRODUCT", "card-sku", amount);
         assertEquals("RECONCILED", writer.register("user", "2", decoded(""), 42L, receipt));
-        verify(mapper).matchFromMessage(1L, "PRODUCT", "card-order", "card-sku", amount, "MESSAGE_CARD");
+        verify(mapper).matchFromMessage(1L, "PRODUCT", "card-order", "card-sku", amount, "USD", "MESSAGE_CARD");
         verify(mapper, never()).insert(any(), anyString(), anyString(), anyString(), any());
     }
 
@@ -92,11 +93,12 @@ class AfdianMessageLicenseWriterTest {
         when(mapper.existing("key")).thenReturn(existing());
         when(mapper.matchStatus(1L)).thenReturn("HEURISTIC", "MANUAL");
         var amount = new java.math.BigDecimal("50.00");
-        when(exchangeRates.convert(amount, "CNY")).thenReturn(amount);
+        when(exchangeRates.baseCurrency()).thenReturn("USD");
+        when(exchangeRates.convert(amount, "CNY", "USD")).thenReturn(amount);
         var receipt = new AfdianMessageReceipt("original-order", "DONATION", "plan", amount);
         assertEquals("RECONCILED", writer.register("user", "2", decoded(""), 42L, receipt));
         assertEquals("DUPLICATE", writer.register("user", "2", decoded(""), 42L, receipt));
-        verify(mapper, times(1)).matchFromMessage(1L, "DONATION", "original-order", "plan", amount, "MESSAGE_CARD");
+        verify(mapper, times(1)).matchFromMessage(1L, "DONATION", "original-order", "plan", amount, "USD", "MESSAGE_CARD");
     }
 
     @Test
@@ -106,7 +108,7 @@ class AfdianMessageLicenseWriterTest {
         var receipt = new AfdianMessageReceipt("different-order", "PRODUCT", "sku", java.math.BigDecimal.TEN);
         assertEquals("UNMATCHED", writer.register("user", "2", decoded(",\"paymentOrderId\":\"signed-order\""), 42L, receipt));
         verifyNoInteractions(exchangeRates);
-        verify(mapper, never()).matchFromMessage(anyLong(), anyString(), anyString(), any(), any(), anyString());
+        verify(mapper, never()).matchFromMessage(anyLong(), anyString(), anyString(), any(), any(), any(), anyString());
     }
 
     @Test
@@ -120,7 +122,7 @@ class AfdianMessageLicenseWriterTest {
     }
 
     private MemberTransaction order() {
-        return new MemberTransaction().setExternalTransactionId("order-1").setTransactionType("PRODUCT").setSku("sku");
+        return new MemberTransaction().setExternalTransactionId("order-1").setTransactionType("PRODUCT").setSku("sku").setBaseCurrency("USD");
     }
 
     private PbhLicenseDecoder.Decoded decoded(String extra) throws Exception {

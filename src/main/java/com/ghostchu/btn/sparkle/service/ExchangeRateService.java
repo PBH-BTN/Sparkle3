@@ -80,8 +80,16 @@ public class ExchangeRateService {
             BigDecimal amount,
             String fromCurrency
     ) throws BusinessException {
+        return convert(amount, fromCurrency, baseCurrency());
+    }
+
+    public BigDecimal convert(
+            BigDecimal amount,
+            String fromCurrency,
+            String toCurrency
+    ) throws BusinessException {
         BigDecimal normalizedAmount = amount == null ? BigDecimal.ZERO : amount;
-        String base = baseCurrency();
+        String base = validateCurrency(toCurrency);
         String quote = validateCurrency(fromCurrency);
         if (base.equals(quote)) {
             return normalizedAmount.setScale(2, RoundingMode.HALF_UP);
