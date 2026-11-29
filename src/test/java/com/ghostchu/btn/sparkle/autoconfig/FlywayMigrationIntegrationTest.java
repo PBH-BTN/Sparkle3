@@ -364,6 +364,7 @@ class FlywayMigrationIntegrationTest {
         latest.validate();
         assertTrue(jdbc.queryForObject("SELECT last_seen >= ? FROM user_career_events", Boolean.class, upgradeStart));
         assertTrue(jdbc.queryForObject("SELECT last_seen >= ? FROM user_lifetime_traffic_checkpoint", Boolean.class, upgradeStart));
+        assertTrue(jdbc.queryForObject("SELECT last_observed_at IS NULL FROM user_lifetime_traffic_checkpoint", Boolean.class));
         assertEquals(2, jdbc.queryForObject("""
                 SELECT count(*) FROM pg_index WHERE indisvalid AND indexrelid IN
                 ('user_career_events_expiry_idx'::regclass,'user_lifetime_traffic_checkpoint_expiry_idx'::regclass)
@@ -388,18 +389,32 @@ class FlywayMigrationIntegrationTest {
                     .setToPeerTraffic(1000L).setFromPeerTraffic(500L)
                     .setToPeerTrafficOffset(10L).setFromPeerTrafficOffset(5L).setUserProgress(1);
             ingestion.swarmBatch(ingestion.prepareSwarm(11, List.of(row)));
-            // A long-lived session must renew both deduplication rows without adding another event.
-            jdbc.update("UPDATE user_career_events SET last_seen=now()-interval '9 days' WHERE kind='swarm'");
-            jdbc.update("UPDATE user_lifetime_traffic_checkpoint SET last_seen=now()-interval '9 days' WHERE session_key<>(?::uuid)",
+            assertEquals(0, jdbc.queryForObject("SELECT count(*) FROM user_career_events WHERE kind='swarm'", Integer.class));
+            // Model the pair that was present before V93. The next report must preserve its count and counters.
+            jdbc.update("""
+                    INSERT INTO user_career_events(user_id,kind,fingerprint,observed_at,last_seen)
+                    SELECT user_id,'swarm',session_key,last_observed_at,last_seen
+                    FROM user_lifetime_traffic_checkpoint WHERE last_observed_at IS NOT NULL
+                    """);
+            jdbc.update("UPDATE user_lifetime_traffic_checkpoint SET last_seen=now()-interval '9 days', last_observed_at=NULL WHERE session_key<>(?::uuid)",
                     "00000000-0000-0000-0000-000000000001");
             row.setLastTimeSeen(now.plusMinutes(31)).setToPeerTraffic(1025L);
             ingestion.swarmBatch(ingestion.prepareSwarm(11, List.of(row)));
             ingestion.swarmBatch(ingestion.prepareSwarm(11, List.of(row)));
             assertEquals(1L, jdbc.queryForObject("SELECT sum(amount) FROM user_career_daily WHERE kind='swarm'", Long.class));
             assertEquals(35L, jdbc.queryForObject("SELECT sent_self FROM user_lifetime_traffic WHERE user_id=11", Long.class));
-            assertTrue(jdbc.queryForObject("SELECT last_seen >= ? FROM user_career_events WHERE kind='swarm'", Boolean.class, row.getLastTimeSeen()));
+            assertEquals(0, jdbc.queryForObject("SELECT count(*) FROM user_career_events WHERE kind='swarm'", Integer.class));
             assertTrue(jdbc.queryForObject("SELECT last_seen >= ? FROM user_lifetime_traffic_checkpoint WHERE session_key<>(?::uuid)",
                     Boolean.class, row.getLastTimeSeen(), "00000000-0000-0000-0000-000000000001"));
+            var previousReceipt = now.minusHours(12);
+            jdbc.update("UPDATE user_lifetime_traffic_checkpoint SET last_seen=? WHERE last_observed_at IS NOT NULL", previousReceipt);
+            ingestion.swarmBatch(ingestion.prepareSwarm(11, List.of(row)));
+            assertTrue(jdbc.queryForObject("SELECT last_seen=? FROM user_lifetime_traffic_checkpoint WHERE last_observed_at IS NOT NULL",
+                    Boolean.class, previousReceipt));
+            row.setLastTimeSeen(now.plusMinutes(32));
+            ingestion.swarmBatch(ingestion.prepareSwarm(11, List.of(row)));
+            assertTrue(jdbc.queryForObject("SELECT last_seen >= ? FROM user_lifetime_traffic_checkpoint WHERE last_observed_at IS NOT NULL",
+                    Boolean.class, row.getLastTimeSeen()));
             var totals = jdbc.queryForList("SELECT * FROM user_lifetime_traffic ORDER BY user_id");
             var daily = jdbc.queryForList("SELECT * FROM user_career_daily ORDER BY user_id,day,kind");
             var traffic = jdbc.queryForList("SELECT * FROM user_traffic_daily ORDER BY user_id,day");
@@ -444,9 +459,9 @@ class FlywayMigrationIntegrationTest {
             // Resuming an expired session starts with this report's delta, never its historical counter.
             jdbc.update("UPDATE user_career_events SET last_seen=?", cutoff.minusSeconds(1));
             jdbc.update("UPDATE user_lifetime_traffic_checkpoint SET last_seen=?", cutoff.minusSeconds(1));
-            assertEquals(1, mapper.deleteExpiredEvents(cutoff, 1));
+            assertEquals(0, mapper.deleteExpiredEvents(cutoff, 1));
             assertEquals(1, mapper.deleteExpiredCheckpoints(cutoff, 1));
-            row.setLastTimeSeen(now.plusMinutes(32)).setToPeerTraffic(1100L).setToPeerTrafficOffset(15L);
+            row.setLastTimeSeen(now.plusMinutes(33)).setToPeerTraffic(1100L).setToPeerTrafficOffset(15L);
             ingestion.swarmBatch(ingestion.prepareSwarm(11, List.of(row)));
             ingestion.swarmBatch(ingestion.prepareSwarm(11, List.of(row)));
             assertEquals(2L, jdbc.queryForObject("SELECT sum(amount) FROM user_career_daily WHERE kind='swarm'", Long.class));
@@ -1765,7 +1780,7 @@ class FlywayMigrationIntegrationTest {
                 .locations("classpath:db/migration").validateOnMigrate(true).load();
         latest.migrate();
         latest.validate();
-        assertEquals("92", latest.info().current().getVersion().getVersion());
+        assertEquals("93", latest.info().current().getVersion().getVersion());
         try (var connection = connect(url, username, password);
              var statement = connection.createStatement()) {
             try (var result = statement.executeQuery("""

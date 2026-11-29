@@ -27,16 +27,25 @@
             </foreach>
         ), checkpoint AS (
             INSERT INTO user_lifetime_traffic_checkpoint AS c
-                (user_id,session_key,uploaded,downloaded,upload_delta,download_delta,last_seen)
-            SELECT user_id,session_key,upload,download,initial_upload,initial_download,GREATEST(now(),at)
+                (user_id,session_key,uploaded,downloaded,upload_delta,download_delta,last_seen,last_observed_at)
+            SELECT user_id,session_key,upload,download,initial_upload,initial_download,GREATEST(now(),at),at
             FROM input ORDER BY torrent_id,session_key
             ON CONFLICT(user_id,session_key) DO UPDATE SET
                 upload_delta=GREATEST(EXCLUDED.uploaded-c.uploaded,0),
                 download_delta=GREATEST(EXCLUDED.downloaded-c.downloaded,0),
                 uploaded=GREATEST(c.uploaded,EXCLUDED.uploaded),
                 downloaded=GREATEST(c.downloaded,EXCLUDED.downloaded),
-                last_seen=GREATEST(c.last_seen,EXCLUDED.last_seen)
-            RETURNING user_id,session_key,upload_delta,download_delta
+                last_seen=CASE WHEN c.last_observed_at IS NULL
+                    OR EXCLUDED.last_observed_at &gt; c.last_observed_at
+                    OR EXCLUDED.uploaded &gt; c.uploaded OR EXCLUDED.downloaded &gt; c.downloaded
+                    THEN GREATEST(c.last_seen,EXCLUDED.last_seen) ELSE c.last_seen END,
+                last_observed_at=GREATEST(c.last_observed_at,EXCLUDED.last_observed_at)
+            RETURNING new.user_id,new.session_key,new.upload_delta,new.download_delta,
+                old.last_observed_at IS NULL AS needs_legacy_check
+        ), legacy_swarm AS (
+            DELETE FROM user_career_events AS e USING checkpoint c
+            WHERE c.needs_legacy_check AND e.user_id=c.user_id AND e.kind='swarm' AND e.fingerprint=c.session_key
+            RETURNING e.user_id,e.fingerprint
         ), peers AS MATERIALIZED (
             SELECT DISTINCT ua.owner,i.session_key,i.at,i.observation_key
             FROM input i JOIN userapps_heartbeat hb ON hb.ip=i.ip
@@ -44,16 +53,12 @@
             JOIN userapp ua ON ua.id=hb.userapp_id
             WHERE NOT EXISTS(SELECT 1 FROM user_account_deletion_request d WHERE d.user_id=ua.owner AND d.status='COMPLETED')
         ), events AS (
-            INSERT INTO user_career_events AS e(user_id,kind,fingerprint,observed_at,last_seen)
-            SELECT user_id,'swarm' AS kind,session_key,at,GREATEST(now(),at) FROM input
-            WHERE (SELECT count(*) FROM checkpoint) >= 0
-            UNION ALL
+            INSERT INTO user_career_events(user_id,kind,fingerprint,observed_at,last_seen)
             SELECT owner,'observation',observation_key,at,GREATEST(now(),at) FROM peers WHERE owner &lt;> #{uid}
-                AND (SELECT count(*) FROM checkpoint) >= 0
+                AND (SELECT count(*) FROM legacy_swarm) >= 0
             ORDER BY 1,2,3
-            ON CONFLICT(user_id,kind,fingerprint) DO UPDATE SET
-                last_seen=GREATEST(e.last_seen,EXCLUDED.last_seen)
-            RETURNING new.user_id,new.kind,new.observed_at,old.user_id IS NULL AS added
+            ON CONFLICT DO NOTHING
+            RETURNING user_id,observed_at
         ), latest AS (
             SELECT DISTINCT ON (user_id,torrent_id) user_id,torrent_id,at,seeding FROM input
             ORDER BY user_id,torrent_id,at DESC,session_key
@@ -99,9 +104,13 @@
                 (days.day+1)::timestamp AT TIME ZONE 'UTC','[)') AS period) clipped
             WHERE NOT isempty(clipped.period)
             UNION ALL
-            SELECT user_id,(observed_at AT TIME ZONE 'UTC')::date,0,0,0,0,0,0,0,
-                CASE WHEN kind='swarm' THEN 1 ELSE 0 END,0,
-                CASE WHEN kind='observation' THEN 1 ELSE 0 END FROM events WHERE added
+            SELECT c.user_id,(i.at AT TIME ZONE 'UTC')::date,0,0,0,0,0,0,0,1,0,0
+            FROM checkpoint c JOIN input i USING(user_id,session_key)
+            WHERE c.needs_legacy_check AND NOT EXISTS (
+                SELECT 1 FROM legacy_swarm l WHERE l.user_id=c.user_id AND l.fingerprint=c.session_key
+            )
+            UNION ALL
+            SELECT user_id,(observed_at AT TIME ZONE 'UTC')::date,0,0,0,0,0,0,0,0,0,1 FROM events
         )
         SELECT user_id,day,SUM(upload) AS upload,SUM(download) AS download,
             SUM(upload_ack) AS upload_ack,SUM(download_ack) AS download_ack,SUM(loss) AS loss,

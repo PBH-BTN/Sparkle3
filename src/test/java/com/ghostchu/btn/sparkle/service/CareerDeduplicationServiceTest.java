@@ -46,15 +46,15 @@ class CareerDeduplicationServiceTest {
     }
 
     @Test
-    void deletesBothTablesInBoundedBatchesWithTheSameCutoff() {
+    void stopsPollingEachDrainedTableAndKeepsTheSameCutoffForBoth() {
         when(config.getRawValues(List.of(KEY))).thenReturn(Map.of(KEY, "14"));
-        when(mapper.deleteExpiredEvents(any(), eq(5000))).thenReturn(5000, 0, 0);
-        when(mapper.deleteExpiredCheckpoints(any(), eq(5000))).thenReturn(0, 5000, 1);
+        when(mapper.deleteExpiredEvents(any(), eq(5000))).thenReturn(5000, 0);
+        when(mapper.deleteExpiredCheckpoints(any(), eq(5000))).thenReturn(5000, 5000, 1);
         var before = OffsetDateTime.now(ZoneOffset.UTC).minusDays(14);
         service.cleanup();
         var after = OffsetDateTime.now(ZoneOffset.UTC).minusDays(14);
         var cutoff = ArgumentCaptor.forClass(OffsetDateTime.class);
-        verify(mapper, times(3)).deleteExpiredEvents(cutoff.capture(), eq(5000));
+        verify(mapper, times(2)).deleteExpiredEvents(cutoff.capture(), eq(5000));
         assertFalse(cutoff.getValue().isBefore(before));
         assertFalse(cutoff.getValue().isAfter(after));
         for (var value : cutoff.getAllValues()) assertEquals(cutoff.getValue(), value);
