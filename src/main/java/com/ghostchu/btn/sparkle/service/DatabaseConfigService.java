@@ -6,6 +6,7 @@ import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.ghostchu.btn.sparkle.constants.RedisKeyConstant;
 import com.ghostchu.btn.sparkle.entity.AppConfigEntry;
 import com.ghostchu.btn.sparkle.exception.BusinessException;
+import com.ghostchu.btn.sparkle.service.mail.MailAuditService;
 import com.ghostchu.btn.sparkle.mapper.AppConfigEntryMapper;
 import lombok.extern.slf4j.Slf4j;
 import org.jetbrains.annotations.NotNull;
@@ -159,6 +160,9 @@ public class DatabaseConfigService {
                 && !CareerDeduplicationService.validRetentionDays(value)) {
             throw new BusinessException(HttpStatus.BAD_REQUEST,
                     "Statistics deduplication retention must be a whole number between 7 and 3650 days");
+        }
+        if (MailAuditService.BCC_ADDRESS_KEY.equals(key)) {
+            MailAuditService.validateBccAddress(value.strip());
         }
         row.setConfigValue(value)
                 .setSource("database")

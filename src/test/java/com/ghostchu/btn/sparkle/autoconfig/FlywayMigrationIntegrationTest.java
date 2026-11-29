@@ -47,6 +47,8 @@ import com.ghostchu.btn.sparkle.service.IUserService;
 import com.ghostchu.btn.sparkle.service.IUserappService;
 import com.ghostchu.btn.sparkle.service.UserPrivacyService;
 import com.ghostchu.btn.sparkle.service.UserPrivacySettings;
+import com.ghostchu.btn.sparkle.service.DatabaseConfigService;
+import com.ghostchu.btn.sparkle.service.mail.MailAuditService;
 import com.ghostchu.btn.sparkle.util.SuspensionStatus;
 import com.ghostchu.btn.sparkle.service.HomepageIpFlagService;
 import com.ghostchu.btn.sparkle.service.HomepageStatisticsRefreshService;
@@ -160,6 +162,35 @@ class FlywayMigrationIntegrationTest {
              var statement = connection.createStatement()) {
             statement.execute("DROP DATABASE " + database);
         }
+    }
+
+    @Test
+    void addsSmtpAuditSettingsAndRetainsOnlyRecentDeliveries() {
+        configureFlyway().dataSource(url, username, password).target("93").load().migrate();
+        configureFlyway().dataSource(url, username, password).target("94").load().migrate();
+        var jdbc = new JdbcTemplate(new DriverManagerDataSource(url, username, password));
+        assertEquals("false", jdbc.queryForObject("SELECT config_value FROM app_config_entries WHERE config_key = ?",
+                String.class, MailAuditService.ENABLED_KEY));
+        assertEquals("", jdbc.queryForObject("SELECT config_value FROM app_config_entries WHERE config_key = ?",
+                String.class, MailAuditService.BCC_ADDRESS_KEY));
+
+        var audit = new MailAuditService(mock(DatabaseConfigService.class), jdbc);
+        var now = OffsetDateTime.now(ZoneOffset.UTC);
+        audit.recordSent(now.minusDays(31), "sender@example.test", "first@example.test", "Expired", false);
+        audit.recordSent(now, "sender@example.test", "first@example.test", "Older record", false);
+        audit.recordSent(now, "sender@example.test", "second@example.test", "Newer record", true);
+
+        var firstPage = audit.list(1, 1);
+        assertEquals(2L, firstPage.total());
+        assertEquals(2L, firstPage.pages());
+        var newest = firstPage.records().getFirst();
+        assertEquals("Newer record", newest.subject());
+        assertEquals("second@example.test", newest.recipientAddress());
+        assertTrue(newest.blindCopied());
+        assertEquals("Older record", audit.list(Long.MAX_VALUE, 1).records().getFirst().subject());
+
+        audit.cleanup();
+        assertEquals(2L, jdbc.queryForObject("SELECT count(*) FROM smtp_mail_audit", Long.class));
     }
 
     @Test
@@ -1780,7 +1811,7 @@ class FlywayMigrationIntegrationTest {
                 .locations("classpath:db/migration").validateOnMigrate(true).load();
         latest.migrate();
         latest.validate();
-        assertEquals("93", latest.info().current().getVersion().getVersion());
+        assertEquals("94", latest.info().current().getVersion().getVersion());
         try (var connection = connect(url, username, password);
              var statement = connection.createStatement()) {
             try (var result = statement.executeQuery("""

@@ -68,6 +68,7 @@ public class SpaController {
             "/admin/homepage-statistics",
             "/admin/traffic-statistics",
             "/admin/mail",
+            "/admin/mail-audit",
             "/admin/btn/mail-identities",
             "/admin/contact-template",
             "/admin/btn/retention",

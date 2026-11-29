@@ -5,19 +5,24 @@ import com.ghostchu.btn.sparkle.service.mail.MailRuntimeSettings.SenderIdentity;
 import com.ghostchu.btn.sparkle.service.mail.MailRuntimeSettings.Smtp;
 import jakarta.mail.internet.InternetAddress;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.mail.javamail.JavaMailSenderImpl;
 import org.springframework.mail.javamail.MimeMessageHelper;
 import org.springframework.stereotype.Service;
 
 import java.nio.charset.StandardCharsets;
+import java.time.OffsetDateTime;
+import java.time.ZoneOffset;
 import java.util.Locale;
 import java.util.Properties;
 import java.util.UUID;
 
 @Service
 @RequiredArgsConstructor
+@Slf4j
 public class SmtpMailService {
     private final MailSettingsService settingsService;
+    private final MailAuditService mailAuditService;
 
     public boolean available() {
         return settingsService.smtpConfigured(settingsService.get());
@@ -55,19 +60,31 @@ public class SmtpMailService {
         InternetAddress recipientAddress = parseSingleRecipient(recipient);
         JavaMailSenderImpl mailSender = createSender(settings.smtp());
         try {
+            var auditSettings = mailAuditService.settings();
             var mimeMessage = mailSender.createMimeMessage();
             var helper = new MimeMessageHelper(
                     mimeMessage,
                     unsubscribeUrl != null,
                     StandardCharsets.UTF_8.name()
             );
-            helper.setFrom(new InternetAddress(
+            var senderAddress = new InternetAddress(
                     fromAddress,
                     safeHeader(fromName),
                     StandardCharsets.UTF_8.name()
-            ));
+            );
+            helper.setFrom(senderAddress);
             helper.setTo(recipientAddress);
-            helper.setSubject(safeHeader(subject));
+            boolean blindCopied = false;
+            if (!auditSettings.bccAddress().isBlank()) {
+                MailAuditService.validateBccAddress(auditSettings.bccAddress());
+                var bcc = new InternetAddress(auditSettings.bccAddress(), true);
+                if (!bcc.equals(recipientAddress)) {
+                    helper.setBcc(bcc);
+                    blindCopied = true;
+                }
+            }
+            String mailSubject = safeHeader(subject);
+            helper.setSubject(mailSubject);
             String body = text == null ? "" : text;
             if (unsubscribeUrl == null) {
                 helper.setText(body, false);
@@ -93,12 +110,21 @@ public class SmtpMailService {
                 mimeMessage.setHeader("X-Sparkle-Reply-Token", replyToken.toString());
             }
             mailSender.send(mimeMessage);
+            if (Boolean.TRUE.equals(auditSettings.enabled())) {
+                try {
+                    mailAuditService.recordSent(OffsetDateTime.now(ZoneOffset.UTC), senderAddress.getAddress(),
+                            recipientAddress.getAddress(), mailSubject, blindCopied);
+                } catch (RuntimeException exception) {
+                    // The SMTP server already accepted the message. Avoid a duplicate on retry.
+                    log.error("Unable to record an accepted SMTP delivery: {}", exception.getClass().getSimpleName());
+                }
+            }
             return messageId;
         } catch (MailDeliveryException exception) {
             throw exception;
         } catch (Exception exception) {
             throw new MailDeliveryException(
-                    "SMTP delivery failed: " + safeErrorMessage(exception),
+                    "SMTP delivery failed: " + exception.getClass().getSimpleName(),
                     exception
             );
         }
@@ -137,7 +163,7 @@ public class SmtpMailService {
     private InternetAddress parseSingleRecipient(String recipient) throws MailDeliveryException {
         try {
             InternetAddress[] addresses = InternetAddress.parse(recipient, true);
-            if (addresses.length != 1) {
+            if (addresses.length != 1 || addresses[0].isGroup()) {
                 throw new MailDeliveryException("Exactly one email recipient is required");
             }
             addresses[0].validate();
@@ -182,14 +208,6 @@ public class SmtpMailService {
 
     private String safeHeader(String value) {
         return value == null ? "" : value.replaceAll("[\\p{Cc}\\p{Cf}]+", " ").trim();
-    }
-
-    private String safeErrorMessage(Exception exception) {
-        String value = exception.getMessage();
-        if (value == null || value.isBlank()) {
-            return exception.getClass().getSimpleName();
-        }
-        return value.length() > 500 ? value.substring(0, 500) : value;
     }
 
     private String emptyToNull(String value) {

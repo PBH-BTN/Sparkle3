@@ -9,6 +9,30 @@ public final class MailAdminModels {
     private MailAdminModels() {
     }
 
+    public record AuditSettings(
+            @Schema(description = "Whether to save a record when the SMTP server accepts an outgoing email.", requiredMode = Schema.RequiredMode.REQUIRED)
+            Boolean enabled,
+            @Schema(description = "Independent SMTP blind-copy mailbox. An empty string disables copying.", requiredMode = Schema.RequiredMode.REQUIRED)
+            String bccAddress
+    ) {
+    }
+
+    public record AuditEntry(
+            @Schema(description = "Audit record identifier represented as a decimal string.")
+            String id,
+            @Schema(description = "Time the SMTP server accepted the message.")
+            OffsetDateTime sentAt,
+            @Schema(description = "SMTP sender address.")
+            String fromAddress,
+            @Schema(description = "Primary recipient address.")
+            String recipientAddress,
+            @Schema(description = "Email subject.")
+            String subject,
+            @Schema(description = "Whether the configured blind-copy recipient was added to the delivery.")
+            boolean blindCopied
+    ) {
+    }
+
     public record MailSettingsView(
             @Schema(description = "Smtp.")
             SmtpView smtp,
