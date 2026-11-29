@@ -314,16 +314,29 @@ try {
     await expect(page).toHaveURL(/\/admin\/modules\?module=untrusted-vote$/)
     await expect(page.locator('.module-card')).toHaveCount(1)
   })
+  await check('retired configuration is unavailable in admin forms', async () => {
+    await open('/admin/btn/measure')
+    await expect(page.getByText(label('admin.btn.measureUnavailable'))).toBeVisible()
+    await expect(button(page, 'admin.common.save')).toHaveCount(0)
+    await open('/admin/modules?module=overdownload-analyse')
+    await expect(field(page, 'admin.modules.fields.use-materialized-view')).toHaveCount(0)
+  })
   await check('currency form saves and recalculates with a local rate source', async () => {
     const server = createServer((_request, response) => { response.setHeader('Content-Type', 'application/json'); response.end(JSON.stringify({ rates: { CNY: 1, USD: 0.14 } })) })
     await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve))
     try {
       await open('/admin/membership-policy')
-      await fill(page.locator('.admin-content'), 'admin.memberships.baseCurrency', 'CNY')
-      // The label includes the literal placeholder rendered by vue-i18n.
-      const rate = page.locator('.admin-content .settings-grid input').last()
-      await rate.fill(`http://127.0.0.1:${server.address().port}/{currency}`)
-      await submit('PUT', '/api/admin/memberships/currency', () => button(page, 'admin.memberships.saveCurrency').click())
+      const admin = page.locator('.admin-content')
+      for (const currency of ['USD', 'CNY']) {
+        await fill(admin, 'admin.memberships.baseCurrency', currency)
+        await fill(admin, 'admin.memberships.newDonationLicenseAmount', currency === 'USD' ? '7' : '50')
+        // The label includes the literal placeholder rendered by vue-i18n.
+        const rate = admin.locator('.settings-grid input').last()
+        await rate.fill(`http://127.0.0.1:${server.address().port}/{currency}`)
+        const result = await submit('PUT', '/api/admin/memberships/currency',
+          () => button(page, 'admin.memberships.saveCurrency').click())
+        assert.equal(result.baseCurrency, currency)
+      }
     } finally { server.close() }
   })
   await check('user suspension and restoration forms', async () => {

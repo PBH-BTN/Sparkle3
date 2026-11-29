@@ -1099,6 +1099,7 @@ export interface MemberLicenseAdmin {
   sourceOrderNo: string | null
   planId: string | null
   consumedAmount: string
+  consumedCurrency?: string | null
   status: 'ACTIVE' | 'EXPIRED' | 'REVOKED'
   slotReturned: boolean
   issuedAt: string

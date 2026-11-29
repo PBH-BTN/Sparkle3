@@ -56,7 +56,6 @@ const durationFields = new Set([
   'sparkle.query.query-ip.traffic-measure-duration',
   'sparkle.query.query-ip.torrents-counting-duration',
   'sparkle.admin.user-ip-warning.duration',
-  'sparkle.measure.expired-after',
   'sparkle.user-avatar.cache-duration',
 ])
 
@@ -203,13 +202,15 @@ function durationHint(field: BtnConfigField) {
   })
 }
 
-onMounted(load)
+onMounted(() => {
+  if (props.group !== 'measure') void load()
+})
 </script>
 
 <template>
   <div class="page-stack btn-config-page">
-    <PageHeader :title="t(`admin.organization.pages.${props.group}`)" :description="t('admin.organization.independentSave')">
-      <template #actions>
+    <PageHeader :title="t(`admin.organization.pages.${props.group}`)" :description="props.group === 'measure' ? undefined : t('admin.organization.independentSave')">
+      <template v-if="props.group !== 'measure'" #actions>
         <a-button :loading="loading" @click="load">
           <template #icon><IconRefresh /></template>
           {{ t('admin.common.refresh') }}
@@ -226,7 +227,10 @@ onMounted(load)
       </template>
     </PageHeader>
 
-    <a-alert type="info" show-icon>
+    <a-alert v-if="props.group === 'measure'" type="info" show-icon>
+      {{ t('admin.btn.measureUnavailable') }}
+    </a-alert>
+    <a-alert v-else type="info" show-icon>
       <template #title>
         {{ t('admin.btn.hotReloadTitle') }}
       </template>
@@ -245,7 +249,7 @@ onMounted(load)
       {{ t('admin.btn.environmentOverrideNotice') }}
     </a-alert>
 
-    <a-spin :loading="loading" class="btn-config-spin">
+    <a-spin v-if="props.group !== 'measure'" :loading="loading" class="btn-config-spin">
       <a-form :model="form" layout="vertical">
         <a-card
           v-for="(section, sectionIndex) in sections"

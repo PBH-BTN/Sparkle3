@@ -1833,6 +1833,8 @@ export default {
       notConfigured: 'Not configured',
       currencySettings: 'Settlement currency & live exchange rates',
       baseCurrency: 'License and donation settlement currency',
+      newDonationLicenseAmount: 'Donation license threshold in the new currency',
+      unknownLicenseCurrency: 'Currency unrecorded',
       rateApi: 'Exchange-rate API (must contain {currency})',
       currencyRecalculateHint:
         'Changing settlement currency fetches new rates and recalculates every cached transaction. The operation fails if a required currency rate is unavailable.',
@@ -2355,7 +2357,7 @@ export default {
       refreshError: 'The latest refresh failed',
       dataStale: 'Statistics are stale. Check the job setting and run a manual refresh.',
       statisticsHelp:
-        'The job uses last-seen time for the configured window and scans swarm_tracker only once per refresh. Disabling it stops scheduled and manual updates and hides both the traffic strip and ranking.',
+        'Counts observations within the configured window while raw records are still available. Turning it off stops refreshes and hides recent traffic and rankings on the website and in Flarum.',
       invalidStatistics: 'The refresh interval and statistics window must be greater than zero.',
       invalidEmailTemplate:
         'The subject template is missing the title variable, or the body template is missing the content variable.',
@@ -2411,7 +2413,7 @@ export default {
       testPop3: 'Test POP3 connection',
       scanMailNow: 'Check mail now',
       mailTestHint:
-        'Mail settings above are saved before testing. The SMTP test sends a real email.',
+        'Tests use saved settings. Save any changes you want to test first. The SMTP test sends an email.',
       mailLastScan: 'Last checked',
       mailNextScan: 'Next automatic check',
       mailTotalImported: 'Total imported replies',
@@ -2427,7 +2429,7 @@ export default {
         'POP3 requires a server, username, password, and valid reply address when it is enabled.',
       invalidMailAddress: 'A sender or reply email address is invalid.',
       invalidMailSender:
-        'System and user sender addresses are required when SMTP is enabled.',
+        'SMTP requires a valid default sender address or separate addresses for system and user mail.',
       testRecipientRequired: 'Enter an SMTP test recipient.',
       seconds: 'seconds',
       hotReloadTitle: 'Applied immediately',
@@ -2802,7 +2804,8 @@ export default {
       title: 'BTN management',
       description:
         'Manage BTN protocols, client abilities, PoW, and retention policies without editing application.yaml.',
-      hotReloadTitle: 'All BTN settings support hot reload',
+      measureUnavailable: 'Globalping network measurements are unavailable in this version.',
+      hotReloadTitle: 'BTN settings apply without a restart',
       hotReloadText:
         'Endpoint, PoW, protocol, and client ability changes apply immediately. Cleanup schedules are re-evaluated within 15 seconds. Cron uses the Spring six-field format; use “-” to disable a scheduled task.',
       environmentOverrideNotice:
@@ -2851,12 +2854,12 @@ export default {
         userappAutoAccount: 'Automatic accounts',
         banHistory: 'Ban history maintenance',
         points: 'Points time zone',
-        versionAlert: 'Version alert email',
+        versionAlert: 'System email sender',
         userContactEmail: 'User email sender',
         userAvatar: 'Blurred avatar cache',
       },
       sectionDescriptions: {
-        queryIpControls: 'Set proof-of-work requirements for IP queries, comments, and batch counts. Configure the count API rate limit and Redis cache lifetime.',
+        queryIpControls: 'IP lookup and comment reads and writes share a proof-of-work setting. Batch comment counts have a separate setting.',
         protocol: 'Defines the BTN protocol versions accepted by clients.',
         reconfigure:
           'Controls how often clients refresh remote configuration and their randomized first delay.',
@@ -2864,13 +2867,13 @@ export default {
           'Controls the endpoint, cadence, and proof-of-work requirement for ban submissions.',
         banReplaySuspension: 'Checks replays over the last 7 UTC days. Exceeding either enabled limit suspends submissions for the application and emails its owner.',
         syncSwarm:
-          'Controls swarm submission plus server-side swarm retention and cleanup.',
+          'Swarm reporting cadence and initial delay also set the windows for recent download and seeding counts, career activity and report-volume alerts.',
         ruleIpDenylist: 'Controls how clients fetch the delivered IP denylist.',
         ruleIpAllowlist: 'Controls how clients fetch the delivered IP allowlist.',
         rulePeerIdentity:
           'Controls delivery of Peer ID, client name, port, and script rules.',
         heartbeat:
-          'Controls client heartbeats, endpoint behavior, and stale heartbeat cleanup.',
+          'Heartbeat cadence and initial delay also set the windows for confirmed traffic attribution, location alerts and heartbeat-volume alerts.',
         queryIp: 'Controls the client IP query endpoint and embedded query widget URL.',
         rootUrls: 'Controls root URL replacement and mainland China routing in delivered BTN configuration.',
         captchaPow: 'Controls the PoW endpoint, difficulty, and digest algorithm. Changes affect new challenges only.',
@@ -2883,7 +2886,7 @@ export default {
         userappAutoAccount: 'Controls the holder account allowed for automatic BTN application creation and login.',
         banHistory: 'Controls the background refresh schedule for ban module names.',
         points: 'Controls the time zone used for points day boundaries.',
-        versionAlert: 'Controls the sender address and display name for version alert emails.',
+        versionAlert: 'Sets the sender identity for version alerts, system notifications and account security emails.',
         userContactEmail: 'Controls the sender address and display name for user-to-user emails.',
         userAvatar: 'Controls the blurred avatar cache directory, lifetime, and cleanup schedule.',
       },
@@ -2990,7 +2993,7 @@ export default {
         commentCountPowCaptcha: 'Requires a separate proof of work for each comment count batch.',
         commentCountRequestsPerMinute: 'Maximum number of batch requests per BTN application within 60 seconds.',
         commentCountCacheSeconds: 'How long Sparkle keeps approved comment counts in Redis, including zero counts.',
-        rootUrl: 'External root URL used by default. Do not include a trailing slash.',
+        rootUrl: 'Default public URL for BTN, notification emails and unsubscribe links. Omit the trailing slash.',
         chnRootUrl: 'Used when an automatic routing rule matches or the client explicitly selects the mainland China route.',
         autoRouteEnabled: 'When disabled, automatic routing uses the primary root URL. Explicit client route choices still take precedence.',
         chnRouteIsps: 'Use the optimized root URL when the ISP name contains any keyword. Separate with commas or newlines; leave empty to disable ISP matching.',

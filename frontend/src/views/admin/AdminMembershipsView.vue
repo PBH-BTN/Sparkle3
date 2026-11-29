@@ -75,7 +75,11 @@ const supporterForm = reactive({ thresholdCny: '' })
 const currencyForm = reactive({
   baseCurrency: 'CNY',
   exchangeRateApiUrl: 'https://open.er-api.com/v6/latest/{currency}',
+  donationLicenseAmount: '',
 })
+const baseCurrencyChanged = computed(() =>
+  settings.value != null && currencyForm.baseCurrency.trim().toUpperCase() !== settings.value.baseCurrency,
+)
 const filterProvider = ref('')
 const filterKeyword = ref('')
 const filterType = ref('')
@@ -357,11 +361,13 @@ async function saveCurrency() {
     const result = await adminApi.updateMembershipCurrency({
       baseCurrency: currencyForm.baseCurrency.trim(),
       exchangeRateApiUrl: currencyForm.exchangeRateApiUrl.trim(),
+      donationLicenseAmount: baseCurrencyChanged.value ? currencyForm.donationLicenseAmount.trim() : undefined,
     })
     if (settings.value) {
       settings.value.baseCurrency = result.baseCurrency
       settings.value.exchangeRateApiUrl = result.exchangeRateApiUrl
     }
+    currencyForm.donationLicenseAmount = ''
     draft.accept('currency')
     Message.success(
       t('admin.memberships.currencySaved', {
@@ -723,6 +729,9 @@ onMounted(load)
         <div class="settings-grid">
           <a-form-item :label="t('admin.memberships.baseCurrency')">
             <a-input v-model="currencyForm.baseCurrency" :max-length="8" />
+          </a-form-item>
+          <a-form-item v-if="baseCurrencyChanged" :label="t('admin.memberships.newDonationLicenseAmount')" required>
+            <a-input v-model="currencyForm.donationLicenseAmount" :add-before="currencyForm.baseCurrency.trim().toUpperCase()" />
           </a-form-item>
           <a-form-item
             :label="t('admin.memberships.rateApi', { currency: '{currency}' })"
@@ -1107,7 +1116,7 @@ onMounted(load)
           </template>
           <template #licenseAmount="{ record }">
             <strong>
-              {{ licensePage?.baseCurrency }} {{ record.consumedAmount }}
+              {{ record.consumedCurrency || t('admin.memberships.unknownLicenseCurrency') }} {{ record.consumedAmount }}
             </strong>
           </template>
           <template #licenseStatus="{ record }">

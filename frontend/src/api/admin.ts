@@ -581,6 +581,7 @@ export const adminApi = {
   updateMembershipCurrency: (body: {
     baseCurrency: string
     exchangeRateApiUrl: string
+    donationLicenseAmount?: string
   }) =>
     request<{
       baseCurrency: string

@@ -177,8 +177,32 @@ function triggerLabel(trigger: string | null) {
   return t(`admin.tasks.triggers.${trigger}`)
 }
 
+const taskSettingsPaths: Record<string, string> = {
+  'heartbeat-cleanup': '/admin/btn/retention',
+  'swarm-data-retention': '/admin/btn/retention',
+  'avatar-cache-cleanup': '/admin/btn/cache',
+  'user-ip-warning': '/admin/btn/ip-warning',
+  'ban-module-name-cache': '/admin/btn/maintenance',
+  'github-rule-sync': '/admin/github-sync',
+  'mail-reply-poll': '/admin/mail',
+  'mail-reply-scan': '/admin/mail',
+  'smtp-mail-audit-cleanup': '/admin/mail-audit',
+  'swarm-statistics-refresh': '/admin/traffic-statistics',
+  'homepage-statistics-dispatch': '/admin/homepage-statistics',
+  'career-deduplication-cleanup': '/admin/btn/retention',
+  'data-export-worker': '/admin/exports',
+  'data-export-cleanup': '/admin/exports',
+  'ip-query-comment-reaudit': '/admin/ai-moderation',
+  'ai-moderation-worker': '/admin/ai-moderation',
+  'member-platform-sync': '/admin/membership-providers',
+}
+
 function ownerPath(task: BackgroundTaskStatus) {
-  if (!task.moduleId || ['swarm-peer-distribution', 'ban-peer-distribution'].includes(task.moduleId)) return []
+  if (!task.moduleId) {
+    const settingsPath = taskSettingsPaths[task.id]
+    return settingsPath ? [settingsPath] : []
+  }
+  if (['swarm-peer-distribution', 'ban-peer-distribution'].includes(task.moduleId)) return []
   if (task.moduleId.startsWith('points-')) return ['/admin/points-modules']
   if (task.moduleId === 'geoip-city-blacklist') return ['/admin/rules?tab=geoip']
   return [`/admin/modules?module=${encodeURIComponent(task.moduleId)}`]

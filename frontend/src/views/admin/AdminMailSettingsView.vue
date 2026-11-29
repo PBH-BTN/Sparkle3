@@ -137,6 +137,7 @@ function validateMail() {
   }
   if (
     mail.smtp.enabled &&
+    !mail.smtp.fromAddress.trim() &&
     (!mail.systemSender.address.trim() || !mail.userSender.address.trim())
   ) {
     Message.warning(t('admin.settings.invalidMailSender'))
@@ -165,15 +166,12 @@ async function persistMailSettings() {
 }
 
 async function testMailSmtp() {
-  if (!validateMail() || !testRecipient.value.trim()) {
-    if (!testRecipient.value.trim()) {
-      Message.warning(t('admin.settings.testRecipientRequired'))
-    }
+  if (!testRecipient.value.trim()) {
+    Message.warning(t('admin.settings.testRecipientRequired'))
     return
   }
   mailAction.value = 'smtp'
   try {
-    await persistMailSettings()
     const result = await adminApi.testSmtp(testRecipient.value.trim())
     Message.success(result.message)
   } catch (error) {
@@ -184,10 +182,8 @@ async function testMailSmtp() {
 }
 
 async function testMailPop3() {
-  if (!validateMail()) return
   mailAction.value = 'pop3'
   try {
-    await persistMailSettings()
     const result = await adminApi.testPop3()
     Message.success(result.message)
   } catch (error) {
