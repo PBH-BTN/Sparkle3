@@ -78,6 +78,7 @@ public class SpaController {
             "/admin/dashboard",
             "/admin/tasks",
             "/admin/ban-submissions",
+            "/admin/heartbeat-lookup",
             "/admin/users",
             "/admin/userapps",
             "/admin/rules",

@@ -67,6 +67,51 @@ class UserAppsHeartbeatMapperXmlTest {
         }
     }
 
+    @Test
+    @EnabledIfEnvironmentVariable(named = "SPARKLE_FLYWAY_TEST_URL", matches = ".*/[^/?]*test[^/?]*(\\?.*)?")
+    void pagesMatchingApplicationsWithCurrentOwnersAndAggregatesOnlyMatchingIps() throws Exception {
+        try (var connection = DriverManager.getConnection(System.getenv("SPARKLE_FLYWAY_TEST_URL"),
+                System.getenv("SPARKLE_FLYWAY_TEST_USER"), System.getenv("SPARKLE_FLYWAY_TEST_PASSWORD"))) {
+            connection.setAutoCommit(false);
+            try (var statement = connection.createStatement()) {
+                statement.execute("""
+                        CREATE TEMP TABLE userapps_heartbeat (userapp_id bigint, ip inet, last_seen_at timestamptz);
+                        CREATE TEMP TABLE userapp (id bigint, app_id text, comment text, owner bigint);
+                        CREATE TEMP TABLE "user" (id bigint, nickname text);
+                        INSERT INTO "user" VALUES (9007199254740993, 'First owner'), (2, 'Second owner');
+                        INSERT INTO userapp VALUES (10, 'app-a', 'App A', 9007199254740993),
+                            (20, 'app-b', 'App B', 2), (30, 'orphan-app', '', 3), (40, 'app-c', '', 2);
+                        INSERT INTO userapps_heartbeat VALUES
+                            (10, '192.0.2.0', '2026-02-01 10:00Z'),
+                            (10, '192.0.2.255', '2026-02-01 11:00Z'),
+                            (10, '192.0.3.0', '2026-02-01 19:00Z'),
+                            (10, '2001:db8::ffff', '2026-02-01 20:00Z'),
+                            (20, '192.0.2.0', '2026-02-01 11:00Z'),
+                            (30, '192.0.2.0', '2026-02-01 13:00Z'),
+                            (40, '2001:db8:1::1', '2026-02-01 13:00Z'),
+                            (50, '192.0.2.0', '2026-02-01 13:00Z');
+                        """);
+            }
+            try (var session = new SqlSessionFactoryBuilder().build(configuration()).openSession(connection)) {
+                var mapper = session.getMapper(UserAppsHeartbeatMapper.class);
+                String subnet = "192.0.2.123/24";
+                assertEquals(2, mapper.countMatchingApplications(subnet));
+                var first = mapper.selectMatchingApplications(subnet, 0, 1).getFirst();
+                assertEquals("app-a", first.appId());
+                assertEquals("App A", first.appComment());
+                assertEquals("9007199254740993", first.ownerId());
+                assertEquals("First owner", first.ownerNickname());
+                assertEquals(2, first.matchedIpCount());
+                assertEquals(OffsetDateTime.parse("2026-02-01T11:00Z"), first.lastSeenAt());
+                assertEquals("app-b", mapper.selectMatchingApplications(subnet, 1, 1).getFirst().appId());
+                assertEquals(2, mapper.countMatchingApplications("192.0.2.0"));
+                assertEquals(1, mapper.countMatchingApplications("2001:db8::/48"));
+                assertEquals("app-a", mapper.selectMatchingApplications("2001:db8::ffff", 0, 20).getFirst().appId());
+                assertEquals(0, mapper.countMatchingApplications("198.51.100.0/24"));
+            }
+        }
+    }
+
     private Configuration configuration() throws Exception {
         String resource = "mapper/UserappsHeartbeatMapper.xml";
         Configuration configuration = new Configuration();

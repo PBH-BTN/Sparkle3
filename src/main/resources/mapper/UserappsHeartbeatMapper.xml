@@ -12,6 +12,29 @@
         LIMIT 1
     </select>
 
+    <sql id="matchingHeartbeats">
+        FROM userapps_heartbeat h
+        JOIN userapp a ON a.id = h.userapp_id
+        JOIN "user" u ON u.id = a.owner
+        <!-- Heartbeats store host addresses. Full-width endpoints let the existing IP index serve CIDR ranges. -->
+        WHERE h.ip BETWEEN host(network(#{scope}::inet))::inet AND host(broadcast(#{scope}::inet))::inet
+    </sql>
+
+    <select id="countMatchingApplications" resultType="long">
+        SELECT COUNT(DISTINCT a.id)
+        <include refid="matchingHeartbeats"/>
+    </select>
+
+    <select id="selectMatchingApplications"
+            resultType="com.ghostchu.btn.sparkle.controller.admin.dto.HeartbeatLookupModels$ApplicationMatch">
+        SELECT a.app_id, a.comment AS app_comment, u.id::text AS owner_id, u.nickname AS owner_nickname,
+               COUNT(*) AS matched_ip_count, MAX(h.last_seen_at) AS last_seen_at
+        <include refid="matchingHeartbeats"/>
+        GROUP BY a.id, a.app_id, a.comment, u.id, u.nickname
+        ORDER BY last_seen_at DESC, a.id
+        LIMIT #{limit} OFFSET #{offset}
+    </select>
+
     <insert id="upsert" parameterType="com.ghostchu.btn.sparkle.entity.UserappsHeartbeat">
         INSERT INTO userapps_heartbeat (id, userapp_id, ip, first_seen_at, last_seen_at, geoip)
         VALUES (#{id}, #{userappId}, #{ip}, #{firstSeenAt}, #{lastSeenAt},

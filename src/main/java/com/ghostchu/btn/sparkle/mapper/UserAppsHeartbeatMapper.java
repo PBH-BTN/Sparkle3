@@ -1,11 +1,13 @@
 package com.ghostchu.btn.sparkle.mapper;
 
 import com.baomidou.mybatisplus.core.mapper.BaseMapper;
+import com.ghostchu.btn.sparkle.controller.admin.dto.HeartbeatLookupModels.ApplicationMatch;
 import com.ghostchu.btn.sparkle.entity.User;
 import com.ghostchu.btn.sparkle.entity.UserappsHeartbeat;
 import org.apache.ibatis.annotations.Param;
 
 import java.time.OffsetDateTime;
+import java.util.List;
 
 /**
  * <p>
@@ -20,6 +22,11 @@ public interface UserAppsHeartbeatMapper extends BaseMapper<UserappsHeartbeat> {
     int upsert(UserappsHeartbeat userappsHeartbeat);
 
     User selectLatestUserInScope(@Param("peerIp") String peerIp, @Param("after") OffsetDateTime after);
+
+    long countMatchingApplications(@Param("scope") String scope);
+
+    List<ApplicationMatch> selectMatchingApplications(@Param("scope") String scope, @Param("offset") long offset,
+                                                       @Param("limit") int limit);
 
     @org.apache.ibatis.annotations.Delete("""
             WITH expired AS (
