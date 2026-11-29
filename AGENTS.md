@@ -201,6 +201,7 @@ pnpm --dir flarum/extensions/sparkle-btn/js build
   - `frontend/src/router/adminNavigation.ts` 中对应条目的 `moderator` 标记；
     `App.vue` 与 `AdminLayout.vue` 共用该注册表生成权限入口。
 - 不要只靠前端隐藏菜单或路由来授权；服务端 `SecurityConfig`、拦截器和 service 层仍要做必要校验。
+  共用接口应按请求方法、具体操作及目标数据校验协管权限，读权限不能自动用于写入。
 - 浏览器写请求使用 SPA CSRF cookie。统一通过 `frontend/src/api/http.ts` 发出请求，由它读取
   `XSRF-TOKEN` 并写入 `X-XSRF-TOKEN`。新增 `/ping/**`、webhook 等 CSRF 豁免必须有明确协议原因。
 - 用户 API 令牌通过 `Authorization: Bearer` 鉴权，权限沿用当前数据库账户状态。只有成功验证令牌后才豁免
