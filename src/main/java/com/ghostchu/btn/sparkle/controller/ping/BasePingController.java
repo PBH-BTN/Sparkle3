@@ -47,6 +47,14 @@ public class BasePingController {
         }
     }
 
+    protected String trimNATail(String s) {
+        if (s == null) return null;
+        if (s.endsWith("(n/a)")) {
+            return s.substring(0, s.length() - 5);
+        }
+        return s.trim();
+    }
+
     @NotNull
     protected Userapp verifyUserApplicationForSubmission(boolean recordPoints)
             throws UserApplicationNotFoundException, UserApplicationBannedException, AccessDeniedException {

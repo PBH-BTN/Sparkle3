@@ -135,7 +135,7 @@ public class PingSwarmController extends BasePingController {
             }
             swarm.setDownloader(sanitizeU0(swarm.getDownloader()));
             swarm.setPeerId(cutPeerId(sanitizeU0(swarm.getPeerId())));
-            swarm.setClientName(sanitizeU0(swarm.getClientName()));
+            swarm.setClientName(trimNATail(sanitizeU0(swarm.getClientName())));
             swarm.setPeerLastFlags(sanitizeU0(swarm.getPeerLastFlags()));
             if (dictionary.matches(swarm.getDownloader()) || dictionary.matches(swarm.getClientName())) {
                 contentModeration.recordSwarmHit();

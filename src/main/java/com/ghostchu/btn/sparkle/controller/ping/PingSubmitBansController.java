@@ -59,17 +59,17 @@ public class PingSubmitBansController extends BasePingController {
                     + "X-BTN-PowID and X-BTN-PowSolution headers.",
             parameters = {
                     @Parameter(
-                        name = "X-BTN-PowID",
-                        in = ParameterIn.HEADER,
-                        description = "ID returned by GET /ping/captcha/createSession. Required when this capability enables proof of work.",
-                        schema = @Schema(type = "string"),
-                        example = "123e4567-e89b-42d3-a456-426614174000"),
+                            name = "X-BTN-PowID",
+                            in = ParameterIn.HEADER,
+                            description = "ID returned by GET /ping/captcha/createSession. Required when this capability enables proof of work.",
+                            schema = @Schema(type = "string"),
+                            example = "123e4567-e89b-42d3-a456-426614174000"),
                     @Parameter(
-                        name = "X-BTN-PowSolution",
-                        in = ParameterIn.HEADER,
-                        description = "Standard Base64 of the nonce bytes supplied with X-BTN-PowID.",
-                        schema = @Schema(type = "string"),
-                        example = "example")
+                            name = "X-BTN-PowSolution",
+                            in = ParameterIn.HEADER,
+                            description = "Standard Base64 of the nonce bytes supplied with X-BTN-PowID.",
+                            schema = @Schema(type = "string"),
+                            example = "example")
             })
     @ApiResponse(
             responseCode = "200",
@@ -91,36 +91,36 @@ public class PingSubmitBansController extends BasePingController {
     @PostMapping("/ping/syncBanHistory")
     public ResponseEntity<@NotNull String> onBansSync(
             @io.swagger.v3.oas.annotations.parameters.RequestBody(
-                description = "Object with a bans array. Report structured_data as JSON-encoded text.",
-                required = true,
-                content = @Content(
-                mediaType = "application/json",
-                schema = @Schema(implementation = BtnBanPing.class),
-                examples = @ExampleObject(value = """
-                    {
-                      "bans": [
-                        {
-                          "ban_at": "2026-01-01T12:00:00Z",
-                          "description": "Example ban",
-                          "downloader_progress": 1.0,
-                          "from_peer_traffic": 1024,
-                          "module": "example-module",
-                          "peer_client_name": "Example client",
-                          "peer_flag": "I",
-                          "peer_id": "-EX0001-abcdefgh1234",
-                          "peer_ip": "192.0.2.1",
-                          "peer_port": 51413,
-                          "peer_progress": 0.4,
-                          "rule": "example-rule",
-                          "structured_data": "{\\"observations\\":3}",
-                          "to_peer_traffic": 4096,
-                          "torrent_identifier": "0123456789abcdef0123456789abcdef01234567",
-                          "torrent_is_private": false,
-                          "torrent_size": 1048576
-                        }
-                      ]
-                    }
-                    """)))
+                    description = "Object with a bans array. Report structured_data as JSON-encoded text.",
+                    required = true,
+                    content = @Content(
+                            mediaType = "application/json",
+                            schema = @Schema(implementation = BtnBanPing.class),
+                            examples = @ExampleObject(value = """
+                                    {
+                                      "bans": [
+                                        {
+                                          "ban_at": "2026-01-01T12:00:00Z",
+                                          "description": "Example ban",
+                                          "downloader_progress": 1.0,
+                                          "from_peer_traffic": 1024,
+                                          "module": "example-module",
+                                          "peer_client_name": "Example client",
+                                          "peer_flag": "I",
+                                          "peer_id": "-EX0001-abcdefgh1234",
+                                          "peer_ip": "192.0.2.1",
+                                          "peer_port": 51413,
+                                          "peer_progress": 0.4,
+                                          "rule": "example-rule",
+                                          "structured_data": "{\\"observations\\":3}",
+                                          "to_peer_traffic": 4096,
+                                          "torrent_identifier": "0123456789abcdef0123456789abcdef01234567",
+                                          "torrent_is_private": false,
+                                          "torrent_size": 1048576
+                                        }
+                                      ]
+                                    }
+                                    """)))
             @RequestBody BtnBanPing ping
     ) throws UserApplicationNotFoundException, UserApplicationBannedException, AccessDeniedException, PowCaptchaFailureException {
         if (configService.booleanValue("syncBanHistory", "powCaptcha")
@@ -137,7 +137,7 @@ public class PingSubmitBansController extends BasePingController {
                 return true;
             }
             ban.setPeerId(cutPeerId(sanitizeU0(ban.getPeerId())));
-            ban.setPeerClientName(sanitizeU0(ban.getPeerClientName()));
+            ban.setPeerClientName(trimNATail(sanitizeU0(ban.getPeerClientName())));
             ban.setModule(sanitizeU0(ban.getModule()));
             ban.setRule(sanitizeU0(ban.getRule()));
             ban.setPeerFlag(sanitizeU0(ban.getPeerFlag()));
