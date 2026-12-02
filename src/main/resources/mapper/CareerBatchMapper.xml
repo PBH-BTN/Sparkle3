@@ -25,14 +25,12 @@
                  #{r.initialUpload}::bigint,#{r.initialDownload}::bigint,#{r.at}::timestamptz,
                  #{r.ip}::inet,#{r.torrentId}::bigint,#{r.seeding}::boolean,#{r.observationKey}::uuid)
             </foreach>
-        ), checkpoint AS (
+        ), saved_checkpoint AS (
             INSERT INTO user_lifetime_traffic_checkpoint AS c
-                (user_id,session_key,uploaded,downloaded,upload_delta,download_delta,last_seen,last_observed_at)
-            SELECT user_id,session_key,upload,download,initial_upload,initial_download,GREATEST(now(),at),at
+                (user_id,session_key,uploaded,downloaded,last_seen,last_observed_at)
+            SELECT user_id,session_key,upload,download,GREATEST(now(),at),at
             FROM input ORDER BY torrent_id,session_key
             ON CONFLICT(user_id,session_key) DO UPDATE SET
-                upload_delta=GREATEST(EXCLUDED.uploaded-c.uploaded,0),
-                download_delta=GREATEST(EXCLUDED.downloaded-c.downloaded,0),
                 uploaded=GREATEST(c.uploaded,EXCLUDED.uploaded),
                 downloaded=GREATEST(c.downloaded,EXCLUDED.downloaded),
                 last_seen=CASE WHEN c.last_observed_at IS NULL
@@ -40,8 +38,15 @@
                     OR EXCLUDED.uploaded &gt; c.uploaded OR EXCLUDED.downloaded &gt; c.downloaded
                     THEN GREATEST(c.last_seen,EXCLUDED.last_seen) ELSE c.last_seen END,
                 last_observed_at=GREATEST(c.last_observed_at,EXCLUDED.last_observed_at)
-            RETURNING new.user_id,new.session_key,new.upload_delta,new.download_delta,
+            RETURNING new.user_id,new.session_key,
+                new.uploaded-old.uploaded AS upload_growth,
+                new.downloaded-old.downloaded AS download_growth,
                 old.last_observed_at IS NULL AS needs_legacy_check
+        ), checkpoint AS (
+            SELECT s.user_id,s.session_key,i.at,s.needs_legacy_check,
+                COALESCE(s.upload_growth,i.initial_upload) AS upload_delta,
+                COALESCE(s.download_growth,i.initial_download) AS download_delta
+            FROM saved_checkpoint s JOIN input i USING(user_id,session_key)
         ), legacy_swarm AS (
             DELETE FROM user_career_events AS e USING checkpoint c
             WHERE c.needs_legacy_check AND e.user_id=c.user_id AND e.kind='swarm' AND e.fingerprint=c.session_key
@@ -83,11 +88,11 @@
             CROSS JOIN LATERAL (VALUES (TRUE,1,t.seed_added),(FALSE,1,t.down_added),(FALSE,-1,t.down_removed)) m(seed,sign,ranges)
             CROSS JOIN LATERAL unnest(m.ranges) period
         ), daily_values AS (
-            SELECT c.user_id,(i.at AT TIME ZONE 'UTC')::date AS day,c.upload_delta::numeric AS upload,
+            SELECT c.user_id,(c.at AT TIME ZONE 'UTC')::date AS day,c.upload_delta::numeric AS upload,
                 c.download_delta::numeric AS download,0::numeric AS upload_ack,0::numeric AS download_ack,
                 0::numeric AS loss,0::numeric AS seeding,0::numeric AS downloading,
                 0::bigint AS swarm_events,0::bigint AS ban_events,0::bigint AS observation_events
-            FROM checkpoint c JOIN input i USING(user_id,session_key)
+            FROM checkpoint c
             UNION ALL
             SELECT p.owner,(p.at AT TIME ZONE 'UTC')::date,0,0,c.download_delta,c.upload_delta,0,0,0,0,0,0
             FROM peers p JOIN checkpoint c USING(session_key)
@@ -104,8 +109,8 @@
                 (days.day+1)::timestamp AT TIME ZONE 'UTC','[)') AS period) clipped
             WHERE NOT isempty(clipped.period)
             UNION ALL
-            SELECT c.user_id,(i.at AT TIME ZONE 'UTC')::date,0,0,0,0,0,0,0,1,0,0
-            FROM checkpoint c JOIN input i USING(user_id,session_key)
+            SELECT c.user_id,(c.at AT TIME ZONE 'UTC')::date,0,0,0,0,0,0,0,1,0,0
+            FROM checkpoint c
             WHERE c.needs_legacy_check AND NOT EXISTS (
                 SELECT 1 FROM legacy_swarm l WHERE l.user_id=c.user_id AND l.fingerprint=c.session_key
             )

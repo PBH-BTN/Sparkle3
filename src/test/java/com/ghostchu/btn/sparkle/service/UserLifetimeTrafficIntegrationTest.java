@@ -97,7 +97,7 @@ class UserLifetimeTrafficIntegrationTest {
                             "SELECT COUNT(*) FROM pg_proc WHERE proname IN ('accumulate_user_lifetime_traffic','career_source_event','career_count_event','initialize_user_lifetime_traffic')")) {
                         assertTrue(result.next()); assertEquals(0,result.getLong(1));
                     }
-                    var at=java.time.OffsetDateTime.now(java.time.ZoneOffset.UTC).withNano(0);
+                    var at=OffsetDateTime.parse("2026-06-01T12:00:00Z");
                     var row=new com.ghostchu.btn.sparkle.entity.SwarmTracker()
                             .setUserappsId(1L).setUserDownloader("test").setTorrentId(1L)
                             .setPeerIp(java.net.InetAddress.ofLiteral("192.0.2.1")).setPeerPort(6881)
