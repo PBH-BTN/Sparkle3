@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, reactive, ref } from 'vue'
-import { useRoute, useRouter } from 'vue-router'
+import { useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { Message } from '@arco-design/web-vue'
 import {
@@ -16,7 +16,7 @@ import { uiApi } from '@/api'
 import type { PublicUserProfileResponse } from '@/api/types'
 import { errorMessage, useFormatters } from '@/utils/format'
 
-const route = useRoute()
+const props = defineProps<{ uid: string }>()
 const router = useRouter()
 const { t } = useI18n()
 const { formatPointBytes } = useFormatters()
@@ -29,7 +29,6 @@ const messageForm = reactive({
   content: '',
 })
 
-const uid = computed(() => String(route.params.uid ?? ''))
 const displayName = computed(() =>
   profile.value?.anonymous
     ? t('common.anonymous')
@@ -59,7 +58,7 @@ function showPointRaw(value: string | null | undefined) {
 async function load() {
   loading.value = true
   try {
-    profile.value = await uiApi.publicProfile(uid.value)
+    profile.value = await uiApi.publicProfile(props.uid)
   } catch (error) {
     Message.error(errorMessage(error, t('common.loadFailed')))
   } finally {
@@ -74,6 +73,8 @@ function openMessage() {
 }
 
 async function sendMessage(): Promise<boolean> {
+  const recipient = profile.value
+  if (!messageVisible.value || !recipient?.canSendMessage || sending.value) return false
   if (!messageForm.subject.trim()) {
     Message.warning(t('publicProfile.messageSubjectRequired'))
     return false
@@ -85,7 +86,7 @@ async function sendMessage(): Promise<boolean> {
   sending.value = true
   try {
     const result = await uiApi.sendMessage(
-      uid.value,
+      recipient.id,
       messageForm.subject,
       messageForm.content,
     )
