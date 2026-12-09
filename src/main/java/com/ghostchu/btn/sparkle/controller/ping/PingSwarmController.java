@@ -1,6 +1,7 @@
 package com.ghostchu.btn.sparkle.controller.ping;
 
 import com.fasterxml.jackson.annotation.JsonProperty;
+import com.ghostchu.btn.sparkle.controller.ping.dto.BtnSwarm;
 import com.ghostchu.btn.sparkle.controller.ping.dto.BtnSwarmPeerPing;
 import com.ghostchu.btn.sparkle.entity.Userapp;
 import com.ghostchu.btn.sparkle.exception.AccessDeniedException;
@@ -56,17 +57,17 @@ public class PingSwarmController extends BasePingController {
                     + "Base64-encoded nonce in the X-BTN-PowID and X-BTN-PowSolution headers.",
             parameters = {
                     @Parameter(
-                        name = "X-BTN-PowID",
-                        in = ParameterIn.HEADER,
-                        description = "ID returned by GET /ping/captcha/createSession. Required when this capability enables proof of work.",
-                        schema = @Schema(type = "string"),
-                        example = "123e4567-e89b-42d3-a456-426614174000"),
+                            name = "X-BTN-PowID",
+                            in = ParameterIn.HEADER,
+                            description = "ID returned by GET /ping/captcha/createSession. Required when this capability enables proof of work.",
+                            schema = @Schema(type = "string"),
+                            example = "123e4567-e89b-42d3-a456-426614174000"),
                     @Parameter(
-                        name = "X-BTN-PowSolution",
-                        in = ParameterIn.HEADER,
-                        description = "Standard Base64 of the nonce bytes supplied with X-BTN-PowID.",
-                        schema = @Schema(type = "string"),
-                        example = "example")
+                            name = "X-BTN-PowSolution",
+                            in = ParameterIn.HEADER,
+                            description = "Standard Base64 of the nonce bytes supplied with X-BTN-PowID.",
+                            schema = @Schema(type = "string"),
+                            example = "example")
             })
     @ApiResponse(
             responseCode = "200",
@@ -88,36 +89,36 @@ public class PingSwarmController extends BasePingController {
     @PostMapping("/ping/syncSwarm")
     public ResponseEntity<@NotNull String> onSwarmSync(
             @io.swagger.v3.oas.annotations.parameters.RequestBody(
-                description = "Object with a swarms array of peer observations, with cumulative traffic counts and their increments in bytes.",
-                required = true,
-                content = @Content(
-                mediaType = "application/json",
-                schema = @Schema(implementation = BtnSwarmPeerPing.class),
-                examples = @ExampleObject(value = """
-                    {
-                      "swarms": [
-                        {
-                          "downloader": "Example downloader",
-                          "downloader_progress": 1.0,
-                          "first_time_seen": "2026-01-01T11:59:00Z",
-                          "from_peer_traffic": 1024,
-                          "from_peer_traffic_offset": 512,
-                          "last_time_seen": "2026-01-01T12:00:00Z",
-                          "peer_client_name": "Example client",
-                          "peer_id": "-EX0001-abcdefgh1234",
-                          "peer_ip": "2001:db8::1",
-                          "peer_last_flags": "I",
-                          "peer_port": 51413,
-                          "peer_progress": 0.7,
-                          "to_peer_traffic": 4096,
-                          "to_peer_traffic_offset": 1024,
-                          "torrent_identifier": "0123456789abcdef0123456789abcdef01234567",
-                          "torrent_is_private": false,
-                          "torrent_size": 1048576
-                        }
-                      ]
-                    }
-                    """)))
+                    description = "Object with a swarms array of peer observations, with cumulative traffic counts and their increments in bytes.",
+                    required = true,
+                    content = @Content(
+                            mediaType = "application/json",
+                            schema = @Schema(implementation = BtnSwarmPeerPing.class),
+                            examples = @ExampleObject(value = """
+                                    {
+                                      "swarms": [
+                                        {
+                                          "downloader": "Example downloader",
+                                          "downloader_progress": 1.0,
+                                          "first_time_seen": "2026-01-01T11:59:00Z",
+                                          "from_peer_traffic": 1024,
+                                          "from_peer_traffic_offset": 512,
+                                          "last_time_seen": "2026-01-01T12:00:00Z",
+                                          "peer_client_name": "Example client",
+                                          "peer_id": "-EX0001-abcdefgh1234",
+                                          "peer_ip": "2001:db8::1",
+                                          "peer_last_flags": "I",
+                                          "peer_port": 51413,
+                                          "peer_progress": 0.7,
+                                          "to_peer_traffic": 4096,
+                                          "to_peer_traffic_offset": 1024,
+                                          "torrent_identifier": "0123456789abcdef0123456789abcdef01234567",
+                                          "torrent_is_private": false,
+                                          "torrent_size": 1048576
+                                        }
+                                      ]
+                                    }
+                                    """)))
             @RequestBody BtnSwarmPeerPing ping
     ) throws UserApplicationNotFoundException, UserApplicationBannedException, AccessDeniedException, PowCaptchaFailureException {
         if (configService.booleanValue("syncSwarm", "powCaptcha")
@@ -131,6 +132,10 @@ public class PingSwarmController extends BasePingController {
         swarms.removeIf(swarm -> {
             if (!isAcceptablePublicIp(swarm.getPeerIp())) {
                 log.debug("Reject swarm peer with unacceptable IP: {}", swarm.getPeerIp());
+                return true;
+            }
+            if (!isAcceptableSwarm(swarm)) {
+                log.debug("Reject swarm peer with unaccaptable data: {}", swarm);
                 return true;
             }
             swarm.setDownloader(sanitizeU0(swarm.getDownloader()));
@@ -149,6 +154,26 @@ public class PingSwarmController extends BasePingController {
                 swarms.stream().map(ban -> Pair.of(ban.getPeerId(), ban.getClientName())).toList()
         );
         return ResponseEntity.status(200).build();
+    }
+
+    @SuppressWarnings("RedundantIfStatement")
+    private boolean isAcceptableSwarm(BtnSwarm swarm) {
+        // 检查 PeerId 是否有效
+        if (swarm.getPeerId() != null && !swarm.getPeerId().isBlank())
+            return true;
+        // 检查 ClientName 是否有效
+        if (swarm.getClientName() != null && !swarm.getClientName().isBlank())
+            return true;
+        // 检查有任何流量
+        if (swarm.getToPeerTraffic() > 0 || swarm.getFromPeerTraffic() > 0)
+            return true;
+        // 或者是 offset
+        if (swarm.getToPeerTrafficOffset() > 0 || swarm.getFromPeerTrafficOffset() > 0)
+            return true;
+        // 检查有任何进度
+        if (swarm.getPeerProgress() > 0)
+            return true;
+        return false; // 如果没有任何有效信息，则认为不接受
     }
 
     @Component
