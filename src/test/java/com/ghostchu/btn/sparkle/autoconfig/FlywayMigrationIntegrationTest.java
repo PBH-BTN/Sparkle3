@@ -396,6 +396,11 @@ class FlywayMigrationIntegrationTest {
         assertTrue(jdbc.queryForObject("SELECT last_seen >= ? FROM user_career_events", Boolean.class, upgradeStart));
         assertTrue(jdbc.queryForObject("SELECT last_seen >= ? FROM user_lifetime_traffic_checkpoint", Boolean.class, upgradeStart));
         assertTrue(jdbc.queryForObject("SELECT last_observed_at IS NULL FROM user_lifetime_traffic_checkpoint", Boolean.class));
+        assertEquals(0, jdbc.queryForObject("""
+                SELECT count(*) FROM information_schema.columns
+                WHERE table_schema='public' AND table_name='user_lifetime_traffic_checkpoint'
+                  AND column_name IN ('upload_delta','download_delta')
+                """, Integer.class));
         assertEquals(2, jdbc.queryForObject("""
                 SELECT count(*) FROM pg_index WHERE indisvalid AND indexrelid IN
                 ('user_career_events_expiry_idx'::regclass,'user_lifetime_traffic_checkpoint_expiry_idx'::regclass)
@@ -1811,7 +1816,7 @@ class FlywayMigrationIntegrationTest {
                 .locations("classpath:db/migration").validateOnMigrate(true).load();
         latest.migrate();
         latest.validate();
-        assertEquals("96", latest.info().current().getVersion().getVersion());
+        assertEquals("97", latest.info().current().getVersion().getVersion());
         try (var connection = connect(url, username, password);
              var statement = connection.createStatement()) {
             try (var result = statement.executeQuery("""

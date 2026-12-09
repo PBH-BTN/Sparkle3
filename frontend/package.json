@@ -9,6 +9,7 @@
     "build": "node scripts/check-task-translations.mjs && node scripts/check-admin-migration.mjs && vue-tsc --noEmit && vite build",
     "typecheck": "node scripts/check-task-translations.mjs && node scripts/check-admin-migration.mjs && vue-tsc --noEmit",
     "preview": "vite preview",
+    "test:public-profile": "pnpm run build && node --test scripts/public-profile.test.mjs",
     "test:admin": "node scripts/check-admin-migration.mjs && node scripts/test-admin-browser.mjs && node scripts/test-admin-forms.mjs"
   },
   "dependencies": {

@@ -115,7 +115,7 @@ onBeforeUnmount(() => {
     <LoginView v-else-if="showLogin" />
 
     <AppLayout v-else-if="session.authenticated">
-      <router-view v-if="canRenderRoute" />
+      <router-view v-if="canRenderRoute" :key="route.name === 'public-profile' ? route.path : undefined" />
     </AppLayout>
 
     <LoginView v-else />

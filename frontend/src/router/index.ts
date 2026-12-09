@@ -78,6 +78,7 @@ const router = createRouter({
     {
       path: '/user/profile/:uid',
       name: 'public-profile',
+      props: true,
       component: () => import('@/views/PublicProfileView.vue'),
     },
     {
