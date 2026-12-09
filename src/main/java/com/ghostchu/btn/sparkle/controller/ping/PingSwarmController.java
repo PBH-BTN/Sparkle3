@@ -159,10 +159,10 @@ public class PingSwarmController extends BasePingController {
     @SuppressWarnings("RedundantIfStatement")
     private boolean isAcceptableSwarm(BtnSwarm swarm) {
         // 检查 PeerId 是否有效
-        if (swarm.getPeerId() != null && !swarm.getPeerId().isBlank())
+        if (swarm.getPeerId() != null && !swarm.getPeerId().isBlank() && !"N/A".equalsIgnoreCase(swarm.getPeerId()))
             return true;
         // 检查 ClientName 是否有效
-        if (swarm.getClientName() != null && !swarm.getClientName().isBlank())
+        if (swarm.getClientName() != null && !swarm.getClientName().isBlank() && !"N/A".equalsIgnoreCase(swarm.getClientName()))
             return true;
         // 检查有任何流量
         if (swarm.getToPeerTraffic() > 0 || swarm.getFromPeerTraffic() > 0)
