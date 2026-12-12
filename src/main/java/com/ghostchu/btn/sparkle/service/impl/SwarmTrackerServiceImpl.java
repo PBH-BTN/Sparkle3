@@ -6,6 +6,7 @@ import com.baomidou.mybatisplus.core.metadata.IPage;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
 import com.ghostchu.btn.sparkle.controller.ping.dto.BtnSwarm;
+import com.ghostchu.btn.sparkle.controller.ui.swarmtracker.dto.SwarmTrackerQueryDto;
 import com.ghostchu.btn.sparkle.entity.SwarmTracker;
 import com.ghostchu.btn.sparkle.entity.SwarmTrafficDelta;
 import com.ghostchu.btn.sparkle.constants.PointCategory;
@@ -31,12 +32,17 @@ import lombok.extern.slf4j.Slf4j;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
+import org.springframework.web.server.ResponseStatusException;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
 
+import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.net.InetAddress;
+import java.time.format.DateTimeParseException;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.time.temporal.ChronoUnit;
@@ -45,6 +51,9 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+
+import static com.ghostchu.btn.sparkle.controller.ui.dto.TextMatchMode.CONTAINS;
+import static com.ghostchu.btn.sparkle.service.impl.PeerRecordFilters.Text;
 
 /**
  * <p>
@@ -364,65 +373,39 @@ public class SwarmTrackerServiceImpl extends ServiceImpl<SwarmTrackerMapper, Swa
 //    }
 
     @Override
-    public @NotNull IPage<SwarmTracker> querySwarmTracker(
-            @Nullable Long torrentId,
-            @Nullable String peerIp,
-            @Nullable Integer peerPort,
-            @Nullable String peerId,
-            @Nullable String peerClientName,
-            @Nullable Double peerProgress,
-            @Nullable Long fromPeerTraffic,
-            @Nullable Long toPeerTraffic,
-            @Nullable String flags,
-            @Nullable OffsetDateTime firstTimeSeenAfter,
-            @Nullable OffsetDateTime lastTimeSeenAfter,
-            @Nullable Double userProgress,
-            @Nullable String sortBy,
-            @Nullable String sortOrder,
-            @NotNull Page<SwarmTracker> page) {
-
-        boolean hasSearchConditions = hasSearchConditions(torrentId, peerIp, peerPort, peerId, peerClientName,
-                peerProgress, fromPeerTraffic, toPeerTraffic, flags, firstTimeSeenAfter, lastTimeSeenAfter, userProgress);
-        // Disable count query if there are no search conditions to improve performance
-        if (!hasSearchConditions) {
-            page.setSearchCount(false);
+    public @NotNull IPage<SwarmTracker> querySwarmTracker(@NotNull SwarmTrackerQueryDto query,
+                                                         @Nullable Long resolvedInfoHashId,
+                                                         @NotNull Page<SwarmTracker> page) {
+        var wrapper = buildQuery(query, resolvedInfoHashId);
+        page.setSearchCount(!wrapper.isEmptyOfNormal());
+        if (query.getPeerIp() != null && !query.getPeerIp().isBlank()) {
+            // PostgreSQL's network containment operator is unsupported by the count optimizer.
+            page.setOptimizeCountSql(false);
         }
-
-        if (peerIp != null && !peerIp.isBlank()) {
-            page.setOptimizeCountSql(false); // workarond for c.b.m.e.p.i.PaginationInnerInterceptor   : optimize this sql to a count sql has exception, sql:"SELECT  id,userapps_id,user_downloader,torrent_id,peer_ip,peer_port,peer_id,peer_client_name,peer_progress,from_peer_traffic,to_peer_traffic,from_peer_traffic_offset,to_peer_traffic_offset,flags,first_time_seen,last_time_seen,user_progress  FROM swarm_tracker      WHERE  (last_time_seen >= ? AND peer_ip <<= ?::inet) ORDER BY last_time_seen DESC", exception java.util.concurrent.ExecutionException: net.sf.jsqlparser.parser.ParseException: Encountered unexpected token: "<<" "<<" at line 1, column 306. Was expecting one of: ")"
-            page.setOptimizeJoinOfCountSql(false);
-        }
-
-
-        return this.baseMapper.selectPage(page, buildQuery(torrentId, peerIp, peerPort, peerId, peerClientName,
-                peerProgress, fromPeerTraffic, toPeerTraffic, flags, firstTimeSeenAfter, lastTimeSeenAfter,
-                userProgress, sortBy, sortOrder));
+        return this.baseMapper.selectPage(page, wrapper);
     }
 
-    public static QueryWrapper<SwarmTracker> buildQuery(Long torrentId, String peerIp, Integer peerPort,
-                                                        String peerId, String peerClientName, Double peerProgress,
-                                                        Long fromPeerTraffic, Long toPeerTraffic, String flags,
-                                                        OffsetDateTime firstTimeSeenAfter, OffsetDateTime lastTimeSeenAfter,
-                                                        Double userProgress, String sortBy, String sortOrder) {
-        QueryWrapper<SwarmTracker> wrapper = new QueryWrapper<>();
-        // 添加查询条件
-        wrapper.eq(torrentId != null, "torrent_id", torrentId)
-                .eq(peerPort != null, "peer_port", peerPort)
-                .like(peerId != null && !peerId.isBlank(), "peer_id", peerId)
-                .like(peerClientName != null && !peerClientName.isBlank(), "peer_client_name", peerClientName)
-                .eq(peerProgress != null, "peer_progress", peerProgress)
-                .ge(fromPeerTraffic != null, "from_peer_traffic", fromPeerTraffic)
-                .ge(toPeerTraffic != null, "to_peer_traffic", toPeerTraffic)
-                .like(flags != null && !flags.isBlank(), "flags", flags)
-                .ge(firstTimeSeenAfter != null, "first_time_seen", firstTimeSeenAfter)
-                .ge(lastTimeSeenAfter != null, "last_time_seen", lastTimeSeenAfter)
-                .eq(userProgress != null, "user_progress", userProgress);
-
-        if (peerIp != null && !peerIp.isBlank()) {
-            wrapper.apply("peer_ip <<= {0}::inet", peerIp);
+    public static QueryWrapper<SwarmTracker> buildQuery(SwarmTrackerQueryDto query, Long resolvedInfoHashId) {
+        var wrapper = new QueryWrapper<SwarmTracker>();
+        PeerRecordFilters.address(wrapper, query.getPeerIp(), query.getPeerPort(), query.getTorrentId());
+        GeoIpPredicates.apply(wrapper, query.getGeoIp());
+        wrapper.eq(resolvedInfoHashId != null, "torrent_id", resolvedInfoHashId);
+        Text.PEER_ID.match(wrapper, query.getPeerId(), query.getPeerIdMatchMode(), CONTAINS);
+        Text.CLIENT_NAME.match(wrapper, query.getPeerClientName(), query.getPeerClientNameMatchMode(), CONTAINS);
+        Text.FLAGS.match(wrapper, query.getFlags(), null, CONTAINS);
+        progress(wrapper, "peer_progress", query.getPeerProgress(), query.getPeerProgressMin(), query.getPeerProgressMax());
+        progress(wrapper, "user_progress", query.getUserProgress(), query.getUserProgressMin(), query.getUserProgressMax());
+        if ((query.getFromPeerTraffic() != null && query.getFromPeerTraffic() < 0)
+                || (query.getToPeerTraffic() != null && query.getToPeerTraffic() < 0)) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "peer_filter_number_invalid");
         }
+        wrapper.ge(query.getFromPeerTraffic() != null, "from_peer_traffic", query.getFromPeerTraffic())
+                .ge(query.getToPeerTraffic() != null, "to_peer_traffic", query.getToPeerTraffic());
+        observed(wrapper, "first_time_seen", query.getFirstTimeSeenAfter(), query.getFirstTimeSeenBefore());
+        observed(wrapper, "last_time_seen", query.getLastTimeSeenAfter(), query.getLastTimeSeenBefore());
 
-        // 添加排序
+        String sortBy = query.getSortBy();
+        String sortOrder = query.getSortOrder();
         String sort = sortBy != null && SORTABLE_FIELDS.contains(sortBy) ? sortBy : "last_time_seen";
         String order = (sortOrder != null && !sortOrder.isBlank()) ? sortOrder : "desc";
         if ("desc".equalsIgnoreCase(order)) {
@@ -453,34 +436,43 @@ public class SwarmTrackerServiceImpl extends ServiceImpl<SwarmTrackerMapper, Swa
         return this.baseMapper.countTimeStatistics();
     }
 
-    /**
-     * Check if the query has any search conditions (excluding pagination and sorting)
-     */
-    private boolean hasSearchConditions(
-            @Nullable Long torrentId,
-            @Nullable String peerIp,
-            @Nullable Integer peerPort,
-            @Nullable String peerId,
-            @Nullable String peerClientName,
-            @Nullable Double peerProgress,
-            @Nullable Long fromPeerTraffic,
-            @Nullable Long toPeerTraffic,
-            @Nullable String flags,
-            @Nullable OffsetDateTime firstTimeSeenAfter,
-            @Nullable OffsetDateTime lastTimeSeenAfter,
-            @Nullable Double userProgress) {
-        return torrentId != null
-                || (peerIp != null && !peerIp.isBlank())
-                || peerPort != null
-                || (peerId != null && !peerId.isBlank())
-                || (peerClientName != null && !peerClientName.isBlank())
-                || peerProgress != null
-                || fromPeerTraffic != null
-                || toPeerTraffic != null
-                || (flags != null && !flags.isBlank())
-                || firstTimeSeenAfter != null
-                || lastTimeSeenAfter != null
-                || userProgress != null;
+    // A displayed hundredth of a percent covers a half-open interval of stored fractions.
+    private static final BigDecimal HALF_STEP = new BigDecimal("0.00005");
+
+    private static void progress(QueryWrapper<SwarmTracker> wrapper, String column, Double exact, Double min, Double max) {
+        if (invalidProgress(exact) || invalidProgress(min) || invalidProgress(max) || (min != null && max != null && min > max)) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "peer_filter_range_invalid");
+        }
+        wrapper.eq(exact != null, column, exact);
+        if (min != null) {
+            var lower = BigDecimal.valueOf(min).setScale(4, RoundingMode.HALF_UP).subtract(HALF_STEP);
+            wrapper.ge(column, lower.max(BigDecimal.ZERO).doubleValue());
+        }
+        if (max != null) {
+            var upper = BigDecimal.valueOf(max).setScale(4, RoundingMode.HALF_UP).add(HALF_STEP);
+            if (upper.compareTo(BigDecimal.ONE) > 0) {
+                wrapper.le(column, 1.0);
+            } else {
+                wrapper.lt(column, upper.doubleValue());
+            }
+        }
+    }
+
+    private static boolean invalidProgress(Double value) {
+        return value != null && (!Double.isFinite(value) || value < 0 || value > 1);
+    }
+
+    private static void observed(QueryWrapper<SwarmTracker> wrapper, String column, String after, String before) {
+        try {
+            OffsetDateTime from = after == null || after.isBlank() ? null : OffsetDateTime.parse(after.strip());
+            OffsetDateTime to = before == null || before.isBlank() ? null : OffsetDateTime.parse(before.strip());
+            if (from != null && to != null && from.isAfter(to)) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "peer_filter_range_invalid");
+            }
+            wrapper.ge(from != null, column, from).le(to != null, column, to);
+        } catch (DateTimeParseException invalid) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "peer_filter_time_invalid");
+        }
     }
 
 }

@@ -13,6 +13,7 @@ import com.baomidou.mybatisplus.core.metadata.IPage;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.baomidou.mybatisplus.extension.service.IService;
 import com.ghostchu.btn.sparkle.controller.ping.dto.BtnSwarm;
+import com.ghostchu.btn.sparkle.controller.ui.swarmtracker.dto.SwarmTrackerQueryDto;
 import com.ghostchu.btn.sparkle.entity.SwarmTracker;
 import com.ghostchu.btn.sparkle.service.dto.PeerTrafficSummaryResultDto;
 import org.springframework.transaction.annotation.Propagation;
@@ -36,24 +37,9 @@ public interface ISwarmTrackerService extends IService<SwarmTracker> {
 
     @Nullable PeerTrafficSummaryResultDto sumPeerIpTraffic(@NotNull OffsetDateTime afterTimestamp, @NotNull String peerIp);
 
-
-
-    @NotNull IPage<SwarmTracker> querySwarmTracker(
-            @Nullable Long torrentId,
-            @Nullable String peerIp,
-            @Nullable Integer peerPort,
-            @Nullable String peerId,
-            @Nullable String peerClientName,
-            @Nullable Double peerProgress,
-            @Nullable Long fromPeerTraffic,
-            @Nullable Long toPeerTraffic,
-            @Nullable String flags,
-            @Nullable OffsetDateTime firstTimeSeenAfter,
-            @Nullable OffsetDateTime lastTimeSeenAfter,
-            @Nullable Double userProgress,
-            @Nullable String sortBy,
-            @Nullable String sortOrder,
-            @NotNull Page<SwarmTracker> page);
+    @NotNull IPage<SwarmTracker> querySwarmTracker(@NotNull SwarmTrackerQueryDto query,
+                                                   @Nullable Long resolvedInfoHashId,
+                                                   @NotNull Page<SwarmTracker> page);
 
     @Nullable UserSwarmStatisticTrafficResult fetchSwarmTrackerByIpInTimeRange(@NotNull String ip, @NotNull OffsetDateTime startAt, @NotNull OffsetDateTime endAt);
     @Nullable UserSwarmStatisticTrafficResult fetchSwarmTrackerByUserAppsInTimeRange(long userAppId, @NotNull OffsetDateTime startAt, @NotNull OffsetDateTime endAt);

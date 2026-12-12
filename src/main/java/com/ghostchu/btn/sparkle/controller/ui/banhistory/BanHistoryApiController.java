@@ -43,7 +43,7 @@ public class BanHistoryApiController {
         description = "Searches bans over the selected inclusive period, defaulting to the last seven days. The maximum range is three calendar months. The response includes the actual date bounds in appliedFilters. Without explicit filters, records are returned and total and pages are zero because the server skips counting.")
     @ApiResponse(responseCode = "200", description = "OK",
         useReturnTypeSchema = true)
-    @ApiResponse(responseCode = "400", description = "The JSON body is invalid or the ban time range is reversed or longer than three months.",
+    @ApiResponse(responseCode = "400", description = "Invalid filters or a reversed time range or one longer than three calendar months.",
             content = @Content(mediaType = "application/json", schema = @Schema(ref = "#/components/schemas/ApiError")))
     public BanHistoryPageResponse queryBanHistory(
             @io.swagger.v3.oas.annotations.parameters.RequestBody(required = true,
@@ -65,7 +65,7 @@ public class BanHistoryApiController {
         IPage<BanHistory> page = result.page();
         
         List<BanHistoryResponseDto> records = page.getRecords().stream()
-                .map(BanHistoryResponseDto::new)
+                .map(record -> new BanHistoryResponseDto(record, queryDto.isStringifyLongs()))
                 .toList();
         
         return new BanHistoryPageResponse(

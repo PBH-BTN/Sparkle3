@@ -45,6 +45,9 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 
+import static com.ghostchu.btn.sparkle.controller.ui.dto.TextMatchMode.PREFIX;
+import static com.ghostchu.btn.sparkle.service.impl.PeerRecordFilters.Text;
+
 /**
  * <p>
  * 服务实现类
@@ -229,8 +232,7 @@ public class BanHistoryServiceImpl extends ServiceImpl<BanHistoryMapper, BanHist
 
     @Override
     public @NotNull QueryResult queryBanHistory(@NotNull BanHistoryQueryDto queryDto) {
-        TimeRange range = resolveTimeRange(queryDto, OffsetDateTime.now(ZoneOffset.UTC));
-        QueryWrapper<BanHistory> queryWrapper = buildQuery(queryDto, range);
+        var query = prepareQuery(queryDto, OffsetDateTime.now(ZoneOffset.UTC));
         // Pagination
         int page = (queryDto.getPage() != null && queryDto.getPage() > 0) ? queryDto.getPage() : 1;
         int size = (queryDto.getSize() != null && queryDto.getSize() > 0)
@@ -239,26 +241,20 @@ public class BanHistoryServiceImpl extends ServiceImpl<BanHistoryMapper, BanHist
 
         Page<BanHistory> pageRequest = new Page<>(page, size);
 
-        // Disable count query if there are no search conditions to improve performance
-        if (!hasSearchConditions(queryDto)) {
-            pageRequest.setSearchCount(false);
-        }
-
-
+        pageRequest.setSearchCount(!queryDto.isSkipCount() && query.filtered());
         if (queryDto.getPeerIp() != null && !queryDto.getPeerIp().isBlank()) {
-            pageRequest.setOptimizeCountSql(false); // workarond for c.b.m.e.p.i.PaginationInnerInterceptor   : optimize this sql to a count sql has exception, sql:"SELECT  id,userapps_id,user_downloader,torrent_id,peer_ip,peer_port,peer_id,peer_client_name,peer_progress,from_peer_traffic,to_peer_traffic,from_peer_traffic_offset,to_peer_traffic_offset,flags,first_time_seen,last_time_seen,user_progress  FROM swarm_tracker      WHERE  (last_time_seen >= ? AND peer_ip <<= ?::inet) ORDER BY last_time_seen DESC", exception java.util.concurrent.ExecutionException: net.sf.jsqlparser.parser.ParseException: Encountered unexpected token: "<<" "<<" at line 1, column 306. Was expecting one of: ")"
-            pageRequest.setOptimizeJoinOfCountSql(false);
+            // The count optimizer cannot parse PostgreSQL's network containment operator.
+            pageRequest.setOptimizeCountSql(false);
         }
 
-
-        return new QueryResult(this.baseMapper.selectPage(pageRequest, queryWrapper), range);
+        return new QueryResult(this.baseMapper.selectPage(pageRequest, query.wrapper()), query.range());
     }
 
     public static QueryWrapper<BanHistory> buildQuery(BanHistoryQueryDto queryDto, OffsetDateTime now) {
-        return buildQuery(queryDto, resolveTimeRange(queryDto, now));
+        return prepareQuery(queryDto, now).wrapper();
     }
 
-    public static TimeRange resolveTimeRange(BanHistoryQueryDto queryDto, OffsetDateTime now) {
+    private static TimeRange resolveTimeRange(BanHistoryQueryDto queryDto, OffsetDateTime now) {
         OffsetDateTime populateTimeStart = Objects.requireNonNullElse(queryDto.getPopulateTimeStart(), now.minusDays(7));
         OffsetDateTime populateTimeEnd = Objects.requireNonNullElse(queryDto.getPopulateTimeEnd(), now);
 
@@ -272,18 +268,23 @@ public class BanHistoryServiceImpl extends ServiceImpl<BanHistoryMapper, BanHist
         return new TimeRange(populateTimeStart, populateTimeEnd);
     }
 
-    private static QueryWrapper<BanHistory> buildQuery(BanHistoryQueryDto queryDto, TimeRange range) {
-        QueryWrapper<BanHistory> queryWrapper = new QueryWrapper<>();
-        queryWrapper.ge("populate_time", range.populateTimeStart())
-                .le("populate_time", range.populateTimeEnd())
-                .eq(queryDto.getTorrentId() != null, "torrent_id", queryDto.getTorrentId())
-                .eq(queryDto.getPeerPort() != null, "peer_port", queryDto.getPeerPort())
-                .likeRight(queryDto.getPeerId() != null && !queryDto.getPeerId().isBlank(), "peer_id", queryDto.getPeerId())
-                .likeRight(queryDto.getPeerClientName() != null && !queryDto.getPeerClientName().isBlank(), "peer_client_name", queryDto.getPeerClientName())
-                .eq(queryDto.getModuleName() != null && !queryDto.getModuleName().isBlank(), "module_name", queryDto.getModuleName())
-                .likeRight(queryDto.getRule() != null && !queryDto.getRule().isBlank(), "rule", queryDto.getRule())
-                .likeRight(queryDto.getDescription() != null && !queryDto.getDescription().isBlank(), "description", queryDto.getDescription());
+    public record PreparedQuery(QueryWrapper<BanHistory> wrapper, TimeRange range, boolean filtered) {}
 
+    public static PreparedQuery prepareQuery(BanHistoryQueryDto queryDto, OffsetDateTime now) {
+        TimeRange range = resolveTimeRange(queryDto, now);
+        QueryWrapper<BanHistory> queryWrapper = new QueryWrapper<>();
+        queryWrapper.eq(queryDto.getModuleName() != null && !queryDto.getModuleName().isBlank(), "module_name", queryDto.getModuleName());
+        PeerRecordFilters.address(queryWrapper, queryDto.getPeerIp(), queryDto.getPeerPort(), queryDto.getTorrentId());
+        GeoIpPredicates.apply(queryWrapper, queryDto.getGeoIp());
+        Text.PEER_ID.match(queryWrapper, queryDto.getPeerId(), queryDto.getPeerIdMatchMode(), PREFIX);
+        Text.CLIENT_NAME.match(queryWrapper, queryDto.getPeerClientName(), queryDto.getPeerClientNameMatchMode(), PREFIX);
+        Text.RULE.match(queryWrapper, queryDto.getRule(), queryDto.getRuleMatchMode(), PREFIX);
+        Text.DESCRIPTION.match(queryWrapper, queryDto.getDescription(), queryDto.getDescriptionMatchMode(), PREFIX);
+
+        // The default seven-day window alone should not trigger a count.
+        boolean filtered = !queryWrapper.isEmptyOfNormal()
+                || queryDto.getPopulateTimeStart() != null || queryDto.getPopulateTimeEnd() != null;
+        queryWrapper.ge("populate_time", range.populateTimeStart()).le("populate_time", range.populateTimeEnd());
 
         // Sorting
         String requestedSort = queryDto.getSortBy();
@@ -298,26 +299,7 @@ public class BanHistoryServiceImpl extends ServiceImpl<BanHistoryMapper, BanHist
             queryWrapper.orderByDesc(sortBy);
         }
 
-        if (queryDto.getPeerIp() != null && !queryDto.getPeerIp().isBlank()) {
-            queryWrapper.apply("peer_ip <<= {0}::inet", queryDto.getPeerIp());
-        }
-        return queryWrapper;
-    }
-
-    /**
-     * Check if the query DTO has any search conditions (excluding pagination and sorting)
-     */
-    private boolean hasSearchConditions(@NotNull BanHistoryQueryDto queryDto) {
-        return queryDto.getPopulateTimeStart() != null
-                || queryDto.getPopulateTimeEnd() != null
-                || queryDto.getTorrentId() != null
-                || (queryDto.getPeerIp() != null && !queryDto.getPeerIp().isBlank())
-                || queryDto.getPeerPort() != null
-                || (queryDto.getPeerId() != null && !queryDto.getPeerId().isBlank())
-                || (queryDto.getPeerClientName() != null && !queryDto.getPeerClientName().isBlank())
-                || (queryDto.getModuleName() != null && !queryDto.getModuleName().isBlank())
-                || (queryDto.getRule() != null && !queryDto.getRule().isBlank())
-                || (queryDto.getDescription() != null && !queryDto.getDescription().isBlank());
+        return new PreparedQuery(queryWrapper, range, filtered);
     }
 
 
