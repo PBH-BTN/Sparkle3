@@ -1,0 +1,215 @@
+import assert from 'node:assert/strict'
+import { after, before, test } from 'node:test'
+import { chromium, expect } from '@playwright/test'
+import { preview } from 'vite'
+
+let server, browser, origin
+const dates = { populateTimeStart: '2026-06-01T00:00:00Z', populateTimeEnd: '2026-06-08T00:00:00Z' }
+const large = '9007199254740993'
+
+before(async () => {
+  server = await preview({ preview: { host: '127.0.0.1', port: 0 } })
+  origin = `http://127.0.0.1:${server.httpServer.address().port}`
+  browser = await chromium.launch()
+})
+after(async () => {
+  await browser?.close()
+  await server?.close()
+})
+
+async function open(t, path, locale = 'en-US') {
+  const page = await browser.newPage({ timezoneId: 'Asia/Shanghai', hasTouch: true })
+  t.after(() => page.close())
+  page.setDefaultTimeout(10000)
+  await page.addInitScript((language) => localStorage.setItem('sparkle-locale', language), locale)
+  const endpoint = `/api${path.replaceAll('-', '')}/query`
+  let failure
+  await page.route('**/*', (route) => {
+    const url = new URL(route.request().url())
+    if (url.origin !== origin) return route.abort()
+    if (!url.pathname.startsWith('/api/')) return route.continue()
+    if (url.pathname === '/api/ui/session') {
+      return route.fulfill({ json: {
+        authenticated: true, user: { id: '1', nickname: 'Viewer', roles: ['supporter'] }, navigation: [],
+      } })
+    }
+    if (url.pathname === endpoint) {
+      const { page: current, size } = route.request().postDataJSON()
+      if (failure) {
+        const message = failure
+        failure = undefined
+        return route.fulfill({ status: 400, json: { message } })
+      }
+      return route.fulfill({ json: {
+        current, size, total: 200, pages: Math.ceil(200 / size),
+        records: [{ id: 1, hash: 1, peerId: '-qB5070-', torrentId: large, peerGeoip: {
+          country: { iso: 'US' }, as: { number: 64512, network: { prefixLength: 24 } },
+        } }],
+        appliedFilters: path === '/banhistory' ? dates : undefined,
+      } })
+    }
+    if (url.pathname.endsWith('/options')) {
+      return route.fulfill({ json: { moduleNames: [], clientTypes: [], slotsAvailable: true, prompt: 'Export?' } })
+    }
+    if (url.pathname.includes('announcements')) return route.fulfill({ json: [] })
+    return route.fulfill({ json: { id: '1', enabled: false, records: [], count: 0 } })
+  })
+  await page.goto(origin + path)
+  const card = page.locator('.filter-card')
+  const table = page.locator('.table-card')
+  await expect(table.getByText('-qB5070-', { exact: true })).toBeVisible()
+  const field = (label) => card.locator('.arco-form-item').filter({ has: page.getByText(label, { exact: true }) })
+  const input = (label) => field(label).locator('input.arco-input')
+  async function submit(button = card.locator('button[type=submit]'), target = endpoint) {
+    const [response] = await Promise.all([
+      page.waitForResponse((res) => new URL(res.url()).pathname === target),
+      button.click(),
+    ])
+    return response.request().postDataJSON()
+  }
+  return { page, table, card, field, input, submit, fail: (message) => { failure = message } }
+}
+
+test('pagination, retry and export keep the submitted filters and effective date range', async (t) => {
+  const { page, card, table, input, submit, fail } = await open(t, '/banhistory')
+  await input('Peer ID').fill(' -qB ')
+  await input('Rule').fill('match')
+  await input('Description').fill('hit')
+  await input('Torrent ID').fill(large)
+  const first = await submit()
+  await input('Peer ID').fill('draft')
+  const second = await submit(table.locator('.arco-pagination-item').filter({ hasText: /^2$/ }))
+  assert.deepEqual(second, { ...first, page: 2, ...dates })
+  assert.equal(first.torrentId, large)
+  assert.equal(first.skipCount, undefined)
+  assert.equal(first.ruleMatchMode, 'CONTAINS')
+  assert.equal(first.descriptionMatchMode, 'CONTAINS')
+  fail('peer_filter_ip_invalid')
+  await submit(table.locator('.arco-pagination-item').filter({ hasText: /^3$/ }))
+  await expect(table.locator('.arco-alert')).toContainText('IP')
+  await expect(table.getByText('No ban records found')).toHaveCount(0)
+  const exportButton = card.getByRole('button', { name: 'Export' })
+  await expect(exportButton).toBeDisabled()
+  const retried = await submit(table.getByRole('button', { name: 'Retry' }))
+  assert.deepEqual(retried, { ...first, page: 3, ...dates })
+  await exportButton.click()
+  const exported = await submit(page.getByRole('button', { name: 'Start export' }), '/api/ui/exports')
+  const { page: _, size, stringifyLongs, ...expected } = retried
+  assert.equal(stringifyLongs, true)
+  assert.deepEqual(exported.filters, expected)
+})
+
+for (const path of ['/banhistory', '/client-discovery', '/swarm-tracker']) {
+  test(`${path} sends independent match modes only for populated filters`, async (t) => {
+    const { page, card, field, input, submit } = await open(t, path)
+    await input('Peer ID').fill(' -qB ')
+    await input('Client name').fill(' N/A ')
+    const first = await submit()
+    assert.equal(first.peerId, '-qB')
+    assert.equal(first.peerClientName, 'N/A')
+    assert.equal(first.peerIdMatchMode, 'PREFIX')
+    assert.equal(first.peerClientNameMatchMode, 'CONTAINS')
+    for (const [label, mode] of [['Peer ID', 'Contains'], ['Client name', 'Prefix']]) {
+      await field(label).locator('.arco-select').click()
+      await page.locator('.arco-select-dropdown:visible').getByText(mode, { exact: true }).click()
+      await expect(page.locator('.arco-select-dropdown:visible')).toHaveCount(0)
+    }
+    assert.deepEqual(await submit(), { ...first, peerIdMatchMode: 'CONTAINS', peerClientNameMatchMode: 'PREFIX' })
+    const reset = await submit(card.getByRole('button', { name: 'Reset' }))
+    assert.deepEqual(reset, {
+      page: 1, size: first.size, sortBy: first.sortBy, sortOrder: first.sortOrder,
+      ...(path !== '/client-discovery' && { stringifyLongs: true }),
+      ...(path === '/banhistory' && { skipCount: true }),
+    })
+    await expect(field('Peer ID').locator('.arco-select')).toContainText('Prefix')
+    await expect(field('Client name').locator('.arco-select')).toContainText('Contains')
+    await page.setViewportSize({ width: 375, height: 812 })
+    assert.ok(await card.evaluate((el) => el.scrollWidth <= el.clientWidth))
+  })
+}
+
+test('swarm filters keep byte counts, separate IDs from hashes and convert percentages', async (t) => {
+  const { field, input, submit, table, fail } = await open(t, '/swarm-tracker', 'zh-CN')
+  await input('种子 ID').fill(large)
+  await input('Info Hash').fill('a'.repeat(40))
+  await input('从 Peer 获取流量（≥）').fill(large)
+  await input('发送到 Peer 流量（≥）').fill('0')
+  await field('Peer 进度').locator('input').first().fill('0')
+  await field('Peer 进度').locator('input').last().fill('33.33')
+  await field('用户进度').locator('input').last().fill('100')
+  fail('peer_filter_range_invalid')
+  const body = await submit()
+  assert.equal(body.infoHash, 'a'.repeat(40))
+  assert.equal(body.torrentId, large)
+  assert.equal(body.fromPeerTraffic, large)
+  assert.equal(body.toPeerTraffic, '0')
+  assert.equal(body.peerProgressMin, 0)
+  assert.equal(body.peerProgressMax, 0.3333)
+  assert.equal(body.userProgressMax, 1)
+  assert.equal(body.userProgressMin, undefined)
+  await expect(table.locator('.arco-alert')).toContainText('范围')
+})
+
+test('reset clears integer validation errors', async (t) => {
+  const { card, field, input, submit } = await open(t, '/swarm-tracker')
+  await input('Torrent ID').fill('9223372036854775808')
+  await card.locator('button[type=submit]').click()
+  await expect(field('Torrent ID')).toContainText('whole number')
+  await submit(card.getByRole('button', { name: 'Reset' }))
+  await expect(field('Torrent ID')).not.toContainText('whole number')
+})
+
+test('swarm dates use both boundaries and convert local time to UTC', async (t) => {
+  const { page, field, submit } = await open(t, '/swarm-tracker')
+  for (const [label, day] of [['First seen', '01'], ['Last seen', '03']]) {
+    const inputs = field(label).locator('input')
+    await inputs.first().click()
+    await inputs.first().fill(`2026-06-${day} 10:20:30`)
+    await inputs.last().click()
+    await inputs.last().fill(`2026-06-${day} 12:34:56`)
+    const confirm = page.locator('.arco-picker-btn-confirm:visible')
+    await confirm.click()
+    await expect(confirm).toHaveCount(0)
+  }
+  const body = await submit()
+  assert.equal(body.firstTimeSeenAfter, '2026-06-01T02:20:30.000Z')
+  assert.equal(body.firstTimeSeenBefore, '2026-06-01T04:34:56.000Z')
+  assert.equal(body.lastTimeSeenAfter, '2026-06-03T02:20:30.000Z')
+  assert.equal(body.lastTimeSeenBefore, '2026-06-03T04:34:56.000Z')
+  await page.setViewportSize({ width: 375, height: 812 })
+  await field('First seen').locator('input').first().click()
+  const popup = page.locator('.arco-picker-range-container:visible')
+  await expect(popup).toBeVisible()
+  const bounds = await popup.boundingBox()
+  assert.ok(bounds.x >= 0 && bounds.x + bounds.width <= 375)
+})
+
+for (const path of ['/banhistory', '/swarm-tracker']) {
+  test(`${path} combines GeoIP filters and exports the submitted values`, async (t) => {
+    const { page, card, input, submit, table } = await open(t, path)
+    await table.getByText('US', { exact: true }).hover()
+    await expect(page.locator('.arco-popover-content')).toContainText('64512')
+    await card.getByText('GeoIP filters', { exact: true }).click()
+    await expect(card.locator('details input')).toHaveCount(14)
+    await input('Country code').fill(' US ')
+    await input('City name').fill('  ')
+    await input('ASN').fill('64512')
+    await input('ISP').fill('N/A')
+    const first = await submit()
+    assert.deepEqual(first.geoIp, { countryIso: 'US', asNumber: '64512', isp: 'N/A' })
+    assert.equal(first.skipCount, undefined)
+    await input('ASN').fill('64513')
+    const second = await submit(table.locator('.arco-pagination-item').filter({ hasText: /^2$/ }))
+    assert.deepEqual(second.geoIp, first.geoIp)
+    await card.getByRole('button', { name: 'Export' }).click()
+    const exported = await submit(page.getByRole('button', { name: 'Start export' }), '/api/ui/exports')
+    assert.deepEqual(exported.filters.geoIp, first.geoIp)
+    const reset = await submit(card.getByRole('button', { name: 'Reset' }))
+    assert.equal(reset.geoIp, undefined)
+    await expect(input('ASN')).toHaveValue('')
+    await page.setViewportSize({ width: 375, height: 812 })
+    assert.ok(await card.evaluate((el) => el.scrollWidth <= el.clientWidth))
+    await table.getByText('US', { exact: true }).tap()
+    await expect(page.locator('.arco-popover-content:visible')).toContainText('64512')
+  })
+}

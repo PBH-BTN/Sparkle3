@@ -592,11 +592,17 @@ export interface PageResponse<T, Q = never> {
   pages: number
 }
 
+export type GeoIpField = 'countryIso' | 'countryName' | 'cityIso' | 'cityName'
+  | 'cnProvince' | 'cnCity' | 'cnDistricts' | 'asNumber' | 'asOrganization'
+  | 'asIpAddress' | 'asNetworkAddress' | 'asNetworkPrefixLength' | 'isp' | 'netType'
+
+export type GeoIpFilter = Partial<Record<GeoIpField, string>>
+
 export interface BanHistoryRecord {
   id: number
   populateTime: string
   userappId: number | null
-  torrentId: number | null
+  torrentId: string | null
   peerIp: string | null
   peerPort: number | null
   peerId: string | null
@@ -606,37 +612,60 @@ export interface BanHistoryRecord {
   peerGeoip: {
     city?: {
       name?: string
+      iso?: number
       cnProvince?: string
       cnCity?: string
+      cnDistricts?: string
     }
     country?: {
       name?: string
       iso?: string
     }
+    as?: {
+      number?: number
+      organization?: string
+      ipAddress?: string
+      network?: {
+        ipAddress?: string
+        prefixLength?: number
+      }
+    }
     network?: {
       isp?: string
+      netType?: string
     }
   } | null
   reporterProgress: number | null
-  toPeerTraffic: number | null
-  fromPeerTraffic: number | null
+  toPeerTraffic: string | null
+  fromPeerTraffic: string | null
   moduleName: string | null
   rule: string | null
   description: string | null
   structuredData: Record<string, unknown> | null
 }
 
-export interface BanHistoryQuery {
+export type PeerTextMatchMode = 'PREFIX' | 'CONTAINS'
+
+interface PeerTextQuery {
+  peerId?: string
+  peerIdMatchMode?: PeerTextMatchMode
+  peerClientName?: string
+  peerClientNameMatchMode?: PeerTextMatchMode
+}
+
+export interface BanHistoryQuery extends PeerTextQuery {
+  geoIp?: GeoIpFilter
+  skipCount?: boolean
   populateTimeStart?: string
   populateTimeEnd?: string
-  torrentId?: number
+  torrentId?: string
   peerIp?: string
   peerPort?: number
-  peerId?: string
-  peerClientName?: string
   moduleName?: string
   rule?: string
+  ruleMatchMode?: PeerTextMatchMode
   description?: string
+  descriptionMatchMode?: PeerTextMatchMode
   page: number
   size: number
   sortBy: string
@@ -657,9 +686,7 @@ export interface ClientDiscoveryRecord {
   clientSemver: string | null
 }
 
-export interface ClientDiscoveryQuery {
-  peerId?: string
-  peerClientName?: string
+export interface ClientDiscoveryQuery extends PeerTextQuery {
   clientType?: string
   clientSemver?: string
   page: number
@@ -674,31 +701,38 @@ export interface ClientDiscoveryOptions {
 
 export interface SwarmTrackerRecord {
   id: number
-  torrentId: number
+  torrentId: string
   peerIp: string | null
+  peerGeoip: BanHistoryRecord['peerGeoip']
   peerPort: number | null
   peerId: string | null
   peerClientName: string | null
   peerProgress: number | null
-  fromPeerTraffic: number | null
-  toPeerTraffic: number | null
+  fromPeerTraffic: string | null
+  toPeerTraffic: string | null
   flags: string | null
   firstTimeSeen: string
   lastTimeSeen: string
   userProgress: number | null
 }
 
-export interface SwarmTrackerQuery {
+export interface SwarmTrackerQuery extends PeerTextQuery {
+  geoIp?: GeoIpFilter
   infoHash?: string
+  torrentId?: string
   peerIp?: string
   peerPort?: number
-  peerId?: string
-  peerClientName?: string
-  peerProgress?: number
-  fromPeerTraffic?: number
-  toPeerTraffic?: number
+  peerProgressMin?: number
+  peerProgressMax?: number
+  fromPeerTraffic?: string
+  toPeerTraffic?: string
   flags?: string
-  userProgress?: number
+  firstTimeSeenAfter?: string
+  firstTimeSeenBefore?: string
+  lastTimeSeenAfter?: string
+  lastTimeSeenBefore?: string
+  userProgressMin?: number
+  userProgressMax?: number
   page: number
   size: number
   sortBy: string

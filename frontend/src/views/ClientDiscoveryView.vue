@@ -4,6 +4,7 @@ import { useI18n } from 'vue-i18n'
 import type { TableColumnData } from '@arco-design/web-vue'
 import { IconRefresh, IconSearch } from '@arco-design/web-vue/es/icon'
 import PageHeader from '@/components/PageHeader.vue'
+import PeerTextInput from '@/components/PeerTextInput.vue'
 import DataExportButton from '@/components/DataExportButton.vue'
 import EmptyState from '@/components/EmptyState.vue'
 import TablePager from '@/components/TablePager.vue'
@@ -11,23 +12,23 @@ import { historyApi } from '@/api'
 import type { ClientDiscoveryQuery, ClientDiscoveryRecord } from '@/api/types'
 import { usePagedQuery } from '@/composables/usePagedQuery'
 import { useFormatters } from '@/utils/format'
+import { defaultPeerText, peerTextFilters } from '@/utils/peerRecords'
 
 const { t } = useI18n()
 const { formatDate } = useFormatters()
 const clientTypes = ref<string[]>([])
-const form = reactive({
-  peerId: '',
-  peerClientName: '',
+const defaults = {
+  ...defaultPeerText(),
   clientType: '',
   clientSemver: '',
-})
+}
+const form = reactive({ ...defaults })
 
 type Filters = Omit<ClientDiscoveryQuery, 'page' | 'size' | 'sortBy' | 'sortOrder'>
 
 function buildQuery(): Filters {
   return {
-    peerId: form.peerId.trim() || undefined,
-    peerClientName: form.peerClientName.trim() || undefined,
+    ...peerTextFilters(form),
     clientType: form.clientType || undefined,
     clientSemver: form.clientSemver.trim() || undefined,
   }
@@ -43,7 +44,8 @@ const {
   pageSize,
   total,
   search,
-  run,
+  failure,
+  retry,
   changePage,
   changePageSize,
   changeSort,
@@ -92,17 +94,14 @@ const columns = computed<TableColumnData[]>(() => [
 ])
 
 function reset() {
-  form.peerId = ''
-  form.peerClientName = ''
-  form.clientType = ''
-  form.clientSemver = ''
+  Object.assign(form, defaults)
   search()
 }
 
 onMounted(async () => {
   const [optionsResult] = await Promise.allSettled([
     historyApi.clientDiscoveryOptions(),
-    run(),
+    search(),
   ])
   if (optionsResult.status === 'fulfilled') {
     clientTypes.value = optionsResult.value.clientTypes
@@ -121,22 +120,13 @@ onMounted(async () => {
       <a-form :model="form" layout="vertical" @submit="submitSearch">
         <a-row :gutter="16">
           <a-col :xs="24" :sm="12" :lg="6">
-            <a-form-item :label="t('clientDiscovery.peerId')">
-              <a-input
-                v-model="form.peerId"
-                :placeholder="t('clientDiscovery.fuzzyHint')"
-                allow-clear
-              />
-            </a-form-item>
+            <PeerTextInput v-model="form.peerId" v-model:mode="form.peerIdMatchMode" :label="t('clientDiscovery.peerId')" />
           </a-col>
           <a-col :xs="24" :sm="12" :lg="6">
-            <a-form-item :label="t('clientDiscovery.peerClientName')">
-              <a-input
-                v-model="form.peerClientName"
-                :placeholder="t('clientDiscovery.fuzzyHint')"
-                allow-clear
-              />
-            </a-form-item>
+            <PeerTextInput
+              v-model="form.peerClientName" v-model:mode="form.peerClientNameMatchMode"
+              :label="t('clientDiscovery.peerClientName')"
+            />
           </a-col>
           <a-col :xs="24" :sm="12" :lg="6">
             <a-form-item :label="t('clientDiscovery.clientType')">
@@ -181,7 +171,12 @@ onMounted(async () => {
     </a-card>
 
     <a-card class="surface-card table-card">
+      <a-alert v-if="failure" type="error">
+        {{ failure }}
+        <template #action><a-button size="small" @click="retry">{{ t('common.retry') }}</a-button></template>
+      </a-alert>
       <a-table
+        v-else
         :columns="columns"
         :data="records"
         :loading="loading"
@@ -213,6 +208,7 @@ onMounted(async () => {
         <template #foundAt="{ record }">{{ formatDate(record.foundAt) }}</template>
       </a-table>
       <TablePager
+        v-if="!failure"
         :current="page"
         :page-size="pageSize"
         :total="total"

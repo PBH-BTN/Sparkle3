@@ -13,6 +13,22 @@ export class ApiError extends Error {
   }
 }
 
+// The record pages display errors inline. Only known validation messages are safe to show.
+export function peerQueryError(error: unknown) {
+  if (error instanceof ApiError) {
+    if (error.status === 0) return i18n.global.t('common.networkError')
+    const { payload } = error
+    if (error.status === 400 && payload && typeof payload === 'object' && 'message' in payload) {
+      const code = payload.message
+      if (typeof code === 'string') {
+        const key = code.startsWith('ban_history_range_') ? `banHistory.${code}` : `peerFilters.${code}`
+        if (i18n.global.te(key)) return i18n.global.t(key)
+      }
+    }
+  }
+  return i18n.global.t('common.requestFailed')
+}
+
 function isJsonResponse(response: Response) {
   return response.headers.get('content-type')?.includes('application/json')
 }

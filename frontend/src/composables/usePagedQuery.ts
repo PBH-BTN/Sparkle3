@@ -1,8 +1,6 @@
 import { ref, shallowRef } from 'vue'
-import { useI18n } from 'vue-i18n'
-import { Message } from '@arco-design/web-vue'
+import { peerQueryError } from '@/api/http'
 import type { PageResponse } from '@/api/types'
-import { errorMessage } from '@/utils/format'
 
 interface PageParameters {
   page: number
@@ -22,9 +20,9 @@ export function usePagedQuery<T, Q extends Record<string, unknown>>(
   buildQuery: () => Q,
   options: PagedQueryOptions,
 ) {
-  const { t } = useI18n()
   const records = ref<T[]>([])
   const loading = ref(false)
+  const failure = ref('')
   const page = ref(1)
   const pageSize = ref(options.pageSize ?? 20)
   const total = ref(0)
@@ -35,17 +33,23 @@ export function usePagedQuery<T, Q extends Record<string, unknown>>(
   const appliedQuery = shallowRef<(Q & Pick<PageParameters, 'sortBy' | 'sortOrder'>) | null>(null)
 
   const canExport = ref(false)
+  // Only a new search reads the form. Navigation and retry reuse the submitted values.
+  let filters: Q
+  let explicitSearch = false
   let sequence = 0
 
-  async function run(explicitSearch = false) {
+  async function run() {
     const request = ++sequence
     loading.value = true
+    failure.value = ''
+    canExport.value = false
     try {
-      const query = { ...buildQuery(), sortBy: sortBy.value, sortOrder: sortOrder.value }
+      const query = { ...filters, sortBy: sortBy.value, sortOrder: sortOrder.value }
       const result = await fetcher({ ...query, page: page.value, size: pageSize.value })
       if (request !== sequence) return
+      if (result.appliedFilters) filters = { ...filters, ...result.appliedFilters }
       appliedQuery.value = { ...query, ...result.appliedFilters }
-      if (explicitSearch) canExport.value = true
+      canExport.value = explicitSearch
       records.value = result.records
       total.value = result.total
       pages.value = result.pages
@@ -55,27 +59,25 @@ export function usePagedQuery<T, Q extends Record<string, unknown>>(
       }
     } catch (error) {
       if (request !== sequence) return
-      canExport.value = false
       appliedQuery.value = null
       records.value = []
       total.value = 0
       pages.value = 0
-      Message.error(errorMessage(error, t('common.requestFailed')))
+      failure.value = peerQueryError(error)
     } finally {
       if (request === sequence) loading.value = false
     }
   }
 
-  async function search() {
-    canExport.value = false
+  async function search(manual = false) {
+    filters = buildQuery()
+    explicitSearch = manual
     page.value = 1
     await run()
   }
 
   async function submitSearch() {
-    canExport.value = false
-    page.value = 1
-    await run(true)
+    await search(true)
   }
 
   async function changePage(nextPage: number) {
@@ -90,9 +92,8 @@ export function usePagedQuery<T, Q extends Record<string, unknown>>(
   }
 
   async function changeSort(dataIndex: string, direction: string) {
-    if (!direction) return
-    sortBy.value = dataIndex
-    sortOrder.value = direction === 'ascend' ? 'asc' : 'desc'
+    sortBy.value = direction ? dataIndex : options.sortBy
+    sortOrder.value = direction ? (direction === 'ascend' ? 'asc' : 'desc') : (options.sortOrder ?? 'desc')
     page.value = 1
     await run()
   }
@@ -103,13 +104,14 @@ export function usePagedQuery<T, Q extends Record<string, unknown>>(
     canExport,
     submitSearch,
     loading,
+    failure,
     page,
     pageSize,
     total,
     pages,
     sortBy,
     sortOrder,
-    run,
+    retry: run,
     search,
     changePage,
     changePageSize,

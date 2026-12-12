@@ -1,9 +1,79 @@
-import type { BanHistoryRecord } from '@/api/types'
+import type { BanHistoryRecord, GeoIpField, GeoIpFilter, PeerTextMatchMode } from '@/api/types'
+import type { FieldRule } from '@arco-design/web-vue'
+
+export function integerFilterRule(message: string): FieldRule<string> {
+  return {
+    validator(value, done) {
+      const digits = value?.trim()
+      if (!digits || (/^\d{1,19}$/.test(digits) && BigInt(digits) <= 9223372036854775807n)) {
+        done()
+      } else {
+        done(message)
+      }
+    },
+  }
+}
+
+export function defaultPeerText() {
+  return {
+    peerId: '',
+    peerIdMatchMode: 'PREFIX' as PeerTextMatchMode,
+    peerClientName: '',
+    peerClientNameMatchMode: 'CONTAINS' as PeerTextMatchMode,
+  }
+}
+
+export function peerTextFilters(form: ReturnType<typeof defaultPeerText>) {
+  const peerId = form.peerId.trim() || undefined
+  const peerClientName = form.peerClientName.trim() || undefined
+  return {
+    peerId,
+    peerIdMatchMode: peerId ? form.peerIdMatchMode : undefined,
+    peerClientName,
+    peerClientNameMatchMode: peerClientName ? form.peerClientNameMatchMode : undefined,
+  }
+}
+
+export type TimeRange = Array<number | string | Date>
+
+export function queryTime(value: TimeRange[number] | undefined) {
+  return value == null ? undefined : new Date(value).toISOString()
+}
 
 export function shortModuleName(name: string | null) {
   if (!name) return 'N/A'
   const prefix = 'com.ghostchu.peerbanhelper.module.impl.rule.'
   return name.startsWith(prefix) ? name.slice(prefix.length) : name
+}
+
+export function geoIpDetails(data: BanHistoryRecord['peerGeoip']) {
+  return {
+    countryIso: data?.country?.iso,
+    countryName: data?.country?.name,
+    cityIso: data?.city?.iso,
+    cityName: data?.city?.name,
+    cnProvince: data?.city?.cnProvince,
+    cnCity: data?.city?.cnCity,
+    cnDistricts: data?.city?.cnDistricts,
+    isp: data?.network?.isp,
+    netType: data?.network?.netType,
+    asNumber: data?.as?.number,
+    asOrganization: data?.as?.organization,
+    asIpAddress: data?.as?.ipAddress,
+    asNetworkAddress: data?.as?.network?.ipAddress,
+    asNetworkPrefixLength: data?.as?.network?.prefixLength,
+  } satisfies Record<GeoIpField, string | number | undefined>
+}
+
+export const geoIpFields = Object.keys(geoIpDetails(null)) as GeoIpField[]
+
+export function geoIpFilters(draft: GeoIpFilter) {
+  const filters: GeoIpFilter = {}
+  for (const key of geoIpFields) {
+    const value = draft[key]?.trim()
+    if (value) filters[key] = value
+  }
+  return Object.keys(filters).length ? filters : undefined
 }
 
 export function geoIp(record: Pick<BanHistoryRecord, 'peerGeoip'>) {

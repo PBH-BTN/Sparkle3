@@ -4,15 +4,20 @@ import { useI18n } from 'vue-i18n'
 import { useRouter } from 'vue-router'
 import type { LineSeriesOption } from 'echarts/charts'
 import type { EChartsCoreOption } from 'echarts/core'
-import type { TableColumnData } from '@arco-design/web-vue'
+import type { FormInstance, TableColumnData } from '@arco-design/web-vue'
 import { IconRefresh, IconSearch } from '@arco-design/web-vue/es/icon'
 import PageHeader from '@/components/PageHeader.vue'
+import GeoIpCell from '@/components/GeoIpCell.vue'
+import GeoIpFilters from '@/components/GeoIpFilters.vue'
+import PeerProgressRange from '@/components/PeerProgressRange.vue'
+import PeerTextInput from '@/components/PeerTextInput.vue'
 import DataExportButton from '@/components/DataExportButton.vue'
 import EmptyState from '@/components/EmptyState.vue'
 import EChart from '@/components/EChart.vue'
 import TablePager from '@/components/TablePager.vue'
 import { historyApi } from '@/api'
 import type {
+  GeoIpFilter,
   SwarmPeerInsightsResponse,
   SwarmTrackerQuery,
   SwarmTrackerRecord,
@@ -20,6 +25,7 @@ import type {
 import { usePagedQuery } from '@/composables/usePagedQuery'
 import { distributionPieOption, stackedAreaChartOption } from '@/utils/charts'
 import { useFormatters } from '@/utils/format'
+import { defaultPeerText, geoIpFilters, integerFilterRule, peerTextFilters, queryTime, type TimeRange } from '@/utils/peerRecords'
 
 const { t } = useI18n()
 const router = useRouter()
@@ -31,33 +37,51 @@ const {
 const insights = ref<SwarmPeerInsightsResponse | null>(null)
 const insightsLoading = ref(false)
 const insightDays = ref(7)
-const form = reactive({
+const defaults = {
+  torrentId: '',
   infoHash: '',
   peerIp: '',
   peerPort: undefined as number | undefined,
-  peerId: '',
-  peerClientName: '',
-  peerProgress: undefined as number | undefined,
-  fromPeerTraffic: undefined as number | undefined,
-  toPeerTraffic: undefined as number | undefined,
+  ...defaultPeerText(),
+  peerProgressMin: undefined as number | undefined,
+  peerProgressMax: undefined as number | undefined,
+  fromPeerTraffic: '',
+  toPeerTraffic: '',
   flags: '',
-  userProgress: undefined as number | undefined,
-})
+  firstSeen: undefined as TimeRange | undefined,
+  lastSeen: undefined as TimeRange | undefined,
+  userProgressMin: undefined as number | undefined,
+  userProgressMax: undefined as number | undefined,
+}
+const form = reactive({ ...defaults, geoIp: {} as GeoIpFilter })
+const formRef = ref<FormInstance>()
+const integerRule = computed(() => integerFilterRule(t('peerFilters.integerHint')))
 
 type Filters = Omit<SwarmTrackerQuery, 'page' | 'size' | 'sortBy' | 'sortOrder'>
 
+function fraction(percent: number | undefined) {
+  return percent == null ? undefined : Number((percent / 100).toFixed(4))
+}
+
 function buildQuery(): Filters {
   return {
+    torrentId: form.torrentId.trim() || undefined,
     infoHash: form.infoHash.trim() || undefined,
     peerIp: form.peerIp.trim() || undefined,
+    geoIp: geoIpFilters(form.geoIp),
     peerPort: form.peerPort,
-    peerId: form.peerId.trim() || undefined,
-    peerClientName: form.peerClientName.trim() || undefined,
-    peerProgress: form.peerProgress,
-    fromPeerTraffic: form.fromPeerTraffic,
-    toPeerTraffic: form.toPeerTraffic,
+    ...peerTextFilters(form),
+    peerProgressMin: fraction(form.peerProgressMin),
+    peerProgressMax: fraction(form.peerProgressMax),
+    fromPeerTraffic: form.fromPeerTraffic.trim() || undefined,
+    toPeerTraffic: form.toPeerTraffic.trim() || undefined,
     flags: form.flags.trim() || undefined,
-    userProgress: form.userProgress,
+    firstTimeSeenAfter: queryTime(form.firstSeen?.[0]),
+    firstTimeSeenBefore: queryTime(form.firstSeen?.[1]),
+    lastTimeSeenAfter: queryTime(form.lastSeen?.[0]),
+    lastTimeSeenBefore: queryTime(form.lastSeen?.[1]),
+    userProgressMin: fraction(form.userProgressMin),
+    userProgressMax: fraction(form.userProgressMax),
   }
 }
 
@@ -71,6 +95,8 @@ const {
   pageSize,
   total,
   search,
+  failure,
+  retry,
   changePage,
   changePageSize,
   changeSort,
@@ -131,6 +157,7 @@ const columns = computed<TableColumnData[]>(() => [
     width: 170,
     sortable: { sortDirections: ['ascend', 'descend'] },
   },
+  { title: t('banHistory.geoIp'), slotName: 'geoIp', width: 170, ellipsis: true },
   { title: t('swarmTracker.flags'), slotName: 'flags', width: 100 },
   {
     title: t('swarmTracker.firstSeen'),
@@ -193,16 +220,8 @@ const peerDistributionOption = computed<EChartsCoreOption>(() => {
 })
 
 function reset() {
-  form.infoHash = ''
-  form.peerIp = ''
-  form.peerPort = undefined
-  form.peerId = ''
-  form.peerClientName = ''
-  form.peerProgress = undefined
-  form.fromPeerTraffic = undefined
-  form.toPeerTraffic = undefined
-  form.flags = ''
-  form.userProgress = undefined
+  Object.assign(form, defaults, { geoIp: {} })
+  formRef.value?.clearValidate()
   search()
 }
 
@@ -295,93 +314,99 @@ onMounted(() => {
     </a-spin>
 
     <a-card class="surface-card filter-card">
-      <a-form :model="form" layout="vertical" @submit="submitSearch">
+      <a-form ref="formRef" :model="form" layout="vertical" @submit-success="submitSearch">
         <a-row :gutter="16">
-          <a-col :xs="24" :sm="12" :lg="8">
+          <a-col :xs="24" :sm="12" :lg="4">
+            <a-form-item field="torrentId" :rules="integerRule" :label="t('swarmTracker.torrentId')">
+              <a-input v-model="form.torrentId" :input-attrs="{ inputmode: 'numeric' }" allow-clear />
+            </a-form-item>
+          </a-col>
+          <a-col :xs="24" :sm="12" :lg="10">
             <a-form-item :label="t('swarmTracker.infoHash')">
               <a-input v-model="form.infoHash" allow-clear />
             </a-form-item>
           </a-col>
-          <a-col :xs="24" :sm="12" :lg="8">
+          <a-col :xs="24" :sm="12" :lg="6">
             <a-form-item :label="t('swarmTracker.peerIp')">
-              <a-input v-model="form.peerIp" allow-clear />
+              <a-input v-model="form.peerIp" :placeholder="t('peerFilters.ipHint')" allow-clear />
             </a-form-item>
           </a-col>
-          <a-col :xs="24" :sm="12" :lg="8">
+          <a-col :xs="24" :sm="12" :lg="4">
             <a-form-item :label="t('swarmTracker.peerPort')">
               <a-input-number
                 v-model="form.peerPort"
                 :min="0"
                 :max="65535"
+                :precision="0"
                 hide-button
                 allow-clear
               />
             </a-form-item>
           </a-col>
           <a-col :xs="24" :sm="12" :lg="8">
-            <a-form-item :label="t('swarmTracker.peerId')">
-              <a-input v-model="form.peerId" allow-clear />
-            </a-form-item>
+            <PeerTextInput v-model="form.peerId" v-model:mode="form.peerIdMatchMode" :label="t('swarmTracker.peerId')" />
           </a-col>
           <a-col :xs="24" :sm="12" :lg="8">
-            <a-form-item :label="t('swarmTracker.peerClientName')">
-              <a-input v-model="form.peerClientName" allow-clear />
-            </a-form-item>
-          </a-col>
-          <a-col :xs="24" :sm="12" :lg="8">
-            <a-form-item :label="t('swarmTracker.peerProgress')">
-              <a-input-number
-                v-model="form.peerProgress"
-                :placeholder="t('swarmTracker.trafficRange')"
-                :min="0"
-                :max="1"
-                :step="0.01"
-                hide-button
-                allow-clear
-              />
-            </a-form-item>
-          </a-col>
-          <a-col :xs="24" :sm="12" :lg="8">
-            <a-form-item :label="t('swarmTracker.fromPeerTraffic')">
-              <a-input-number
-                v-model="form.fromPeerTraffic"
-                :placeholder="t('swarmTracker.trafficBytes')"
-                :min="0"
-                hide-button
-                allow-clear
-              />
-            </a-form-item>
-          </a-col>
-          <a-col :xs="24" :sm="12" :lg="8">
-            <a-form-item :label="t('swarmTracker.toPeerTraffic')">
-              <a-input-number
-                v-model="form.toPeerTraffic"
-                :placeholder="t('swarmTracker.trafficBytes')"
-                :min="0"
-                hide-button
-                allow-clear
-              />
-            </a-form-item>
-          </a-col>
-          <a-col :xs="24" :sm="12" :lg="8">
-            <a-form-item :label="t('swarmTracker.userProgress')">
-              <a-input-number
-                v-model="form.userProgress"
-                :placeholder="t('swarmTracker.trafficRange')"
-                :min="0"
-                :max="1"
-                :step="0.01"
-                hide-button
-                allow-clear
-              />
-            </a-form-item>
+            <PeerTextInput
+              v-model="form.peerClientName" v-model:mode="form.peerClientNameMatchMode"
+              :label="t('swarmTracker.peerClientName')"
+            />
           </a-col>
           <a-col :xs="24" :sm="12" :lg="8">
             <a-form-item :label="t('swarmTracker.flags')">
-              <a-input v-model="form.flags" allow-clear />
+              <a-input v-model="form.flags" :placeholder="t('peerFilters.contains')" allow-clear />
+            </a-form-item>
+          </a-col>
+          <a-col :xs="24" :sm="12" :lg="6">
+            <a-form-item field="fromPeerTraffic" :rules="integerRule" :label="t('swarmTracker.fromPeerTraffic')">
+              <a-input
+                v-model="form.fromPeerTraffic"
+                :placeholder="t('swarmTracker.trafficBytes')"
+                :input-attrs="{ inputmode: 'numeric' }"
+                allow-clear
+              />
+            </a-form-item>
+          </a-col>
+          <a-col :xs="24" :sm="12" :lg="6">
+            <a-form-item field="toPeerTraffic" :rules="integerRule" :label="t('swarmTracker.toPeerTraffic')">
+              <a-input
+                v-model="form.toPeerTraffic"
+                :placeholder="t('swarmTracker.trafficBytes')"
+                :input-attrs="{ inputmode: 'numeric' }"
+                allow-clear
+              />
+            </a-form-item>
+          </a-col>
+          <a-col :xs="24" :sm="12" :lg="6">
+            <PeerProgressRange
+              v-model:min="form.peerProgressMin" v-model:max="form.peerProgressMax"
+              :label="t('swarmTracker.peerProgress')"
+            />
+          </a-col>
+          <a-col :xs="24" :sm="12" :lg="6">
+            <PeerProgressRange
+              v-model:min="form.userProgressMin" v-model:max="form.userProgressMax"
+              :label="t('swarmTracker.userProgress')"
+            />
+          </a-col>
+          <a-col :xs="24" :lg="12">
+            <a-form-item :label="t('swarmTracker.firstSeen')">
+              <a-range-picker
+                v-model="form.firstSeen" :trigger-props="{ contentClass: 'peer-time-picker' }"
+                show-time value-format="timestamp" style="width: 100%"
+              />
+            </a-form-item>
+          </a-col>
+          <a-col :xs="24" :lg="12">
+            <a-form-item :label="t('swarmTracker.lastSeen')">
+              <a-range-picker
+                v-model="form.lastSeen" :trigger-props="{ contentClass: 'peer-time-picker' }"
+                show-time value-format="timestamp" style="width: 100%"
+              />
             </a-form-item>
           </a-col>
         </a-row>
+        <GeoIpFilters v-model="form.geoIp" />
         <div class="filter-actions">
           <a-button @click="reset">
             <template #icon><IconRefresh /></template>
@@ -397,7 +422,12 @@ onMounted(() => {
     </a-card>
 
     <a-card class="surface-card table-card">
+      <a-alert v-if="failure" type="error">
+        {{ failure }}
+        <template #action><a-button size="small" @click="retry">{{ t('common.retry') }}</a-button></template>
+      </a-alert>
       <a-table
+        v-else
         :columns="columns"
         :data="records"
         :loading="loading"
@@ -452,6 +482,9 @@ onMounted(() => {
         <template #flags="{ record }">
           <code class="mono">{{ record.flags || 'N/A' }}</code>
         </template>
+        <template #geoIp="{ record }">
+          <GeoIpCell :record="record" />
+        </template>
         <template #firstTimeSeen="{ record }">
           {{ formatDate(record.firstTimeSeen) }}
         </template>
@@ -463,6 +496,7 @@ onMounted(() => {
         </template>
       </a-table>
       <TablePager
+        v-if="!failure"
         :current="page"
         :page-size="pageSize"
         :total="total"
