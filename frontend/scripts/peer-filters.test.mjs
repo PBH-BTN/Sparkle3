@@ -134,6 +134,10 @@ for (const path of ['/banhistory', '/client-discovery', '/swarm-tracker']) {
     assert.equal(first.peerIdMatchMode, 'PREFIX')
     assert.equal(first.peerClientNameMatchMode, 'CONTAINS')
     for (const [label, mode] of [['Peer ID', 'Contains'], ['Client name', 'Prefix']]) {
+      const control = field(label).locator('.arco-select input')
+      await control.focus()
+      await expect(control).toBeFocused()
+      await expect(control).toHaveAccessibleName(new RegExp(`^Match mode for ${label}\\b`))
       await field(label).locator('.arco-select').click()
       await page.locator('.arco-select-dropdown:visible').getByText(mode, { exact: true }).click()
       await expect(page.locator('.arco-select-dropdown:visible')).toHaveCount(0)
@@ -151,6 +155,22 @@ for (const path of ['/banhistory', '/client-discovery', '/swarm-tracker']) {
     assert.ok(await card.evaluate((el) => el.scrollWidth <= el.clientWidth))
   })
 }
+
+test('localized match modes can be reached and selected by keyboard', async (t) => {
+  const { page, card, input, submit } = await open(t, '/banhistory', 'zh-CN')
+  await input('Peer ID').fill('qB')
+  await page.keyboard.press('Shift+Tab')
+  await expect(card.getByRole('textbox', { name: /^Peer ID匹配方式/ })).toBeFocused()
+  await page.keyboard.press('Enter')
+  await expect(page.locator('.arco-select-dropdown:visible')).toBeVisible()
+  await page.keyboard.press('ArrowDown')
+  await page.keyboard.press('Enter')
+  await page.keyboard.press('Tab')
+  await expect(input('Peer ID')).toBeFocused()
+  await page.keyboard.press('Tab')
+  await expect(card.getByRole('textbox', { name: /^客户端名称匹配方式/ })).toBeFocused()
+  assert.equal((await submit()).peerIdMatchMode, 'CONTAINS')
+})
 
 test('swarm filters keep byte counts, separate IDs from hashes and convert percentages', async (t) => {
   const { field, input, submit, table, fail } = await open(t, '/swarm-tracker', 'zh-CN')

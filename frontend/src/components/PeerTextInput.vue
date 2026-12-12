@@ -11,10 +11,14 @@ const mode = defineModel<PeerTextMatchMode>('mode', { required: true })
 <template>
   <a-form-item :label="label">
     <div class="peer-text">
-      <a-select v-model="mode" :aria-label="t('peerFilters.matchMode', { label })">
-        <a-option value="PREFIX">{{ t('peerFilters.prefix') }}</a-option>
-        <a-option value="CONTAINS">{{ t('peerFilters.contains') }}</a-option>
-      </a-select>
+      <!-- Label the nested input without forwarding a second click to the select trigger. -->
+      <label @click.prevent>
+        <span class="sr-only">{{ t('peerFilters.matchMode', { label }) }}</span>
+        <a-select v-model="mode">
+          <a-option value="PREFIX">{{ t('peerFilters.prefix') }}</a-option>
+          <a-option value="CONTAINS">{{ t('peerFilters.contains') }}</a-option>
+        </a-select>
+      </label>
       <a-input v-model="value" :input-attrs="{ 'aria-label': label }" allow-clear />
     </div>
   </a-form-item>
