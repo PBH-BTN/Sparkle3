@@ -1,4 +1,5 @@
-import { ref, shallowRef } from 'vue'
+import { computed, ref, shallowRef } from 'vue'
+import type { TableColumnData } from '@arco-design/web-vue'
 import { peerQueryError } from '@/api/http'
 import type { PageResponse } from '@/api/types'
 
@@ -27,8 +28,13 @@ export function usePagedQuery<T, Q extends Record<string, unknown>>(
   const pageSize = ref(options.pageSize ?? 20)
   const total = ref(0)
   const pages = ref(0)
-  const sortBy = ref(options.sortBy)
-  const sortOrder = ref<'asc' | 'desc'>(options.sortOrder ?? 'desc')
+  // Clearing a column restores the server default without marking a header as selected.
+  const tableSort = shallowRef<{ dataIndex: string; direction: 'ascend' | 'descend' }>()
+  const sortBy = computed(() => tableSort.value?.dataIndex ?? options.sortBy)
+  const sortOrder = computed(() => {
+    if (!tableSort.value) return options.sortOrder ?? 'desc'
+    return tableSort.value.direction === 'ascend' ? 'asc' : 'desc'
+  })
 
   const appliedQuery = shallowRef<(Q & Pick<PageParameters, 'sortBy' | 'sortOrder'>) | null>(null)
 
@@ -91,9 +97,19 @@ export function usePagedQuery<T, Q extends Record<string, unknown>>(
     await run()
   }
 
+  function sortableColumn(dataIndex: string): Pick<TableColumnData, 'dataIndex' | 'sortable'> {
+    return {
+      dataIndex,
+      sortable: {
+        sorter: true,
+        sortDirections: ['ascend', 'descend'],
+        sortOrder: tableSort.value?.dataIndex === dataIndex ? tableSort.value.direction : '',
+      },
+    }
+  }
+
   async function changeSort(dataIndex: string, direction: string) {
-    sortBy.value = direction ? dataIndex : options.sortBy
-    sortOrder.value = direction ? (direction === 'ascend' ? 'asc' : 'desc') : (options.sortOrder ?? 'desc')
+    tableSort.value = direction === 'ascend' || direction === 'descend' ? { dataIndex, direction } : undefined
     page.value = 1
     await run()
   }
@@ -111,6 +127,7 @@ export function usePagedQuery<T, Q extends Record<string, unknown>>(
     pages,
     sortBy,
     sortOrder,
+    sortableColumn,
     retry: run,
     search,
     changePage,

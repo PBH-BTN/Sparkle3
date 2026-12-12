@@ -49,6 +49,7 @@ const {
   changePage,
   changePageSize,
   changeSort,
+  sortableColumn,
 } = usePagedQuery<ClientDiscoveryRecord, Filters>(
   historyApi.queryClientDiscovery,
   buildQuery,
@@ -58,38 +59,33 @@ const {
 const columns = computed<TableColumnData[]>(() => [
   {
     title: t('clientDiscovery.peerId'),
-    dataIndex: 'peer_id',
+    ...sortableColumn('peer_id'),
     slotName: 'peerId',
     width: 300,
-    sortable: { sortDirections: ['ascend', 'descend'] },
   },
   {
     title: t('clientDiscovery.peerClientName'),
-    dataIndex: 'peer_client_name',
+    ...sortableColumn('peer_client_name'),
     slotName: 'peerClientName',
     width: 240,
-    sortable: { sortDirections: ['ascend', 'descend'] },
   },
   {
     title: t('clientDiscovery.clientType'),
-    dataIndex: 'client_type',
+    ...sortableColumn('client_type'),
     slotName: 'clientType',
     width: 180,
-    sortable: { sortDirections: ['ascend', 'descend'] },
   },
   {
     title: t('clientDiscovery.clientSemver'),
-    dataIndex: 'client_semver',
+    ...sortableColumn('client_semver'),
     slotName: 'clientSemver',
     width: 180,
-    sortable: { sortDirections: ['ascend', 'descend'] },
   },
   {
     title: t('clientDiscovery.foundAt'),
-    dataIndex: 'found_at',
+    ...sortableColumn('found_at'),
     slotName: 'foundAt',
     width: 190,
-    sortable: { sortDirections: ['ascend', 'descend'] },
   },
 ])
 

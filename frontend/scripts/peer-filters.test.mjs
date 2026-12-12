@@ -100,6 +100,30 @@ test('pagination, retry and export keep the submitted filters and effective date
 })
 
 for (const path of ['/banhistory', '/client-discovery', '/swarm-tracker']) {
+  test(`${path} restores the sort indicator when retrying a failed page`, async (t) => {
+    const { table, submit, fail } = await open(t, path)
+    const header = table.locator('th').filter({ hasText: /^Peer ID$/ })
+    const arrows = header.locator('.arco-table-sorter-icon')
+    const sorted = await submit(header.locator('.arco-table-sorter'))
+    assert.equal(sorted.sortBy, 'peer_id')
+    assert.equal(sorted.sortOrder, 'asc')
+    await expect(arrows.first()).toHaveClass(/sorter-icon-active/)
+    fail('peer_filter_invalid')
+    const failed = await submit(table.locator('.arco-pagination-item').filter({ hasText: /^2$/ }))
+    await expect(table.locator('.arco-alert')).toBeVisible()
+    await expect(header).toHaveCount(0)
+    const retry = await submit(table.getByRole('button', { name: 'Retry' }))
+    assert.deepEqual(retry, { ...sorted, page: 2 })
+    assert.deepEqual(retry, failed)
+    await expect(arrows.first()).toHaveClass(/sorter-icon-active/)
+    const descending = await submit(header.locator('.arco-table-sorter'))
+    assert.equal(descending.sortOrder, 'desc')
+    await expect(arrows.last()).toHaveClass(/sorter-icon-active/)
+    const cleared = await submit(header.locator('.arco-table-sorter'))
+    assert.notEqual(cleared.sortBy, 'peer_id')
+    await expect(header.locator('.arco-table-sorter-icon-active')).toHaveCount(0)
+  })
+
   test(`${path} sends independent match modes only for populated filters`, async (t) => {
     const { page, card, field, input, submit } = await open(t, path)
     await input('Peer ID').fill(' -qB ')
