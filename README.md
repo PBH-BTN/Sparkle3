@@ -231,13 +231,66 @@ chunk 删除历史数据，因此手动 cutoff 的实际边界可能早于所选
 “命中规则的 IP”改为每条有效命中直接计奖，仍受每日上限约束，不再按 IP 去重；
 `point_claims` 继续用于活跃应用每日领取。
 
+## Peer 记录筛选
+
+封禁记录、种群检视和特征发现分别使用 `POST /api/banhistory/query`、
+`POST /api/swarmtracker/query` 和 `POST /api/clientdiscovery/query`。点击「搜索」后，
+翻页、排序和失败重试沿用已提交的条件。修改输入框后需再次搜索才会生效。
+
+- Peer ID 和客户端名称可分别选择前缀或包含。页面默认按区分大小写的前缀查 Peer ID，
+  按不区分大小写的包含关系查客户端名称。搜索 `qB` 时，选择「包含」即可匹配 `-qB...`。
+- API 的 `peerIdMatchMode`、`peerClientNameMatchMode` 和封禁记录的 `ruleMatchMode`、
+  `descriptionMatchMode` 接受 `PREFIX` 或 `CONTAINS`。显式指定模式后，除 Peer ID 外，
+  这些字段均忽略大小写。省略模式时保留原有区分大小写的匹配方式，封禁记录使用前缀，
+  其余两页使用包含。页面默认按包含查规则和描述。Flags 和客户端版本按区分大小写的包含关系匹配。
+- 上述文本条件中的 `%`、`_`、反斜杠等均按字面匹配。输入 `N/A` 还会匹配字段缺失或空字符串的记录。
+  封禁模块和客户端类型按选项原值精确匹配。
+- 封禁记录和种群检视的 `peerIp` 接受 IPv4、IPv6 和 CIDR 网段。端口、种子 ID 精确匹配。
+  种群的 `infoHash` 和 `torrentId` 是独立条件，同时填写时须指向同一种子。
+  `fromPeerTraffic`、`toPeerTraffic` 是按字节计算的下限。种子 ID 和流量可用十进制字符串提交，
+  设置 `stringifyLongs: true` 可让这几个响应字段也使用十进制字符串，避免浏览器丢失精度。
+- 时间范围的两端均包含在内。封禁记录默认查最近 7 天，最长 3 个日历月。
+  无筛选条件时封禁和种群跳过总数查询，`total` 和 `pages` 为零时仍可能有记录。
+  封禁翻页可携带 `appliedFilters` 返回的时间和 `skipCount: true`，固定默认时间窗口并继续跳过计数。
+  种群使用 `firstTimeSeenAfter`、`firstTimeSeenBefore`、`lastTimeSeenAfter`、`lastTimeSeenBefore`
+  传递带时区偏移的 ISO 8601 时间。
+- 种群进度按页面显示的百分比筛选，保留两位小数。API 的 `peerProgressMin`、`peerProgressMax`、
+  `userProgressMin`、`userProgressMax` 使用 0 到 1 的小数。例如，Peer 进度上下限均为
+  `0.1235` 时，显示为 12.35% 的记录都会命中。原有 `peerProgress`、`userProgress` 仍按原值精确匹配。
+
+### GeoIP
+
+封禁记录和种群检视可展开 GeoIP 筛选，按记录中保存的地理和网络信息查询。所有非空条件须同时满足。
+例如，以下请求查询指定国家和自治系统中，运营商名称包含 `tele` 且 Peer ID 包含 `qB` 的记录。
+
+```json
+{
+  "peerId": "qB",
+  "peerIdMatchMode": "CONTAINS",
+  "geoIp": { "countryIso": "CN", "asNumber": "AS64512", "isp": "tele" }
+}
+```
+
+| `geoIp` 字段 | 匹配方式 |
+| --- | --- |
+| `countryIso` | 两位国家或地区代码，输入自动转为大写，精确匹配 |
+| `cityIso`、`asNumber`、`asNetworkPrefixLength` | 城市编号、ASN、网络前缀长度精确匹配。ASN 可带 `AS` 前缀 |
+| `asIpAddress`、`asNetworkAddress` | 精确匹配 IP 地址，支持等价的 IPv6 写法 |
+| `countryName`、`cityName`、`cnProvince`、`cnCity`、`cnDistricts` | 国家或地区、城市、省、市、区县名称，忽略大小写的包含匹配 |
+| `asOrganization`、`isp`、`netType` | 自治系统组织、运营商、网络类型，忽略大小写的包含匹配 |
+
+各字段均可输入 `N/A` 查找缺失、空值或空字符串。国家代码、城市编号、ASN 和前缀长度可利用
+现有 JSONB 索引。仅按运营商等文本片段查找时可能扫描大量记录，建议同时限定时间、国家代码或 ASN。
+本次更新无需迁移数据库。
+
 ## 支持者数据导出
 
 支持者可在查询操作旁导出封禁记录、特征发现、种群检视、个人每日流量和个人提交记录。
 手动查询或刷新成功后可导出，导出沿用该页面最近一次成功查询的筛选及排序。
 封禁记录默认查询最近 7 天，允许的时间范围最长为 3 个日历月。查询响应的 `appliedFilters`
 包含实际使用的日期边界，导出沿用这两个时间点。
-导出文件按页面可见字段生成 UTF-8 CSV。封禁记录和个人封禁提交的详情
+导出文件按页面可见字段生成 UTF-8 CSV。种群检视在末尾新增与封禁记录相同的 `geo` 摘要列。
+封禁记录和个人封禁提交的详情
 以 JSON 文本写入 `structured_data` 列。个人导出始终限定到申请账号。
 CSV 以分段压缩的 `.csv.xz` 文件交付。压缩大小达到阈值时保留使其达到或超过阈值的完整记录。
 
