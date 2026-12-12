@@ -208,6 +208,25 @@ class OpenApiDocumentTest {
     }
 
     @Test
+    void documentsPeerSearchModesGeoIpAndLosslessNumbers() {
+        var schemas = document.path("components").path("schemas");
+        var geo = schemaByName(schemas, "GeoIpFilter").path("properties");
+        assertThat(geo.propertyNames()).containsExactlyInAnyOrder("countryIso", "countryName", "cityIso",
+                "cityName", "cnProvince", "cnCity", "cnDistricts", "asNumber", "asOrganization",
+                "asIpAddress", "asNetworkAddress", "asNetworkPrefixLength", "isp", "netType");
+        for (String name : List.of("BanHistoryQueryDto", "SwarmTrackerQueryDto", "ClientDiscoveryQueryDto")) {
+            var fields = schemaByName(schemas, name).path("properties");
+            for (String mode : List.of("peerIdMatchMode", "peerClientNameMatchMode")) {
+                assertThat(fields.path(mode).path("enum").toString()).contains("PREFIX", "CONTAINS");
+            }
+            if (!name.equals("ClientDiscoveryQueryDto")) {
+                assertThat(resolveSchema(fields.path("geoIp")).path("properties")).isEqualTo(geo);
+                assertThat(fields.at("/torrentId/type").toString()).contains("integer", "string");
+            }
+        }
+    }
+
+    @Test
     void examplesAndSchemasDocumentImportantWireConventions() {
         var schemas = document.path("components").path("schemas");
         assertThat(schemaByName(schemas, "BanHistoryDto").path("properties").path("peer_ip").path("type").toString())

@@ -24,8 +24,8 @@ public class BanHistoryResponseDto {
     private OffsetDateTime populateTime;
     @Schema(description = "ID of the BTN application reporting this ban.")
     private Long userappId;
-    @Schema(description = "Sparkle torrent ID.")
-    private Long torrentId;
+    @Schema(description = "Sparkle torrent ID. A decimal string when stringifyLongs is enabled.", oneOf = {Long.class, String.class})
+    private Object torrentId;
     @Schema(description = "IPv4 or IPv6 address of the banned peer.",
             implementation = String.class, nullable = true, example = "192.0.2.42")
     private String peerIp;
@@ -44,10 +44,10 @@ public class BanHistoryResponseDto {
     private IPGeoData peerGeoip;
     @Schema(description = "Reporting client completion ratio from 0 to 1.", nullable = true)
     private Double reporterProgress;
-    @Schema(description = "Bytes sent to the remote peer.")
-    private Long toPeerTraffic;
-    @Schema(description = "Bytes received from the remote peer.")
-    private Long fromPeerTraffic;
+    @Schema(description = "Bytes sent to the remote peer. A decimal string when stringifyLongs is enabled.", oneOf = {Long.class, String.class})
+    private Object toPeerTraffic;
+    @Schema(description = "Bytes received from the remote peer. A decimal string when stringifyLongs is enabled.", oneOf = {Long.class, String.class})
+    private Object fromPeerTraffic;
     @Schema(description = "Module that produced this ban.")
     private String moduleName;
     @Schema(description = "Rule that matched the peer.")
@@ -58,10 +58,10 @@ public class BanHistoryResponseDto {
             nullable = true, additionalProperties = Schema.AdditionalPropertiesValue.TRUE)
     private Map<String, Object> structuredData;
     
-    public BanHistoryResponseDto(BanHistory entity) {
+    public BanHistoryResponseDto(BanHistory entity, boolean stringifyLongs) {
         this.id = entity.getId();
         this.populateTime = entity.getPopulateTime();
-        this.torrentId = entity.getTorrentId();
+        this.torrentId = stringifyLongs && entity.getTorrentId() != null ? entity.getTorrentId().toString() : entity.getTorrentId();
         this.userappId = entity.getUserappsId();
         this.peerIp = entity.getPeerIp() != null ? entity.getPeerIp().getHostAddress() : null;
         this.peerPort = entity.getPeerPort();
@@ -71,8 +71,8 @@ public class BanHistoryResponseDto {
         this.peerFlags = entity.getPeerFlags();
         this.peerGeoip = entity.getPeerGeoip();
         this.reporterProgress = entity.getReporterProgress();
-        this.toPeerTraffic = entity.getToPeerTraffic();
-        this.fromPeerTraffic = entity.getFromPeerTraffic();
+        this.toPeerTraffic = stringifyLongs && entity.getToPeerTraffic() != null ? entity.getToPeerTraffic().toString() : entity.getToPeerTraffic();
+        this.fromPeerTraffic = stringifyLongs && entity.getFromPeerTraffic() != null ? entity.getFromPeerTraffic().toString() : entity.getFromPeerTraffic();
         this.moduleName = entity.getModuleName();
         this.rule = entity.getRule();
         this.description = entity.getDescription();

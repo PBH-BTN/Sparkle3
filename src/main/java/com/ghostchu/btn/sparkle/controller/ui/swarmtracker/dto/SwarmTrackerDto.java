@@ -5,6 +5,7 @@ import java.io.Serializable;
 import java.time.OffsetDateTime;
 
 import com.ghostchu.btn.sparkle.entity.SwarmTracker;
+import com.ghostchu.btn.sparkle.util.ipdb.IPGeoData;
 
 import lombok.AllArgsConstructor;
 import lombok.Builder;
@@ -18,10 +19,13 @@ import lombok.NoArgsConstructor;
 public class SwarmTrackerDto implements Serializable {
     @Schema(description = "Id.")
     private Long id;
-    @Schema(description = "Torrent Id.")
-    private Long torrentId;
+    @Schema(description = "Torrent Id. A decimal string when stringifyLongs is enabled.", oneOf = {Long.class, String.class})
+    private Object torrentId;
     @Schema(description = "Peer Ip.")
     private String peerIp;
+    @Schema(description = "Location, autonomous system and network data at observation time.",
+            types = {"object", "null"}, schemaResolution = Schema.SchemaResolution.INLINE)
+    private IPGeoData peerGeoip;
     @Schema(description = "Peer Port.")
     private Integer peerPort;
     @Schema(description = "Peer Id.")
@@ -30,10 +34,10 @@ public class SwarmTrackerDto implements Serializable {
     private String peerClientName;
     @Schema(description = "Peer Progress.")
     private Double peerProgress;
-    @Schema(description = "Bytes received from the remote peer.")
-    private Long fromPeerTraffic;
-    @Schema(description = "Bytes sent to the remote peer.")
-    private Long toPeerTraffic;
+    @Schema(description = "Bytes received from the remote peer. A decimal string when stringifyLongs is enabled.", oneOf = {Long.class, String.class})
+    private Object fromPeerTraffic;
+    @Schema(description = "Bytes sent to the remote peer. A decimal string when stringifyLongs is enabled.", oneOf = {Long.class, String.class})
+    private Object toPeerTraffic;
     @Schema(description = "Flags.")
     private String flags;
     @Schema(description = "First Time Seen as an ISO 8601 date-time.")
@@ -43,16 +47,17 @@ public class SwarmTrackerDto implements Serializable {
     @Schema(description = "User Progress.")
     private Double userProgress;
 
-    public SwarmTrackerDto(SwarmTracker swarmTracker) {
+    public SwarmTrackerDto(SwarmTracker swarmTracker, boolean stringifyLongs) {
         this.id = swarmTracker.getId();
-        this.torrentId = swarmTracker.getTorrentId();
+        this.torrentId = stringifyLongs && swarmTracker.getTorrentId() != null ? swarmTracker.getTorrentId().toString() : swarmTracker.getTorrentId();
         this.peerIp = swarmTracker.getPeerIp() != null ? swarmTracker.getPeerIp().getHostAddress() : null;
         this.peerPort = swarmTracker.getPeerPort();
+        this.peerGeoip = swarmTracker.getPeerGeoip();
         this.peerId = swarmTracker.getPeerId();
         this.peerClientName = swarmTracker.getPeerClientName();
         this.peerProgress = swarmTracker.getPeerProgress();
-        this.fromPeerTraffic = swarmTracker.getFromPeerTraffic();
-        this.toPeerTraffic = swarmTracker.getToPeerTraffic();
+        this.fromPeerTraffic = stringifyLongs && swarmTracker.getFromPeerTraffic() != null ? swarmTracker.getFromPeerTraffic().toString() : swarmTracker.getFromPeerTraffic();
+        this.toPeerTraffic = stringifyLongs && swarmTracker.getToPeerTraffic() != null ? swarmTracker.getToPeerTraffic().toString() : swarmTracker.getToPeerTraffic();
         this.flags = swarmTracker.getFlags();
         this.firstTimeSeen = swarmTracker.getFirstTimeSeen();
         this.lastTimeSeen = swarmTracker.getLastTimeSeen();

@@ -16,12 +16,12 @@ import com.ghostchu.btn.sparkle.service.impl.BanHistoryServiceImpl;
 import com.ghostchu.btn.sparkle.service.impl.ClientDiscoveryServiceImpl;
 import com.ghostchu.btn.sparkle.service.impl.SwarmTrackerServiceImpl;
 import com.ghostchu.btn.sparkle.util.InfoHashUtil;
-import com.google.common.net.InetAddresses;
 import lombok.RequiredArgsConstructor;
 import org.apache.ibatis.cursor.Cursor;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.server.ResponseStatusException;
 
 import java.io.IOException;
 import java.nio.file.Path;
@@ -40,7 +40,7 @@ public class ExportQueries {
     private static final List<String> CLIENTS = List.of("peer_id", "peer_client_name", "client_type", "client_semver", "found_at");
     private static final List<String> SWARM = List.of("torrent_id", "peer_ip", "peer_port", "peer_id",
             "peer_client_name", "peer_progress", "from_peer_traffic", "to_peer_traffic", "flags",
-            "first_time_seen", "last_time_seen", "user_progress");
+            "first_time_seen", "last_time_seen", "user_progress", "geo");
     private static final List<String> TRAFFIC = List.of("day", "upload", "download", "upload_ack", "download_ack",
             "seeding", "downloading", "loss", "loss_ratio");
     private static final List<String> SUBMITTED_BANS = List.of("application", "populate_time", "torrent_id",
@@ -65,15 +65,14 @@ public class ExportQueries {
             return switch (category) {
                 case BANS -> {
                     var query = json.readValue(serialized, BanHistoryQueryDto.class);
-                    checkIp(query.getPeerIp());
-                    var range = BanHistoryServiceImpl.resolveTimeRange(query, now);
+                    var range = BanHistoryServiceImpl.prepareQuery(query, now).range();
                     query.setPopulateTimeStart(range.populateTimeStart());
                     query.setPopulateTimeEnd(range.populateTimeEnd());
                     yield json.writeValueAsString(query);
                 }
                 case SWARM -> {
                     var query = json.readValue(serialized, SwarmTrackerQueryDto.class);
-                    checkIp(query.getPeerIp());
+                    SwarmTrackerServiceImpl.buildQuery(query, null);
                     yield json.writeValueAsString(query);
                 }
                 case CLIENTS -> json.writeValueAsString(json.readValue(serialized, ClientDiscoveryQueryDto.class));
@@ -85,6 +84,9 @@ public class ExportQueries {
                 }
                 case TRAFFIC -> "{}";
             };
+        } catch (ResponseStatusException exception) {
+            if (exception.getReason() == null || !exception.getReason().startsWith("peer_filter_")) throw exception;
+            throw new BusinessException(HttpStatus.BAD_REQUEST, "export_invalid_filters");
         } catch (IllegalArgumentException | JsonProcessingException exception) {
             throw new BusinessException(HttpStatus.BAD_REQUEST, "export_invalid_filters");
         }
@@ -124,22 +126,18 @@ public class ExportQueries {
             }
             case CLIENTS -> {
                 var q = json.readValue(job.filters(), ClientDiscoveryQueryDto.class);
-                yield mapper.clients(ClientDiscoveryServiceImpl.buildQuery(q.getPeerId(), q.getPeerClientName(),
-                        q.getClientType(), q.getClientSemver(), q.getSortBy(), q.getSortOrder())
+                yield mapper.clients(ClientDiscoveryServiceImpl.buildQuery(q)
                         .orderByDesc("hash"), limit);
             }
             case SWARM -> {
                 var q = json.readValue(job.filters(), SwarmTrackerQueryDto.class);
                 Long torrentId = null;
                 if (q.getInfoHash() != null && !q.getInfoHash().isBlank()) {
-                    var torrent = torrents.getTorrentByTorrentIdentifier(InfoHashUtil.getHashedIdentifier(q.getInfoHash()));
+                    var torrent = torrents.getTorrentByTorrentIdentifier(InfoHashUtil.getHashedIdentifier(q.getInfoHash().strip()));
                     if (torrent == null) yield null;
                     torrentId = torrent.getId();
                 }
-                yield mapper.swarm(SwarmTrackerServiceImpl.buildQuery(torrentId, q.getPeerIp(), q.getPeerPort(),
-                        q.getPeerId(), q.getPeerClientName(), q.getPeerProgress(), q.getFromPeerTraffic(),
-                        q.getToPeerTraffic(), q.getFlags(), parseTime(q.getFirstTimeSeenAfter()),
-                        parseTime(q.getLastTimeSeenAfter()), q.getUserProgress(), q.getSortBy(), q.getSortOrder())
+                yield mapper.swarm(SwarmTrackerServiceImpl.buildQuery(q, torrentId)
                         .orderByDesc("s.id"), limit);
             }
             case TRAFFIC -> traffic.exportDaily(job.userId(), limit);
@@ -163,24 +161,4 @@ public class ExportQueries {
                         data.path("network").path("isp").asText("").replaceFirst("^中国(?=电信|联通|移动|广电)", ""))
                 .filter(value -> !value.isBlank()).distinct().toList());
     }
-
-    private static void checkIp(String ip) {
-        if (ip == null || ip.isBlank()) return;
-        String[] bits = ip.split("/", -1);
-        var address = InetAddresses.forString(bits[0]);
-        if (bits.length > 2 || (bits.length == 2 && (!bits[1].matches("[0-9]{1,3}")
-                || Integer.parseInt(bits[1]) > address.getAddress().length * 8))) {
-            throw new IllegalArgumentException();
-        }
-    }
-
-    private static OffsetDateTime parseTime(String value) {
-        if (value == null || value.isBlank()) return null;
-        try {
-            return OffsetDateTime.parse(value);
-        } catch (java.time.format.DateTimeParseException exception) {
-            return null;
-        }
-    }
-
 }

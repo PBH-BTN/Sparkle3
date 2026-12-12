@@ -16,7 +16,8 @@
 
     <select id="swarm" resultType="map" fetchSize="256" timeout="900" useCache="false">
         SELECT torrent_id, peer_ip, peer_port, peer_id, peer_client_name, peer_progress,
-               from_peer_traffic, to_peer_traffic, flags, first_time_seen, last_time_seen, user_progress
+               from_peer_traffic, to_peer_traffic, flags, first_time_seen, last_time_seen, user_progress,
+               peer_geoip::text AS geo
         FROM swarm_tracker s ${ew.customSqlSegment} LIMIT #{limit}
     </select>
 </mapper>

@@ -2,9 +2,8 @@
 import { computed, onMounted, reactive, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRouter } from 'vue-router'
-import dayjs from 'dayjs'
 import type { EChartsCoreOption } from 'echarts/core'
-import { Message, type TableColumnData } from '@arco-design/web-vue'
+import { Message, type FormInstance, type TableColumnData } from '@arco-design/web-vue'
 import {
   IconCode,
   IconLock,
@@ -12,6 +11,9 @@ import {
   IconSearch,
 } from '@arco-design/web-vue/es/icon'
 import PageHeader from '@/components/PageHeader.vue'
+import GeoIpCell from '@/components/GeoIpCell.vue'
+import GeoIpFilters from '@/components/GeoIpFilters.vue'
+import PeerTextInput from '@/components/PeerTextInput.vue'
 import DataExportButton from '@/components/DataExportButton.vue'
 import SuspensionModal from '@/components/admin/SuspensionModal.vue'
 import EmptyState from '@/components/EmptyState.vue'
@@ -23,12 +25,15 @@ import type {
   BanHistoryQuery,
   BanHistoryRecord,
   BanPeerInsightsResponse,
+  GeoIpFilter,
 } from '@/api/types'
 import { usePagedQuery } from '@/composables/usePagedQuery'
 import { useSessionStore } from '@/stores/session'
 import { distributionPieOption } from '@/utils/charts'
 import { errorMessage, useFormatters } from '@/utils/format'
-import { geoIp, shortModuleName } from '@/utils/peerRecords'
+import {
+  defaultPeerText, geoIpFilters, integerFilterRule, peerTextFilters, queryTime, shortModuleName, type TimeRange,
+} from '@/utils/peerRecords'
 
 const { t } = useI18n()
 const router = useRouter()
@@ -48,49 +53,42 @@ const peerInsights = ref<BanPeerInsightsResponse | null>(null)
 const peerInsightsLoading = ref(false)
 const peerInsightDays = ref(7)
 
-const form = reactive<{
-  timeRange: Array<number | string | Date> | undefined
-  torrentId: number | undefined
-  peerIp: string
-  peerPort: number | undefined
-  peerId: string
-  peerClientName: string
-  moduleName: string
-  rule: string
-  description: string
-}>({
-  timeRange: undefined,
-  torrentId: undefined,
+const defaults = {
+  timeRange: undefined as TimeRange | undefined,
+  torrentId: '',
   peerIp: '',
-  peerPort: undefined,
-  peerId: '',
-  peerClientName: '',
+  peerPort: undefined as number | undefined,
+  ...defaultPeerText(),
   moduleName: '',
   rule: '',
   description: '',
-})
+}
+const form = reactive({ ...defaults, geoIp: {} as GeoIpFilter })
+const formRef = ref<FormInstance>()
+const integerRule = computed(() => integerFilterRule(t('peerFilters.integerHint')))
 
 type BanQueryFilters = Omit<BanHistoryQuery, 'page' | 'size' | 'sortBy' | 'sortOrder'>
 
 function buildQuery(): BanQueryFilters {
-  return {
-    populateTimeStart:
-      form.timeRange && form.timeRange[0]
-        ? dayjs(form.timeRange[0]).toISOString()
-        : undefined,
-    populateTimeEnd:
-      form.timeRange && form.timeRange[1]
-        ? dayjs(form.timeRange[1]).toISOString()
-        : undefined,
-    torrentId: form.torrentId,
+  const rule = form.rule.trim() || undefined
+  const description = form.description.trim() || undefined
+  const filters: BanQueryFilters = {
+    populateTimeStart: queryTime(form.timeRange?.[0]),
+    populateTimeEnd: queryTime(form.timeRange?.[1]),
+    torrentId: form.torrentId.trim() || undefined,
     peerIp: form.peerIp.trim() || undefined,
+    geoIp: geoIpFilters(form.geoIp),
     peerPort: form.peerPort,
-    peerId: form.peerId.trim() || undefined,
-    peerClientName: form.peerClientName.trim() || undefined,
+    ...peerTextFilters(form),
     moduleName: form.moduleName || undefined,
-    rule: form.rule.trim() || undefined,
-    description: form.description.trim() || undefined,
+    rule,
+    ruleMatchMode: rule ? 'CONTAINS' : undefined,
+    description,
+    descriptionMatchMode: description ? 'CONTAINS' : undefined,
   }
+  // Keep the default browse view uncounted when pagination adds the effective date bounds.
+  if (Object.values(filters).every((value) => value == null)) filters.skipCount = true
+  return filters
 }
 
 const {
@@ -103,10 +101,12 @@ const {
   pageSize,
   total,
   search,
-  run,
+  failure,
+  retry,
   changePage,
   changePageSize,
   changeSort,
+  sortableColumn,
 } = usePagedQuery<BanHistoryRecord, BanQueryFilters>(
   historyApi.queryBanHistory,
   buildQuery,
@@ -117,74 +117,65 @@ const columns = computed<TableColumnData[]>(() => {
   const result: TableColumnData[] = [
     {
     title: t('banHistory.populateTime'),
-    dataIndex: 'populate_time',
+    ...sortableColumn('populate_time'),
     slotName: 'populateTime',
     width: 180,
-    sortable: { sortDirections: ['ascend', 'descend'] },
     },
     {
     title: t('banHistory.torrentId'),
-    dataIndex: 'torrent_id',
+    ...sortableColumn('torrent_id'),
     slotName: 'torrentId',
     width: 120,
-    sortable: { sortDirections: ['ascend', 'descend'] },
     },
     {
     title: t('banHistory.peerIp'),
-    dataIndex: 'peer_ip',
+    ...sortableColumn('peer_ip'),
     slotName: 'peerIp',
     width: 170,
     ellipsis: true,
-    sortable: { sortDirections: ['ascend', 'descend'] },
     },
     {
     title: t('banHistory.peerPort'),
-    dataIndex: 'peer_port',
+    ...sortableColumn('peer_port'),
     slotName: 'peerPort',
     width: 100,
-    sortable: { sortDirections: ['ascend', 'descend'] },
     },
     {
     title: t('banHistory.peerId'),
-    dataIndex: 'peer_id',
+    ...sortableColumn('peer_id'),
     slotName: 'peerId',
     width: 170,
     ellipsis: true,
-    sortable: { sortDirections: ['ascend', 'descend'] },
     },
     {
     title: t('banHistory.peerClientName'),
-    dataIndex: 'peer_client_name',
+    ...sortableColumn('peer_client_name'),
     slotName: 'peerClientName',
     width: 170,
     ellipsis: true,
-    sortable: { sortDirections: ['ascend', 'descend'] },
     },
     {
     title: t('banHistory.progress'),
-    dataIndex: 'peer_progress',
+    ...sortableColumn('peer_progress'),
     slotName: 'progress',
     width: 100,
-    sortable: { sortDirections: ['ascend', 'descend'] },
     },
     { title: t('banHistory.fromPeerTraffic'), slotName: 'fromPeerTraffic', width: 170 },
     { title: t('banHistory.toPeerTraffic'), slotName: 'toPeerTraffic', width: 170 },
     { title: t('banHistory.geoIp'), slotName: 'geoIp', width: 170, ellipsis: true },
     {
     title: t('banHistory.moduleName'),
-    dataIndex: 'module_name',
+    ...sortableColumn('module_name'),
     slotName: 'moduleName',
     width: 220,
     ellipsis: true,
-    sortable: { sortDirections: ['ascend', 'descend'] },
     },
     {
     title: t('banHistory.rule'),
-    dataIndex: 'rule',
+    ...sortableColumn('rule'),
     slotName: 'rule',
     width: 220,
     ellipsis: true,
-    sortable: { sortDirections: ['ascend', 'descend'] },
     },
     {
     title: t('banHistory.descriptionField'),
@@ -216,15 +207,8 @@ const peerVersionOption = computed<EChartsCoreOption>(() =>
 )
 
 function reset() {
-  form.timeRange = undefined
-  form.torrentId = undefined
-  form.peerIp = ''
-  form.peerPort = undefined
-  form.peerId = ''
-  form.peerClientName = ''
-  form.moduleName = ''
-  form.rule = ''
-  form.description = ''
+  Object.assign(form, defaults, { geoIp: {} })
+  formRef.value?.clearValidate()
   search()
 }
 
@@ -268,7 +252,7 @@ onMounted(async () => {
   loadPeerInsights()
   const [optionsResult] = await Promise.allSettled([
     historyApi.banHistoryOptions(),
-    run(),
+    search(),
   ])
   if (optionsResult.status === 'fulfilled') {
     moduleNames.value = optionsResult.value.moduleNames
@@ -311,16 +295,16 @@ onMounted(async () => {
     </a-row>
 
     <a-card class="surface-card filter-card">
-      <a-form :model="form" layout="vertical" @submit="submitSearch">
+      <a-form ref="formRef" :model="form" layout="vertical" @submit-success="submitSearch">
         <a-row :gutter="16">
           <a-col :xs="24" :sm="12" :lg="6">
-            <a-form-item :label="t('banHistory.torrentId')">
-              <a-input-number v-model="form.torrentId" :min="0" hide-button allow-clear />
+            <a-form-item field="torrentId" :rules="integerRule" :label="t('banHistory.torrentId')">
+              <a-input v-model="form.torrentId" :input-attrs="{ inputmode: 'numeric' }" allow-clear />
             </a-form-item>
           </a-col>
           <a-col :xs="24" :sm="12" :lg="6">
             <a-form-item :label="t('banHistory.peerIp')">
-              <a-input v-model="form.peerIp" allow-clear />
+              <a-input v-model="form.peerIp" :placeholder="t('peerFilters.ipHint')" allow-clear />
             </a-form-item>
           </a-col>
           <a-col :xs="24" :sm="12" :lg="6">
@@ -329,20 +313,20 @@ onMounted(async () => {
                 v-model="form.peerPort"
                 :min="0"
                 :max="65535"
+                :precision="0"
                 hide-button
                 allow-clear
               />
             </a-form-item>
           </a-col>
           <a-col :xs="24" :sm="12" :lg="6">
-            <a-form-item :label="t('banHistory.peerId')">
-              <a-input v-model="form.peerId" allow-clear />
-            </a-form-item>
+            <PeerTextInput v-model="form.peerId" v-model:mode="form.peerIdMatchMode" :label="t('banHistory.peerId')" />
           </a-col>
           <a-col :xs="24" :sm="12" :lg="6">
-            <a-form-item :label="t('banHistory.peerClientName')">
-              <a-input v-model="form.peerClientName" allow-clear />
-            </a-form-item>
+            <PeerTextInput
+              v-model="form.peerClientName" v-model:mode="form.peerClientNameMatchMode"
+              :label="t('banHistory.peerClientName')"
+            />
           </a-col>
           <a-col :xs="24" :sm="12" :lg="6">
             <a-form-item :label="t('banHistory.moduleName')">
@@ -364,18 +348,19 @@ onMounted(async () => {
           </a-col>
           <a-col :xs="24" :sm="12" :lg="6">
             <a-form-item :label="t('banHistory.rule')">
-              <a-input v-model="form.rule" allow-clear />
+              <a-input v-model="form.rule" :placeholder="t('peerFilters.contains')" allow-clear />
             </a-form-item>
           </a-col>
           <a-col :xs="24" :sm="12" :lg="6">
             <a-form-item :label="t('banHistory.descriptionField')">
-              <a-input v-model="form.description" allow-clear />
+              <a-input v-model="form.description" :placeholder="t('peerFilters.contains')" allow-clear />
             </a-form-item>
           </a-col>
           <a-col :xs="24" :sm="24" :lg="12">
-            <a-form-item :label="t('banHistory.timeRange')">
+            <a-form-item :label="t('banHistory.timeRange')" :extra="t('banHistory.timeHint')">
               <a-range-picker
                 v-model="form.timeRange"
+                :trigger-props="{ contentClass: 'peer-time-picker' }"
                 show-time
                 value-format="timestamp"
                 style="width: 100%"
@@ -383,6 +368,7 @@ onMounted(async () => {
             </a-form-item>
           </a-col>
         </a-row>
+        <GeoIpFilters v-model="form.geoIp" />
         <div class="filter-actions">
           <a-button @click="reset">
             <template #icon><IconRefresh /></template>
@@ -398,7 +384,12 @@ onMounted(async () => {
     </a-card>
 
     <a-card class="surface-card table-card">
+      <a-alert v-if="failure" type="error">
+        {{ failure }}
+        <template #action><a-button size="small" @click="retry">{{ t('common.retry') }}</a-button></template>
+      </a-alert>
       <a-table
+        v-else
         :columns="columns"
         :data="records"
         :loading="loading"
@@ -462,9 +453,7 @@ onMounted(async () => {
         <template #fromPeerTraffic="{ record }">{{ formatBytes(record.fromPeerTraffic) }}</template>
         <template #toPeerTraffic="{ record }">{{ formatBytes(record.toPeerTraffic) }}</template>
         <template #geoIp="{ record }">
-          <span class="geoip-text table-cell-ellipsis" :title="geoIp(record)">
-            {{ geoIp(record) }}
-          </span>
+          <GeoIpCell :record="record" />
         </template>
         <template #moduleName="{ record }">
           <a-tooltip :content="record.moduleName || 'N/A'">
@@ -497,6 +486,7 @@ onMounted(async () => {
         </template>
       </a-table>
       <TablePager
+        v-if="!failure"
         :current="page"
         :page-size="pageSize"
         :total="total"
@@ -555,10 +545,6 @@ onMounted(async () => {
 
 .chart-card :deep(.arco-empty) {
   padding: 70px 0;
-}
-
-.geoip-text {
-  font-size: 12px;
 }
 
 .userapp-actions {

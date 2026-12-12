@@ -65,7 +65,7 @@ function postQuery<T, Q = never>(url: string, body: unknown) {
   return request<PageResponse<T, Q>>(url, {
     method: 'POST',
     body: JSON.stringify(body),
-  })
+  }, { notifyOnError: false })
 }
 
 export const uiApi = {
@@ -248,13 +248,15 @@ export const uiApi = {
 
 export const historyApi = {
   queryBanHistory: (body: BanHistoryQuery) =>
-    postQuery<BanHistoryRecord, Pick<BanHistoryQuery, 'populateTimeStart' | 'populateTimeEnd'>>('/api/banhistory/query', body),
+    postQuery<BanHistoryRecord, Pick<BanHistoryQuery, 'populateTimeStart' | 'populateTimeEnd'>>('/api/banhistory/query', {
+      ...body, stringifyLongs: true,
+    }),
   banHistoryOptions: () => request<FilterOptions>('/api/banhistory/options'),
   queryClientDiscovery: (body: ClientDiscoveryQuery) =>
     postQuery<ClientDiscoveryRecord>('/api/clientdiscovery/query', body),
   clientDiscoveryOptions: () => request<ClientDiscoveryOptions>('/api/clientdiscovery/options'),
   querySwarmTracker: (body: SwarmTrackerQuery) =>
-    postQuery<SwarmTrackerRecord>('/api/swarmtracker/query', body),
+    postQuery<SwarmTrackerRecord>('/api/swarmtracker/query', { ...body, stringifyLongs: true }),
   swarmPeerInsights: (days: number) =>
     request<SwarmPeerInsightsResponse>(`/api/ui/peer-insights/swarm?days=${days}`),
   banPeerInsights: (days: number) =>

@@ -21,8 +21,6 @@ import lombok.NoArgsConstructor;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.web.bind.annotation.*;
 
-import java.net.InetAddress;
-import java.time.OffsetDateTime;
 import java.util.List;
 import static com.ghostchu.btn.sparkle.controller.admin.dto.OperationAuditModels.Module.DATA;
 import static com.ghostchu.btn.sparkle.controller.admin.dto.OperationAuditModels.Operation.IGNORE;
@@ -51,7 +49,7 @@ public class SwarmTrackerApiController {
         description = "Searches reported observations by torrent, peer, traffic, progress and time filters. An unknown info hash yields an empty page. Without explicit filters the server skips counting, so total and pages are zero even when records are returned.")
     @ApiResponse(responseCode = "200", description = "OK",
         useReturnTypeSchema = true)
-    @ApiResponse(responseCode = "400", description = "The request body is missing or invalid.",
+    @ApiResponse(responseCode = "400", description = "Invalid IP address, GeoIP filter, port, torrent ID, byte count, progress, observation window or matching mode.",
             content = @Content(mediaType = "application/json", schema = @Schema(ref = "#/components/schemas/ApiError")))
     public SwarmTrackerPageResponse querySwarmTracker(
             @io.swagger.v3.oas.annotations.parameters.RequestBody(required = true,
@@ -82,57 +80,19 @@ public class SwarmTrackerApiController {
         // 处理 InfoHash 到 torrentId 的转换
         Long torrentId = null;
         if (queryDto.getInfoHash() != null && !queryDto.getInfoHash().isBlank()) {
-            String torrentIdentifier = InfoHashUtil.getHashedIdentifier(queryDto.getInfoHash());
+            String torrentIdentifier = InfoHashUtil.getHashedIdentifier(queryDto.getInfoHash().strip());
             var torrent = torrentService.getTorrentByTorrentIdentifier(torrentIdentifier);
             if (torrent == null) {
-                return new SwarmTrackerPageResponse(List.of(), queryDto.getPage(), pageSize, 0, 0);
+                return new SwarmTrackerPageResponse(List.of(), Math.max(1, queryDto.getPage()), pageSize, 0, 0);
             }
             torrentId = torrent.getId();
         }
 
-        // 解析时间
-        OffsetDateTime firstTimeSeenAfterDate = null;
-        if (queryDto.getFirstTimeSeenAfter() != null && !queryDto.getFirstTimeSeenAfter().isBlank()) {
-            try {
-                firstTimeSeenAfterDate = OffsetDateTime.parse(queryDto.getFirstTimeSeenAfter());
-            } catch (Exception e) {
-                // 如果解析失败，保持为 null
-            }
-        }
-
-        OffsetDateTime lastTimeSeenAfterDate = null;
-        if (queryDto.getLastTimeSeenAfter() != null && !queryDto.getLastTimeSeenAfter().isBlank()) {
-            try {
-                lastTimeSeenAfterDate = OffsetDateTime.parse(queryDto.getLastTimeSeenAfter());
-            } catch (Exception e) {
-                // 如果解析失败，保持为 null
-            }
-        }
-
-        // 创建分页对象
-        Page<SwarmTracker> pageObj = new Page<>(queryDto.getPage(), pageSize);
-
-        // 查询数据 - peerIp 直接传递字符串，支持 CIDR
-        IPage<SwarmTracker> page = swarmTrackerService.querySwarmTracker(
-                torrentId,
-                queryDto.getPeerIp(),
-                queryDto.getPeerPort(),
-                queryDto.getPeerId(),
-                queryDto.getPeerClientName(),
-                queryDto.getPeerProgress(),
-                queryDto.getFromPeerTraffic(),
-                queryDto.getToPeerTraffic(),
-                queryDto.getFlags(),
-                firstTimeSeenAfterDate,
-                lastTimeSeenAfterDate,
-                queryDto.getUserProgress(),
-                queryDto.getSortBy(),
-                queryDto.getSortOrder(),
-                pageObj
-        );
+        Page<SwarmTracker> pageObj = new Page<>(Math.max(1, queryDto.getPage()), pageSize);
+        IPage<SwarmTracker> page = swarmTrackerService.querySwarmTracker(queryDto, torrentId, pageObj);
 
         List<SwarmTrackerDto> records = page.getRecords().stream()
-                .map(SwarmTrackerDto::new)
+                .map(record -> new SwarmTrackerDto(record, queryDto.isStringifyLongs()))
                 .toList();
 
         return new SwarmTrackerPageResponse(

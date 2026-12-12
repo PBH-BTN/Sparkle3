@@ -202,6 +202,12 @@ a {
 }
 
 @media (max-width: 720px) {
+  .peer-time-picker .arco-picker-range-wrapper {
+    max-width: calc(100vw - 24px);
+    max-height: calc(50dvh - 80px);
+    overflow: auto;
+  }
+
   .surface-card .arco-card-body {
     padding: 16px;
   }

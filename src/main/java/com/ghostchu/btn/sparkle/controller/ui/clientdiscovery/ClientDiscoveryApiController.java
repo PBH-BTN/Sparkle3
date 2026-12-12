@@ -71,18 +71,10 @@ public class ClientDiscoveryApiController {
         }
 
         // 创建分页对象
-        Page<ClientDiscovery> pageObj = new Page<>(queryDto.getPage(), pageSize);
+        Page<ClientDiscovery> pageObj = new Page<>(Math.max(1, queryDto.getPage()), pageSize);
 
         // 查询数据
-        IPage<ClientDiscovery> page = clientDiscoveryService.queryClientDiscovery(
-                queryDto.getPeerId(),
-                queryDto.getPeerClientName(),
-                queryDto.getClientType(),
-                queryDto.getClientSemver(),
-                queryDto.getSortBy(),
-                queryDto.getSortOrder(),
-                pageObj
-        );
+        IPage<ClientDiscovery> page = clientDiscoveryService.queryClientDiscovery(queryDto, pageObj);
 
         List<ClientDiscoveryDto> records = page.getRecords().stream()
                 .map(ClientDiscoveryDto::new)

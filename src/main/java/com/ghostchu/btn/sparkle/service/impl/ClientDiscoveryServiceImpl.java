@@ -4,6 +4,7 @@ import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.baomidou.mybatisplus.core.metadata.IPage;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
+import com.ghostchu.btn.sparkle.controller.ui.clientdiscovery.dto.ClientDiscoveryQueryDto;
 import com.ghostchu.btn.sparkle.entity.ClientDiscovery;
 import com.ghostchu.btn.sparkle.mapper.ClientDiscoveryMapper;
 import com.ghostchu.btn.sparkle.service.AdminConfigService;
@@ -26,6 +27,9 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
 import java.util.stream.Collectors;
+
+import static com.ghostchu.btn.sparkle.controller.ui.dto.TextMatchMode.CONTAINS;
+import static com.ghostchu.btn.sparkle.service.impl.PeerRecordFilters.Text;
 
 /**
  * <p>
@@ -119,29 +123,21 @@ public class ClientDiscoveryServiceImpl extends ServiceImpl<ClientDiscoveryMappe
     }
 
     @Override
-    public @NotNull IPage<ClientDiscovery> queryClientDiscovery(
-            @Nullable String peerId,
-            @Nullable String peerClientName,
-            @Nullable String clientType,
-            @Nullable String clientSemver,
-            @Nullable String sortBy,
-            @Nullable String sortOrder,
-            @NotNull Page<ClientDiscovery> page) {
-
-        return this.baseMapper.selectPage(page, buildQuery(peerId, peerClientName, clientType, clientSemver, sortBy, sortOrder));
+    public @NotNull IPage<ClientDiscovery> queryClientDiscovery(@NotNull ClientDiscoveryQueryDto query,
+                                                               @NotNull Page<ClientDiscovery> page) {
+        return this.baseMapper.selectPage(page, buildQuery(query));
     }
 
-    public static QueryWrapper<ClientDiscovery> buildQuery(String peerId, String peerClientName, String clientType,
-                                                           String clientSemver, String sortBy, String sortOrder) {
-        QueryWrapper<ClientDiscovery> wrapper = new QueryWrapper<>();
+    public static QueryWrapper<ClientDiscovery> buildQuery(ClientDiscoveryQueryDto query) {
+        var wrapper = new QueryWrapper<ClientDiscovery>();
+        Text.PEER_ID.match(wrapper, query.getPeerId(), query.getPeerIdMatchMode(), CONTAINS);
+        Text.CLIENT_NAME.match(wrapper, query.getPeerClientName(), query.getPeerClientNameMatchMode(), CONTAINS);
+        Text.VERSION.match(wrapper, query.getClientSemver(), null, CONTAINS);
+        String clientType = query.getClientType();
+        wrapper.eq(clientType != null && !clientType.isBlank(), "client_type", clientType);
 
-        // 添加查询条件
-        wrapper.like(peerId != null && !peerId.isBlank(), "peer_id", peerId)
-                .like(peerClientName != null && !peerClientName.isBlank(), "peer_client_name", peerClientName)
-                .eq(clientType != null && !clientType.isBlank(), "client_type", clientType)
-                .like(clientSemver != null && !clientSemver.isBlank(), "client_semver", clientSemver);
-
-        // 添加排序
+        String sortBy = query.getSortBy();
+        String sortOrder = query.getSortOrder();
         String sort = sortBy != null && SORTABLE_FIELDS.contains(sortBy) ? sortBy : "found_at";
         String order = (sortOrder != null && !sortOrder.isBlank()) ? sortOrder : "desc";
         if ("desc".equalsIgnoreCase(order)) {

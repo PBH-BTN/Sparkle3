@@ -14,6 +14,7 @@ import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.context.request.async.AsyncRequestNotUsableException;
 import org.springframework.web.server.ResponseStatusException;
+import org.springframework.web.servlet.HandlerMapping;
 import org.springframework.web.servlet.resource.NoResourceFoundException;
 
 import com.ghostchu.btn.sparkle.exception.BusinessException;
@@ -101,7 +102,12 @@ public class GlobalExceptionHandler {
     }
 
     @ExceptionHandler(HttpMessageNotReadableException.class)
-    public ResponseEntity<@NotNull StdResp<Void>> httpMessageNotReadable(HttpMessageNotReadableException e) {
+    public ResponseEntity<@NotNull StdResp<Void>> httpMessageNotReadable(HttpMessageNotReadableException e, HttpServletRequest request) {
+        switch (String.valueOf(request.getAttribute(HandlerMapping.BEST_MATCHING_PATTERN_ATTRIBUTE))) {
+            case "/api/banhistory/query", "/api/swarmtracker/query", "/api/clientdiscovery/query" -> {
+                return ResponseEntity.badRequest().body(new StdResp<>(false, "peer_filter_invalid", null));
+            }
+        }
         int loop = 0;
         Throwable exception = e;
         while (exception.getCause() != null) {
