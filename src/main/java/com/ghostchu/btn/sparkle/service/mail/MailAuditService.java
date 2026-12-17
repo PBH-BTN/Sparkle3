@@ -5,13 +5,14 @@ import com.ghostchu.btn.sparkle.controller.admin.dto.MailAdminModels.AuditEntry;
 import com.ghostchu.btn.sparkle.controller.admin.dto.MailAdminModels.AuditSettings;
 import com.ghostchu.btn.sparkle.exception.BusinessException;
 import com.ghostchu.btn.sparkle.service.DatabaseConfigService;
+import com.ghostchu.btn.sparkle.service.retention.BatchDeleteExecutor;
 import com.ghostchu.btn.sparkle.service.tasks.MonitoredScheduledTask;
 import com.ghostchu.btn.sparkle.service.tasks.MonitoredTaskOutcome;
 import com.ghostchu.btn.sparkle.service.tasks.TaskGroup;
 import com.ghostchu.btn.sparkle.service.tasks.TaskScheduleType;
 import jakarta.mail.internet.AddressException;
 import jakarta.mail.internet.InternetAddress;
-import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.scheduling.annotation.Scheduled;
@@ -26,16 +27,30 @@ import java.util.List;
 import java.util.Objects;
 
 @Service
-@RequiredArgsConstructor
 public class MailAuditService {
     public static final String ENABLED_KEY = "sparkle.mail.audit.enabled";
     public static final String BCC_ADDRESS_KEY = "sparkle.mail.smtp.audit-bcc-address";
     private static final int RETENTION_DAYS = 30;
     private static final long CLEANUP_MILLIS = 3_600_000;
-    private static final int CLEANUP_BATCH_SIZE = 1000;
 
     private final DatabaseConfigService configService;
     private final JdbcTemplate jdbc;
+    private final BatchDeleteExecutor batchDeleteExecutor;
+
+    public MailAuditService(DatabaseConfigService configService, JdbcTemplate jdbc) {
+        this(configService, jdbc, BatchDeleteExecutor.withDefaults());
+    }
+
+    @Autowired
+    public MailAuditService(
+            DatabaseConfigService configService,
+            JdbcTemplate jdbc,
+            BatchDeleteExecutor batchDeleteExecutor
+    ) {
+        this.configService = configService;
+        this.jdbc = jdbc;
+        this.batchDeleteExecutor = batchDeleteExecutor;
+    }
 
     public AuditSettings settings() {
         var values = configService.getRawValues(List.of(ENABLED_KEY, BCC_ADDRESS_KEY));
@@ -107,20 +122,17 @@ public class MailAuditService {
             scheduleType = TaskScheduleType.FIXED_DELAY, intervalMillis = CLEANUP_MILLIS, initialDelayMillis = CLEANUP_MILLIS)
     public void cleanup() {
         OffsetDateTime cutoff = cutoff();
-        for (int batch = 0; batch < 20; batch++) {
-            int deleted = jdbc.update("""
-                    WITH expired AS (
-                        SELECT id FROM smtp_mail_audit WHERE sent_at < ?
-                        ORDER BY sent_at, id LIMIT ? FOR UPDATE SKIP LOCKED
-                    )
-                    DELETE FROM smtp_mail_audit audit USING expired WHERE audit.id = expired.id
-                    """, cutoff, CLEANUP_BATCH_SIZE);
-            if (deleted < CLEANUP_BATCH_SIZE) {
-                if (batch == 0 && deleted == 0) {
-                    MonitoredTaskOutcome.skipped("No expired SMTP audit records");
-                }
-                break;
-            }
+        var result = batchDeleteExecutor.deleteAll("smtp-mail-audit-cleanup", limit -> jdbc.update("""
+                WITH expired AS (
+                    SELECT id FROM smtp_mail_audit WHERE sent_at < ?
+                    ORDER BY sent_at, id LIMIT ? FOR UPDATE SKIP LOCKED
+                )
+                DELETE FROM smtp_mail_audit audit USING expired WHERE audit.id = expired.id
+                """, cutoff, limit));
+        if (result.alreadyRunning()) {
+            MonitoredTaskOutcome.skipped("SMTP audit cleanup is already running");
+        } else if (result.totalDeleted() == 0) {
+            MonitoredTaskOutcome.skipped("No expired SMTP audit records");
         }
     }
 

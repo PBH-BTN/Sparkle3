@@ -137,12 +137,30 @@
             last_replay_at = GREATEST(daily.last_replay_at, EXCLUDED.last_replay_at)
     </insert>
 
-    <delete id="clearReplayDays">
-        DELETE FROM public.ban_submission_replay_daily WHERE replay_batches > 0
+    <delete id="clearReplayDaysBatch">
+        WITH expired AS (
+            SELECT day, app_id FROM public.ban_submission_replay_daily
+            WHERE replay_batches > 0
+            ORDER BY day, app_id
+            LIMIT #{limit}
+            FOR UPDATE SKIP LOCKED
+        )
+        DELETE FROM public.ban_submission_replay_daily AS daily
+        USING expired
+        WHERE daily.day = expired.day AND daily.app_id = expired.app_id
     </delete>
 
-    <delete id="deleteReplayDaysBefore">
-        DELETE FROM public.ban_submission_replay_daily WHERE day &lt; #{day}
+    <delete id="deleteReplayDaysBeforeBatch">
+        WITH expired AS (
+            SELECT day, app_id FROM public.ban_submission_replay_daily
+            WHERE day &lt; #{day}
+            ORDER BY day, app_id
+            LIMIT #{limit}
+            FOR UPDATE SKIP LOCKED
+        )
+        DELETE FROM public.ban_submission_replay_daily AS daily
+        USING expired
+        WHERE daily.day = expired.day AND daily.app_id = expired.app_id
     </delete>
 
     <select id="rankApplications" resultType="com.ghostchu.btn.sparkle.controller.admin.dto.BanSubmissionModels$AppRank">
@@ -154,12 +172,13 @@
         LIMIT 100
     </select>
 
-    <delete id="clearEvents">
+    <delete id="clearEventsBatch">
         WITH events AS (
             SELECT app_id, target FROM public.ban_submission_target
             WHERE detected OR replays > 0
             ORDER BY app_id, target
-            FOR UPDATE
+            LIMIT #{limit}
+            FOR UPDATE SKIP LOCKED
         )
         DELETE FROM public.ban_submission_target AS state
         USING events
@@ -171,24 +190,29 @@
     </select>
 
     <delete id="deleteExpiredTargets">
-        WITH expired_state AS (
-            SELECT app_id, target FROM public.ban_submission_target
-            WHERE NOT detected AND replays = 0 AND last_seen &lt; #{cutoff}
+        WITH candidates AS (
+            SELECT app_id, target, last_seen FROM (
+                (SELECT app_id, target, last_seen FROM public.ban_submission_target
+                 WHERE NOT detected AND replays = 0 AND last_seen &lt; #{cutoff}
+                 ORDER BY last_seen
+                 LIMIT #{limit})
+                UNION ALL
+                (SELECT app_id, target, last_seen FROM public.ban_submission_target
+                 WHERE (detected OR replays > 0) AND last_seen &lt; #{cutoff}
+                 ORDER BY last_seen
+                 LIMIT #{limit})
+            ) combined
             ORDER BY last_seen
             LIMIT #{limit}
-            FOR UPDATE SKIP LOCKED
-        ), expired_events AS (
-            SELECT app_id, target FROM public.ban_submission_target
-            WHERE (detected OR replays > 0) AND last_seen &lt; #{cutoff}
-            ORDER BY last_seen
-            LIMIT #{limit}
-            FOR UPDATE SKIP LOCKED
+        ), locked AS (
+            SELECT state.app_id, state.target
+            FROM public.ban_submission_target AS state
+            JOIN candidates ON state.app_id = candidates.app_id AND state.target = candidates.target
+            WHERE state.last_seen &lt; #{cutoff}
+            FOR UPDATE OF state SKIP LOCKED
         )
-        DELETE FROM public.ban_submission_target
-        WHERE (app_id, target) IN (
-            SELECT app_id, target FROM expired_state
-            UNION ALL
-            SELECT app_id, target FROM expired_events
-        )
+        DELETE FROM public.ban_submission_target AS state
+        USING locked
+        WHERE state.app_id = locked.app_id AND state.target = locked.target
     </delete>
 </mapper>

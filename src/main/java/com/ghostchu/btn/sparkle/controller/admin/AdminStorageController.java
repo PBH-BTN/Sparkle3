@@ -45,6 +45,24 @@ public class AdminStorageController {
         return storageService.overview();
     }
 
+    @GetMapping("/hypertables/{schema}/{table}")
+    @Operation(summary = "Inspect a single database table or hypertable",
+            description = "Returns storage metrics and TimescaleDB policy settings for the selected relation.")
+    @ApiResponse(responseCode = "200", description = "Storage details and policies for the selected relation.",
+            useReturnTypeSchema = true)
+    @ApiResponse(responseCode = "404", description = "The relation does not exist.",
+            content = @Content(mediaType = "application/json", schema = @Schema(ref = "#/components/schemas/ApiError")))
+    public TableStorageView table(
+            @Parameter(name = "schema", in = ParameterIn.PATH, required = true,
+                    description = "PostgreSQL schema name.")
+            @PathVariable String schema,
+            @Parameter(name = "table", in = ParameterIn.PATH, required = true,
+                    description = "PostgreSQL table or hypertable name.")
+            @PathVariable String table
+    ) throws BusinessException {
+        return storageService.table(schema, table);
+    }
+
     @AuditWrite(module = DATA, operation = UPDATE, target = Target.SETTINGS)
     @PutMapping("/hypertables/{schema}/{table}/compression-policy")
     @Operation(summary = "Update a hypertable compression policy",

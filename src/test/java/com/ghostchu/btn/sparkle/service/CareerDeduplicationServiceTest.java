@@ -1,6 +1,7 @@
 package com.ghostchu.btn.sparkle.service;
 
 import com.ghostchu.btn.sparkle.mapper.CareerBatchMapper;
+import com.ghostchu.btn.sparkle.service.retention.BatchDeleteExecutor;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 
@@ -8,6 +9,8 @@ import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicLong;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.*;
@@ -62,12 +65,21 @@ class CareerDeduplicationServiceTest {
     }
 
     @Test
-    void capsWorkPerRunEvenWithAnExpiryBacklog() {
+    void stopsCleanupWhenMaxDurationBudgetExpires() {
+        var now = new AtomicLong(0);
+        var executor = new BatchDeleteExecutor(
+                () -> new BatchDeleteExecutor.Policy(5000, 1000, 0),
+                now::get,
+                millis -> {}
+        );
+        var boundedService = new CareerDeduplicationService(config, mapper, executor);
         when(config.getRawValues(List.of(KEY))).thenReturn(Map.of());
-        when(mapper.deleteExpiredEvents(any(), anyInt())).thenReturn(5000);
-        when(mapper.deleteExpiredCheckpoints(any(), anyInt())).thenReturn(5000);
-        service.cleanup();
-        verify(mapper, times(20)).deleteExpiredEvents(any(), eq(5000));
-        verify(mapper, times(20)).deleteExpiredCheckpoints(any(), eq(5000));
+        when(mapper.deleteExpiredEvents(any(), anyInt())).thenAnswer(inv -> {
+            now.addAndGet(TimeUnit.MILLISECONDS.toNanos(400));
+            return 5000;
+        });
+        boundedService.cleanup();
+        verify(mapper, times(3)).deleteExpiredEvents(any(), eq(5000));
+        verify(mapper, never()).deleteExpiredCheckpoints(any(), anyInt());
     }
 }

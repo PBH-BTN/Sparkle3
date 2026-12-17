@@ -5,6 +5,9 @@ import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.baomidou.mybatisplus.core.metadata.IPage;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
+import com.ghostchu.btn.sparkle.controller.admin.dto.RetentionRuleModels.FilterNode;
+import com.ghostchu.btn.sparkle.controller.admin.dto.RetentionRuleModels.RetentionRuleView;
+import com.ghostchu.btn.sparkle.controller.admin.dto.RetentionRuleModels.TargetType;
 import com.ghostchu.btn.sparkle.controller.ping.dto.BtnSwarm;
 import com.ghostchu.btn.sparkle.controller.ui.swarmtracker.dto.SwarmTrackerQueryDto;
 import com.ghostchu.btn.sparkle.entity.SwarmTracker;
@@ -20,7 +23,12 @@ import com.ghostchu.btn.sparkle.service.ISwarmTrackerService;
 import com.ghostchu.btn.sparkle.service.ITorrentService;
 import com.ghostchu.btn.sparkle.service.TorrentRegistration;
 import com.ghostchu.btn.sparkle.service.btn.BtnRuntimeConfigService;
+import com.ghostchu.btn.sparkle.service.retention.BatchDeleteExecutor;
+import com.ghostchu.btn.sparkle.service.retention.DataRetentionCleanupExecutor;
+import com.ghostchu.btn.sparkle.service.retention.DataRetentionRuleService;
+import com.ghostchu.btn.sparkle.service.retention.RetentionFilterCompiler;
 import com.ghostchu.btn.sparkle.service.tasks.MonitoredScheduledTask;
+import com.ghostchu.btn.sparkle.service.tasks.MonitoredTaskOutcome;
 import com.ghostchu.btn.sparkle.service.tasks.TaskGroup;
 import com.ghostchu.btn.sparkle.service.points.PointAwardContext;
 import com.ghostchu.btn.sparkle.service.IUserappsArchivedStatisticService;
@@ -92,6 +100,12 @@ public class SwarmTrackerServiceImpl extends ServiceImpl<SwarmTrackerMapper, Swa
     private SwarmTrafficDeltaMapper swarmTrafficDeltaMapper;
     @Autowired
     private BtnRuntimeConfigService btnConfigService;
+    @Autowired
+    private BatchDeleteExecutor batchDeleteExecutor;
+    @Autowired
+    private DataRetentionRuleService retentionRuleService;
+    @Autowired
+    private DataRetentionCleanupExecutor retentionCleanupExecutor;
 
 
     @MonitoredScheduledTask(
@@ -107,15 +121,48 @@ public class SwarmTrackerServiceImpl extends ServiceImpl<SwarmTrackerMapper, Swa
                 "syncSwarm",
                 "dataRetentionTime"
         );
-        OffsetDateTime threshold = OffsetDateTime.now().minus(dataRetentionTime, ChronoUnit.MILLIS);
-        long deleted = 0;
-        int lastDeleted;
-        for (int batch = 0; batch < 20; batch++) {
-            lastDeleted = baseMapper.deleteExpiredBatch(threshold, 1000);
-            deleted += lastDeleted;
-            if (lastDeleted < 1000) break;
+        List<RetentionRuleView> enabledRules = retentionRuleService.listEnabled(TargetType.SWARM_TRACKER);
+        OffsetDateTime now = OffsetDateTime.now(ZoneOffset.UTC);
+        OffsetDateTime globalCutoff = now.minus(dataRetentionTime, ChronoUnit.MILLIS);
+
+        var result = batchDeleteExecutor.execute("swarm-data-retention", ctx -> {
+            if (!enabledRules.isEmpty()) {
+                retentionCleanupExecutor.executeRules(TargetType.SWARM_TRACKER, enabledRules, now, ctx);
+            }
+            if (!ctx.canContinue()) {
+                return;
+            }
+            List<FilterNode> longerRules = enabledRules.stream()
+                    .filter(rule -> rule.retentionMs() > dataRetentionTime)
+                    .map(RetentionRuleView::filterExpression)
+                    .toList();
+            if (longerRules.isEmpty()) {
+                ctx.deleteUntilExhausted(limit -> baseMapper.deleteExpiredBatch(globalCutoff, limit));
+            } else {
+                var globalPredicate = RetentionFilterCompiler.compileWithExclusions(
+                        TargetType.SWARM_TRACKER,
+                        FilterNode.matchAll(),
+                        longerRules
+                );
+                if (!globalPredicate.matchNone()) {
+                    ctx.deleteUntilExhausted(limit -> retentionCleanupExecutor.deleteSwarmTrackerBatch(
+                            globalCutoff,
+                            globalPredicate,
+                            limit
+                    ));
+                }
+            }
+        });
+        if (result.alreadyRunning()) {
+            MonitoredTaskOutcome.skipped("Swarm data retention cleanup is already running");
+            return;
         }
-        log.info("Completed scheduled cleanup. Total expired swarm tracker records deleted: {}", deleted);
+        if (result.totalDeleted() == 0) {
+            MonitoredTaskOutcome.skipped("No expired swarm tracker records");
+            return;
+        }
+        log.info("Completed scheduled cleanup. Total expired swarm tracker records deleted: {} across {} batches (timeLimitReached={}, interrupted={})",
+                result.totalDeleted(), result.batchesExecuted(), result.timeLimitReached(), result.interrupted());
     }
 //
 //    private void processBatch(Map<Long, SwarmStatAccumulator> statsMap, List<Long> pendingDelete) {

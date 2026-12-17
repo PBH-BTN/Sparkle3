@@ -10,13 +10,14 @@ import com.ghostchu.btn.sparkle.mapper.BanSubmissionGuardMapper.EventQuery;
 import com.ghostchu.btn.sparkle.mapper.BanSubmissionGuardMapper.Fingerprint;
 import com.ghostchu.btn.sparkle.mapper.BanSubmissionGuardMapper.Target;
 import com.ghostchu.btn.sparkle.service.btn.BtnRuntimeConfigService;
+import com.ghostchu.btn.sparkle.service.retention.BatchDeleteExecutor;
 import com.ghostchu.btn.sparkle.service.tasks.MonitoredScheduledTask;
 import com.ghostchu.btn.sparkle.service.tasks.MonitoredTaskOutcome;
 import com.ghostchu.btn.sparkle.service.tasks.TaskGroup;
 import com.google.common.collect.Lists;
 import com.google.common.hash.Funnel;
 import com.google.common.hash.Hashing;
-import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
@@ -36,13 +37,12 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.atomic.AtomicLong;
 
 @Service
-@RequiredArgsConstructor
 public class BanSubmissionGuard {
     static final int REPLAY_WINDOW_DAYS = 7;
     private static final int BATCH_SIZE = 500;
-    private static final int CLEANUP_BATCH_SIZE = 5000;
     private static final String CLEANUP_CRON = "0 */10 * * * *";
     private static final String SECTION = "syncBanHistory";
     private static final Funnel<String> TEXT = (value, sink) -> {
@@ -56,6 +56,22 @@ public class BanSubmissionGuard {
 
     private final BanSubmissionGuardMapper mapper;
     private final BtnRuntimeConfigService config;
+    private final BatchDeleteExecutor batchDeleteExecutor;
+
+    public BanSubmissionGuard(BanSubmissionGuardMapper mapper, BtnRuntimeConfigService config) {
+        this(mapper, config, BatchDeleteExecutor.withDefaults());
+    }
+
+    @Autowired
+    public BanSubmissionGuard(
+            BanSubmissionGuardMapper mapper,
+            BtnRuntimeConfigService config,
+            BatchDeleteExecutor batchDeleteExecutor
+    ) {
+        this.mapper = mapper;
+        this.config = config;
+        this.batchDeleteExecutor = batchDeleteExecutor;
+    }
 
     public record Settings(long windowMillis, int threshold, boolean suppression) {
         OffsetDateTime quietCutoff(OffsetDateTime now) {
@@ -173,11 +189,13 @@ public class BanSubmissionGuard {
                 current, limit, total, (total + limit - 1) / limit);
     }
 
-    @Transactional
     public int clearEvents() {
-        int deleted = mapper.clearEvents();
-        mapper.clearReplayDays();
-        return deleted;
+        var deletedEvents = new AtomicLong();
+        batchDeleteExecutor.execute("ban-submission-clear", ctx -> {
+            deletedEvents.addAndGet(ctx.deleteUntilExhausted(mapper::clearEventsBatch));
+            ctx.deleteUntilExhausted(mapper::clearReplayDaysBatch);
+        });
+        return Math.toIntExact(Math.min(Integer.MAX_VALUE, deletedEvents.get()));
     }
 
     public List<AppRank> rankApplications() {
@@ -200,17 +218,21 @@ public class BanSubmissionGuard {
     public void cleanup() {
         var now = OffsetDateTime.now(ZoneOffset.UTC);
         var cutoff = replaySince(now);
-        // The accepted ban timestamp can be at most seven days old.
-        var chunks = mapper.dropExpiredFingerprints(now.minusDays(8));
-        int removed = mapper.deleteReplayDaysBefore(cutoff.toLocalDate());
-        for (int batch = 0; batch < 20; batch++) {
-            int count = mapper.deleteExpiredTargets(cutoff, CLEANUP_BATCH_SIZE);
-            removed += count;
-            if (count < CLEANUP_BATCH_SIZE) {
-                break;
+        var chunks = new java.util.ArrayList<String>();
+        var result = batchDeleteExecutor.execute("ban-submission-cleanup", ctx -> {
+            // The accepted ban timestamp can be at most seven days old.
+            var dropped = mapper.dropExpiredFingerprints(now.minusDays(8));
+            if (dropped != null) {
+                chunks.addAll(dropped);
             }
+            ctx.deleteUntilExhausted(limit -> mapper.deleteReplayDaysBeforeBatch(cutoff.toLocalDate(), limit));
+            ctx.deleteUntilExhausted(limit -> mapper.deleteExpiredTargets(cutoff, limit));
+        });
+        if (result.alreadyRunning()) {
+            MonitoredTaskOutcome.skipped("Ban submission cleanup is already running");
+            return;
         }
-        if (chunks.isEmpty() && removed == 0) {
+        if (chunks.isEmpty() && result.totalDeleted() == 0) {
             MonitoredTaskOutcome.skipped("No expired ban submission records");
         }
     }

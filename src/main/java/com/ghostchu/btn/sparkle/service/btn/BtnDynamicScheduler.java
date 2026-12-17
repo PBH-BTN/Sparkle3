@@ -6,6 +6,7 @@ import com.ghostchu.btn.sparkle.service.impl.GithubSyncServiceImpl;
 import com.ghostchu.btn.sparkle.service.impl.BanHistoryServiceImpl;
 import com.ghostchu.btn.sparkle.service.impl.UserIPWarningServiceImpl;
 import com.ghostchu.btn.sparkle.service.impl.UserappsHeartbeatServiceImpl;
+import com.ghostchu.btn.sparkle.service.retention.BanHistoryRetentionService;
 import com.ghostchu.btn.sparkle.service.tasks.MonitoredScheduledTask;
 import com.ghostchu.btn.sparkle.service.tasks.TaskDefinition;
 import com.ghostchu.btn.sparkle.service.tasks.TaskGroup;
@@ -33,6 +34,7 @@ import java.util.concurrent.ScheduledFuture;
 public class BtnDynamicScheduler {
     private static final String HEARTBEAT_CLEANUP_TASK = "heartbeat-cleanup";
     private static final String SWARM_CLEANUP_TASK = "swarm-data-retention";
+    private static final String BAN_HISTORY_CLEANUP_TASK = BanHistoryRetentionService.TASK_ID;
     private static final String USER_IP_WARNING_TASK = "user-ip-warning";
     private static final String GITHUB_SYNC_TASK = "github-rule-sync";
     private static final String BAN_MODULE_CACHE_TASK = "ban-module-name-cache";
@@ -41,6 +43,7 @@ public class BtnDynamicScheduler {
     private final BtnRuntimeConfigService configService;
     private final UserappsHeartbeatServiceImpl heartbeatService;
     private final SwarmTrackerServiceImpl swarmTrackerService;
+    private final BanHistoryRetentionService banHistoryRetentionService;
     private final UserIPWarningServiceImpl userIpWarningService;
     private final GithubSyncServiceImpl githubSyncService;
     private final GithubSyncSettingsService githubSyncSettingsService;
@@ -57,6 +60,7 @@ public class BtnDynamicScheduler {
             BtnRuntimeConfigService configService,
             UserappsHeartbeatServiceImpl heartbeatService,
             SwarmTrackerServiceImpl swarmTrackerService,
+            BanHistoryRetentionService banHistoryRetentionService,
             UserIPWarningServiceImpl userIpWarningService,
             GithubSyncServiceImpl githubSyncService,
             GithubSyncSettingsService githubSyncSettingsService,
@@ -68,6 +72,7 @@ public class BtnDynamicScheduler {
         this.configService = configService;
         this.heartbeatService = heartbeatService;
         this.swarmTrackerService = swarmTrackerService;
+        this.banHistoryRetentionService = banHistoryRetentionService;
         this.userIpWarningService = userIpWarningService;
         this.githubSyncService = githubSyncService;
         this.githubSyncSettingsService = githubSyncSettingsService;
@@ -122,7 +127,7 @@ public class BtnDynamicScheduler {
                 HEARTBEAT_CLEANUP_TASK,
                 "heartbeat",
                 "cleanupCron",
-                heartbeatService::deleteOldData,
+                dispatchVirtual(HEARTBEAT_CLEANUP_TASK, heartbeatService::deleteOldData),
                 "admin.tasks.items.heartbeat-cleanup.name",
                 "admin.tasks.items.heartbeat-cleanup.description"
         );
@@ -130,9 +135,17 @@ public class BtnDynamicScheduler {
                 SWARM_CLEANUP_TASK,
                 "syncSwarm",
                 "dataRetentionCron",
-                swarmTrackerService::cronDataRetentionCleanup,
+                dispatchVirtual(SWARM_CLEANUP_TASK, swarmTrackerService::cronDataRetentionCleanup),
                 "admin.tasks.items.swarm-data-retention.name",
                 "admin.tasks.items.swarm-data-retention.description"
+        );
+        refreshCron(
+                BAN_HISTORY_CLEANUP_TASK,
+                "syncBanHistory",
+                "dataRetentionCron",
+                dispatchVirtual(BAN_HISTORY_CLEANUP_TASK, banHistoryRetentionService::cronDataRetentionCleanup),
+                "admin.tasks.items.ban-history-data-retention.name",
+                "admin.tasks.items.ban-history-data-retention.description"
         );
         refreshCron(
                 USER_IP_WARNING_TASK,
@@ -237,6 +250,12 @@ public class BtnDynamicScheduler {
             signatures.put(taskId, expression);
             log.info("Scheduled BTN task {} with cron '{}'", taskId, expression);
         }
+    }
+
+    private Runnable dispatchVirtual(String taskId, Runnable task) {
+        return () -> Thread.ofVirtual()
+                .name("sparkle-retention-" + taskId + "-", 0)
+                .start(task);
     }
 
     private void cancel(String taskId) {

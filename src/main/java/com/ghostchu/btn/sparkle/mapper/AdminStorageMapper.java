@@ -254,8 +254,17 @@ public interface AdminStorageMapper {
     @Update("ANALYZE public.ban_history")
     void analyzeBanHistory();
 
-    @Update("DELETE FROM public.ban_history WHERE populate_time < #{cutoff}")
-    int deleteBanHistoryBefore(@Param("cutoff") OffsetDateTime cutoff);
+    @Update("""
+            WITH expired AS (
+                SELECT id, populate_time FROM public.ban_history
+                WHERE populate_time < #{cutoff}
+                ORDER BY populate_time, id
+                LIMIT #{limit}
+            )
+            DELETE FROM public.ban_history h USING expired e
+            WHERE h.id = e.id AND h.populate_time = e.populate_time
+            """)
+    int deleteBanHistoryBeforeBatch(@Param("cutoff") OffsetDateTime cutoff, @Param("limit") int limit);
 
     @Select("""
             SELECT COUNT(*)

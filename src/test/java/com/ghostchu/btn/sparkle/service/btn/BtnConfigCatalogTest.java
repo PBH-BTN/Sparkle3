@@ -20,7 +20,8 @@ class BtnConfigCatalogTest {
                 .filter(key -> key.startsWith("sparkle.ping."))
                 .collect(java.util.stream.Collectors.toSet());
 
-        assertEquals(64, keys.size());
+        assertEquals(65, keys.size());
+        assertTrue(keys.contains("sparkle.ping.sync-banhistory.data-retention-cron"));
         assertTrue(keys.contains("sparkle.ping.reconfigure.random-initial-delay"));
         assertTrue(keys.contains("sparkle.ping.rule-ip-allowlist.pow-captcha"));
         assertTrue(keys.contains("sparkle.ping.rule-ip-permissivelist.enabled"));
@@ -75,6 +76,9 @@ class BtnConfigCatalogTest {
         assertTrue(keys.contains("sparkle.points.time-zone"));
         assertTrue(keys.contains("sparkle.version-alert.from-address"));
         assertTrue(keys.contains("sparkle.userapp.auto-account.holder-uid"));
+        assertTrue(keys.contains("sparkle.retention.cleanup-batch-size"));
+        assertTrue(keys.contains("sparkle.retention.cleanup-max-duration-ms"));
+        assertTrue(keys.contains("sparkle.retention.cleanup-batch-delay-ms"));
     }
 
     @Test

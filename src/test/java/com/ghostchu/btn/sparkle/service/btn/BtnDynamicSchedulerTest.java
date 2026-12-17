@@ -6,6 +6,7 @@ import com.ghostchu.btn.sparkle.service.impl.SwarmTrackerServiceImpl;
 import com.ghostchu.btn.sparkle.service.impl.UserIPWarningServiceImpl;
 import com.ghostchu.btn.sparkle.service.impl.UserappsHeartbeatServiceImpl;
 import com.ghostchu.btn.sparkle.service.github.GithubSyncSettingsService;
+import com.ghostchu.btn.sparkle.service.retention.BanHistoryRetentionService;
 import com.ghostchu.btn.sparkle.service.tasks.TaskDefinition;
 import com.ghostchu.btn.sparkle.service.tasks.TaskScheduleType;
 import com.ghostchu.btn.sparkle.service.tasks.TaskStatusService;
@@ -39,11 +40,13 @@ class BtnDynamicSchedulerTest {
         when(configService.text(anyString(), anyString())).thenReturn("-");
         when(githubSyncSettingsService.schedule()).thenReturn("-");
         when(configService.text("heartbeat", "cleanupCron")).thenReturn("0 */10 * * * *");
+        when(configService.text("syncBanHistory", "dataRetentionCron")).thenReturn("0 30 */2 * * *");
         BtnDynamicScheduler scheduler = new BtnDynamicScheduler(
                 taskScheduler,
                 configService,
                 heartbeatService,
                 mock(SwarmTrackerServiceImpl.class),
+                mock(BanHistoryRetentionService.class),
                 mock(UserIPWarningServiceImpl.class),
                 mock(GithubSyncServiceImpl.class),
                 githubSyncSettingsService,
@@ -64,5 +67,11 @@ class BtnDynamicSchedulerTest {
                 .findFirst()
                 .orElseThrow();
         assertEquals(TaskScheduleType.CRON, heartbeat.scheduleType());
+        TaskDefinition banHistory = definitions.getAllValues().stream()
+                .filter(definition -> BanHistoryRetentionService.TASK_ID.equals(definition.id()))
+                .findFirst()
+                .orElseThrow();
+        assertEquals(TaskScheduleType.CRON, banHistory.scheduleType());
+        assertEquals("0 30 */2 * * *", banHistory.scheduleExpression());
     }
 }

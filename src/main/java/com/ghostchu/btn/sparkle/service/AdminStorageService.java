@@ -10,6 +10,7 @@ import com.ghostchu.btn.sparkle.mapper.AdminStorageMapper;
 import com.ghostchu.btn.sparkle.mapper.AdminStorageMapper.SqlOptionValue;
 import com.ghostchu.btn.sparkle.mapper.AdminStorageMapper.SqlRelation;
 import com.ghostchu.btn.sparkle.service.impl.StatisticsRefreshServiceImpl;
+import com.ghostchu.btn.sparkle.service.retention.BatchDeleteExecutor;
 import com.ghostchu.btn.sparkle.service.tasks.TaskDefinition;
 import com.ghostchu.btn.sparkle.service.tasks.TaskGroup;
 import com.ghostchu.btn.sparkle.service.tasks.TaskStatusService;
@@ -58,6 +59,7 @@ public class AdminStorageService {
     private final AdminStorageMapper adminStorageMapper;
     private final StatisticsRefreshServiceImpl statisticsRefreshService;
     private final TaskStatusService taskStatusService;
+    private final BatchDeleteExecutor batchDeleteExecutor;
 
     @PostConstruct
     void registerTaskDefinitions() {
@@ -240,7 +242,6 @@ public class AdminStorageService {
         }
     }
 
-    @Transactional
     public @NotNull BanHistoryDeleteResult deleteBanHistory(
             @NotNull OffsetDateTime cutoff,
             @Nullable String confirmation
@@ -260,7 +261,14 @@ public class AdminStorageService {
             affected = dropped.size();
             adminStorageMapper.analyzeBanHistory();
         } else {
-            affected = adminStorageMapper.deleteBanHistoryBefore(cutoff);
+            var result = batchDeleteExecutor.deleteAll(
+                    "admin-storage-ban-history-delete",
+                    limit -> adminStorageMapper.deleteBanHistoryBeforeBatch(cutoff, limit)
+            );
+            if (result.alreadyRunning()) {
+                throw new BusinessException(HttpStatus.CONFLICT, "Ban history deletion is already in progress");
+            }
+            affected = result.totalDeleted();
             deletedRows = affected;
         }
         refreshStatisticsAfterCommit();
@@ -272,6 +280,13 @@ public class AdminStorageService {
                         ? "Rows deleted. Physical disk space may be reclaimed after VACUUM."
                         : "Older chunks dropped. Physical disk space may be reclaimed by PostgreSQL."
         );
+    }
+
+    public @NotNull TableStorageView table(@NotNull String schemaName, @NotNull String tableName) throws BusinessException {
+        return overview().tables().stream()
+                .filter(table -> table.schemaName().equals(schemaName) && table.tableName().equals(tableName))
+                .findFirst()
+                .orElseThrow(() -> new BusinessException(HttpStatus.NOT_FOUND, "Database relation not found"));
     }
 
     private TableStorageView findTable(String schemaName, String tableName) {
