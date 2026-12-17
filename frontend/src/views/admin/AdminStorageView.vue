@@ -501,6 +501,17 @@ onMounted(load)
               }}
             </span>
           </div>
+          <a-alert
+            v-if="selectedTable.schemaName === 'public' && selectedTable.tableName === 'ban_history'"
+            type="info"
+            show-icon
+            style="margin-bottom: 12px"
+          >
+            {{ t('admin.storage.banHistoryRetentionMoved') }}
+            <template #action>
+              <a-link href="/admin/btn/retention">{{ t('admin.organization.pages.retention') }}</a-link>
+            </template>
+          </a-alert>
           <a-form :model="retentionForm" layout="vertical">
             <a-form-item :label="t('admin.storage.enableRetentionPolicy')">
               <a-switch v-model="retentionForm.enabled" />

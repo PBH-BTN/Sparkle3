@@ -49,6 +49,7 @@ import type {
   CommunityGithubTeamValidationResult,
   DatabaseConfigEntry,
   DatabaseConfigSummary,
+  DataRetentionRule,
   FlarumIntegrationSettings,
   FlarumIntegrationUpdateSettings,
   HomepageStatisticsAdminResponse,
@@ -86,9 +87,11 @@ import type {
   ModerationTestResult,
   NavigationItemInput,
   RetentionPolicyInput,
+  RetentionTargetType,
   RuleInput,
   RuleSummary,
   RuntimeConfig,
+  SaveDataRetentionRuleInput,
   StorageOverview,
   StaffMessageInput,
   StaffMessageResult,
@@ -402,6 +405,10 @@ export const adminApi = {
         body: JSON.stringify(body),
       },
     ),
+  storageTable: (schema: string, table: string) =>
+    request<TableStorage>(
+      `/api/admin/storage/hypertables/${encodeURIComponent(schema)}/${encodeURIComponent(table)}`,
+    ),
   updateRetentionPolicy: (schema: string, table: string, body: RetentionPolicyInput) =>
     request<TableStorage>(
       `/api/admin/storage/hypertables/${encodeURIComponent(schema)}/${encodeURIComponent(table)}/retention-policy`,
@@ -410,6 +417,22 @@ export const adminApi = {
         body: JSON.stringify(body),
       },
     ),
+  retentionRules: (targetType?: RetentionTargetType) =>
+    request<DataRetentionRule[]>(`/api/admin/retention-rules${queryString({ targetType })}`),
+  createRetentionRule: (body: SaveDataRetentionRuleInput) =>
+    request<DataRetentionRule>('/api/admin/retention-rules', {
+      method: 'POST',
+      body: JSON.stringify(body),
+    }),
+  updateRetentionRule: (id: number, body: SaveDataRetentionRuleInput) =>
+    request<DataRetentionRule>(`/api/admin/retention-rules/${id}`, {
+      method: 'PUT',
+      body: JSON.stringify(body),
+    }),
+  deleteRetentionRule: (id: number) =>
+    request<void>(`/api/admin/retention-rules/${id}`, {
+      method: 'DELETE',
+    }),
   previewBanHistoryDelete: (cutoff: string) =>
     request<BanHistoryDeletePreview>('/api/admin/storage/ban-history/preview-delete', {
       method: 'POST',
