@@ -1947,7 +1947,7 @@ class FlywayMigrationIntegrationTest {
 
     @Test
     void swarmPeerIdPrefixMigrationBuildsValidCoveringIndexForPrefixRangeQueries() throws Exception {
-        configureFlyway().dataSource(url, username, password).target("98").load().migrate();
+        configureFlyway().dataSource(url, username, password).target("99").load().migrate();
         var latest = configureFlyway().dataSource(url, username, password).load();
         latest.migrate();
         latest.validate();
