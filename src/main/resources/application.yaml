@@ -137,6 +137,7 @@ sparkle:
     cleanup-batch-size: 5000
     cleanup-max-duration-ms: 28800000
     cleanup-batch-delay-ms: 100
+    cleanup-include-compressed-chunks: false
   ping:
     # All sparkle.ping settings can be hot-overridden from the BTN Management page.
     config:

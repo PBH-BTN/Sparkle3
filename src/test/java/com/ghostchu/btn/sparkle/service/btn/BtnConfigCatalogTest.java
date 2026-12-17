@@ -79,6 +79,7 @@ class BtnConfigCatalogTest {
         assertTrue(keys.contains("sparkle.retention.cleanup-batch-size"));
         assertTrue(keys.contains("sparkle.retention.cleanup-max-duration-ms"));
         assertTrue(keys.contains("sparkle.retention.cleanup-batch-delay-ms"));
+        assertTrue(keys.contains("sparkle.retention.cleanup-include-compressed-chunks"));
     }
 
     @Test

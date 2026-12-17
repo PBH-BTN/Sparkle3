@@ -5,6 +5,7 @@ import com.ghostchu.btn.sparkle.controller.admin.dto.RetentionRuleModels.FilterN
 import com.ghostchu.btn.sparkle.controller.admin.dto.RetentionRuleModels.LogicOperator;
 import com.ghostchu.btn.sparkle.controller.admin.dto.RetentionRuleModels.RetentionRuleView;
 import com.ghostchu.btn.sparkle.controller.admin.dto.RetentionRuleModels.TargetType;
+import com.ghostchu.btn.sparkle.service.btn.BtnRuntimeConfigService;
 import com.ghostchu.btn.sparkle.service.tasks.MonitoredTaskOutcome;
 import com.ghostchu.btn.sparkle.service.tasks.TaskStatusService;
 import org.junit.jupiter.api.Test;
@@ -42,7 +43,7 @@ class BanHistoryRetentionServiceTest {
 
     @Test
     @SuppressWarnings("unchecked")
-    void executesChunkScopedBatchesWithoutOrderByAndProtectsHigherPriorityLongerRules() {
+    void deletesUncompressedChunksDirectlyByCtidAndSkipsCompressedChunksByDefault() {
         var jdbc = mock(JdbcTemplate.class);
         var rules = mock(DataRetentionRuleService.class);
         var cleanupExecutor = new DataRetentionCleanupExecutor(jdbc);
@@ -54,10 +55,14 @@ class BanHistoryRetentionServiceTest {
         var service = new BanHistoryRetentionService(rules, cleanupExecutor, batchExecutor);
 
         OffsetDateTime now = OffsetDateTime.now(ZoneOffset.UTC);
-        var chunk1 = new DataRetentionCleanupExecutor.TimeWindow(now.minusDays(40), now.minusDays(39));
-        var chunk2 = new DataRetentionCleanupExecutor.TimeWindow(now.minusDays(10), now.minusDays(9));
+        var uncompressedChunk = new DataRetentionCleanupExecutor.HypertableChunk(
+                "_timescaledb_internal", "_hyper_3_200_chunk", now.minusDays(10), now.minusDays(9), false
+        );
+        var compressedChunk = new DataRetentionCleanupExecutor.HypertableChunk(
+                "_timescaledb_internal", "_hyper_3_147_chunk", now.minusDays(40), now.minusDays(39), true
+        );
         when(jdbc.query(contains("timescaledb_information.chunks"), any(RowMapper.class), any(OffsetDateTime.class)))
-                .thenReturn(List.of(chunk1), List.of(chunk1, chunk2));
+                .thenReturn(List.of(uncompressedChunk, compressedChunk));
 
         var protectRule = new RetentionRuleView(
                 1L, TargetType.BAN_HISTORY, "Keep important module 30d", true, 1, 30L * 86_400_000L,
@@ -72,21 +77,79 @@ class BanHistoryRetentionServiceTest {
                 now, now
         );
         when(rules.listEnabled(TargetType.BAN_HISTORY)).thenReturn(List.of(protectRule, trimAllRule));
-        when(jdbc.update(anyString(), any(Object[].class))).thenReturn(0, 100, 25, 10);
+        when(jdbc.update(anyString(), any(Object[].class))).thenReturn(0, 100, 25);
 
         service.cronDataRetentionCleanup();
 
         var sqlCaptor = ArgumentCaptor.forClass(String.class);
-        verify(jdbc, times(4)).update(sqlCaptor.capture(), any(Object[].class));
+        verify(jdbc, times(3)).update(sqlCaptor.capture(), any(Object[].class));
         for (String sql : sqlCaptor.getAllValues()) {
+            assertTrue(sql.contains("\"_timescaledb_internal\".\"_hyper_3_200_chunk\""),
+                    "Uncompressed delete must target chunk directly: " + sql);
+            assertTrue(sql.contains("SELECT ctid FROM") && sql.contains("WHERE h.ctid = e.ctid"),
+                    "Uncompressed chunk delete must use ctid: " + sql);
             assertFalse(sql.contains("ORDER BY"), "Chunk delete must not force ORDER BY sort: " + sql);
-            assertFalse(sql.contains("FOR UPDATE"), "ban_history delete must not lock compressed chunks: " + sql);
-            assertTrue(sql.contains("h.populate_time >= ? AND h.populate_time < ? AND h.populate_time <= ?"),
-                    "Outer DELETE must carry chunk time bounds for static chunk pruning: " + sql);
+            assertFalse(sql.contains("FOR UPDATE"), "Chunk delete must not use FOR UPDATE: " + sql);
         }
+        verify(jdbc, never()).queryForObject(contains("decompress_chunk"), eq(String.class), anyString());
         assertTrue(sqlCaptor.getAllValues().get(0).contains("module_name = ?"));
         assertTrue(sqlCaptor.getAllValues().get(1).contains("IS NOT TRUE"));
-        assertTrue(sqlCaptor.getAllValues().get(3).contains("IS NOT TRUE"));
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void decompressesAndRecompressesCompressedChunksOnlyWhenEnabledAndMatchingRowsExist() {
+        var jdbc = mock(JdbcTemplate.class);
+        var rules = mock(DataRetentionRuleService.class);
+        var btnConfig = mock(BtnRuntimeConfigService.class);
+        when(btnConfig.booleanValue("retention", "cleanupIncludeCompressedChunks")).thenReturn(true);
+
+        var cleanupExecutor = new DataRetentionCleanupExecutor(jdbc);
+        var service = new BanHistoryRetentionService(rules, cleanupExecutor, BatchDeleteExecutor.withDefaults(), btnConfig);
+
+        OffsetDateTime now = OffsetDateTime.now(ZoneOffset.UTC);
+        var matchingCompressed = new DataRetentionCleanupExecutor.HypertableChunk(
+                "_timescaledb_internal", "_hyper_3_147_chunk", now.minusDays(40), now.minusDays(39), true
+        );
+        var emptyCompressed = new DataRetentionCleanupExecutor.HypertableChunk(
+                "_timescaledb_internal", "_hyper_3_148_chunk", now.minusDays(39), now.minusDays(38), true
+        );
+        when(jdbc.query(contains("timescaledb_information.chunks"), any(RowMapper.class), any(OffsetDateTime.class)))
+                .thenReturn(List.of(matchingCompressed, emptyCompressed));
+
+        var rule = new RetentionRuleView(
+                1L, TargetType.BAN_HISTORY, "Trim Xunlei", true, 1, 3L * 86_400_000L,
+                FilterNode.group(LogicOperator.AND, List.of(
+                        FilterNode.condition("peer_id", ConditionOperator.PREFIX, "-XL00", true)
+                )),
+                now, now
+        );
+        when(rules.listEnabled(TargetType.BAN_HISTORY)).thenReturn(List.of(rule));
+        when(jdbc.queryForList(contains("_hyper_3_147_chunk"), eq(Integer.class), any(Object[].class)))
+                .thenReturn(List.of(1));
+        when(jdbc.queryForList(contains("_hyper_3_148_chunk"), eq(Integer.class), any(Object[].class)))
+                .thenReturn(List.of());
+        when(jdbc.update(contains("_hyper_3_147_chunk"), any(Object[].class))).thenReturn(120);
+
+        service.cronDataRetentionCleanup();
+
+        var inOrder = inOrder(jdbc);
+        inOrder.verify(jdbc).queryForObject(
+                contains("decompress_chunk"),
+                eq(String.class),
+                eq("\"_timescaledb_internal\".\"_hyper_3_147_chunk\"")
+        );
+        inOrder.verify(jdbc).update(contains("SELECT ctid FROM \"_timescaledb_internal\".\"_hyper_3_147_chunk\""), any(Object[].class));
+        inOrder.verify(jdbc).queryForObject(
+                contains("compress_chunk"),
+                eq(String.class),
+                eq("\"_timescaledb_internal\".\"_hyper_3_147_chunk\"")
+        );
+        verify(jdbc, never()).queryForObject(
+                contains("decompress_chunk"),
+                eq(String.class),
+                eq("\"_timescaledb_internal\".\"_hyper_3_148_chunk\"")
+        );
     }
 
     @Test
@@ -143,6 +206,6 @@ class BanHistoryRetentionServiceTest {
 
         service.cronDataRetentionCleanup();
 
-        verify(jdbc, times(3)).update(contains("populate_time >= ? AND populate_time < ?"), any(Object[].class));
+        verify(jdbc, times(3)).update(contains("SELECT ctid FROM public.ban_history"), any(Object[].class));
     }
 }

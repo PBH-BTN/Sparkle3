@@ -3,6 +3,7 @@ package com.ghostchu.btn.sparkle.service.retention;
 import com.ghostchu.btn.sparkle.controller.admin.dto.RetentionRuleModels.FilterNode;
 import com.ghostchu.btn.sparkle.controller.admin.dto.RetentionRuleModels.RetentionRuleView;
 import com.ghostchu.btn.sparkle.controller.admin.dto.RetentionRuleModels.TargetType;
+import com.ghostchu.btn.sparkle.mapper.AdminStorageMapper.SqlRelation;
 import com.ghostchu.btn.sparkle.service.retention.RetentionFilterCompiler.CompiledPredicate;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -17,8 +18,14 @@ import java.util.List;
 
 /**
  * Executes compiled retention predicates in bounded batches per TimescaleDB chunk or
- * daily time window so queries avoid cross-chunk scans, unnecessary sorting, and
- * compressed-segment write amplification.
+ * daily time window.
+ *
+ * <p>For TimescaleDB {@code ban_history} hypertable chunks, uncompressed chunks are
+ * deleted directly against the chunk relation using {@code ctid} (single-pass, zero
+ * index lookup, zero parent-hypertable planning). Compressed chunks are skipped by
+ * default to avoid TimescaleDB's tuple decompression amplification and 15-index write
+ * stalls; when explicitly enabled, each compressed chunk with matching rows is
+ * decompressed once, drained with fast {@code ctid} batches, and recompressed.</p>
  */
 @Component
 @RequiredArgsConstructor
@@ -28,7 +35,7 @@ public class DataRetentionCleanupExecutor {
 
     private final JdbcTemplate jdbc;
 
-    public record CleanupSummary(long deletedRows, int droppedChunks) {
+    public record CleanupSummary(long deletedRows, int droppedChunks, int skippedCompressedChunks) {
         public boolean hasWork() {
             return deletedRows > 0 || droppedChunks > 0;
         }
@@ -36,14 +43,37 @@ public class DataRetentionCleanupExecutor {
 
     public record TimeWindow(OffsetDateTime start, OffsetDateTime end) {}
 
+    public record HypertableChunk(
+            String schema,
+            String name,
+            OffsetDateTime rangeStart,
+            OffsetDateTime rangeEnd,
+            boolean compressed
+    ) {
+        public String qualified() {
+            return new SqlRelation(schema, name).getQualified();
+        }
+    }
+
     public CleanupSummary executeRules(
             TargetType targetType,
             List<RetentionRuleView> enabledRules,
             OffsetDateTime now,
             BatchDeleteExecutor.RunContext context
     ) {
+        return executeRules(targetType, enabledRules, now, context, false);
+    }
+
+    public CleanupSummary executeRules(
+            TargetType targetType,
+            List<RetentionRuleView> enabledRules,
+            OffsetDateTime now,
+            BatchDeleteExecutor.RunContext context,
+            boolean includeCompressedChunks
+    ) {
         long deletedTotal = 0;
         int droppedChunksTotal = 0;
+        int skippedCompressedTotal = 0;
         for (int index = 0; index < enabledRules.size() && context.canContinue(); index++) {
             RetentionRuleView rule = enabledRules.get(index);
             List<FilterNode> longerHigherPriority = new ArrayList<>();
@@ -63,34 +93,63 @@ public class DataRetentionCleanupExecutor {
             }
             OffsetDateTime cutoff = now.minus(rule.retentionMs(), ChronoUnit.MILLIS);
             CleanupSummary ruleSummary = targetType == TargetType.BAN_HISTORY
-                    ? executeBanHistoryCleanup(cutoff, predicate, context)
-                    : new CleanupSummary(executeSwarmTrackerCleanup(cutoff, predicate, context), 0);
+                    ? executeBanHistoryCleanup(cutoff, predicate, context, includeCompressedChunks)
+                    : new CleanupSummary(executeSwarmTrackerCleanup(cutoff, predicate, context), 0, 0);
             deletedTotal += ruleSummary.deletedRows();
             droppedChunksTotal += ruleSummary.droppedChunks();
-            if (ruleSummary.hasWork()) {
-                log.info("Retention rule '{}' (id={}, target={}) removed {} rows and dropped {} chunks older than {}",
-                        rule.name(), rule.id(), targetType, ruleSummary.deletedRows(), ruleSummary.droppedChunks(), cutoff);
+            skippedCompressedTotal += ruleSummary.skippedCompressedChunks();
+            if (ruleSummary.hasWork() || ruleSummary.skippedCompressedChunks() > 0) {
+                log.info("Retention rule '{}' (id={}, target={}) removed {} rows, dropped {} chunks, skipped {} compressed chunks older than {}",
+                        rule.name(), rule.id(), targetType, ruleSummary.deletedRows(),
+                        ruleSummary.droppedChunks(), ruleSummary.skippedCompressedChunks(), cutoff);
             }
         }
-        return new CleanupSummary(deletedTotal, droppedChunksTotal);
+        return new CleanupSummary(deletedTotal, droppedChunksTotal, skippedCompressedTotal);
     }
 
     public CleanupSummary executeBanHistoryCleanup(
             OffsetDateTime cutoff,
             CompiledPredicate predicate,
-            BatchDeleteExecutor.RunContext context
+            BatchDeleteExecutor.RunContext context,
+            boolean includeCompressedChunks
     ) {
         if (predicate.matchNone() || !context.canContinue()) {
-            return new CleanupSummary(0, 0);
+            return new CleanupSummary(0, 0, 0);
         }
         int droppedChunks = 0;
         if (predicate.matchAll()) {
             droppedChunks = dropBanHistoryChunksBefore(cutoff);
         }
         if (!context.canContinue()) {
-            return new CleanupSummary(0, droppedChunks);
+            return new CleanupSummary(0, droppedChunks, 0);
         }
-        List<TimeWindow> windows = resolveBanHistoryWindows(cutoff);
+
+        List<HypertableChunk> chunks = findBanHistoryChunks(cutoff);
+        if (chunks != null) {
+            long deletedRows = 0;
+            int skippedCompressed = 0;
+            for (HypertableChunk chunk : chunks) {
+                if (!context.canContinue()) {
+                    break;
+                }
+                if (chunk.compressed()) {
+                    if (!includeCompressedChunks) {
+                        skippedCompressed++;
+                        continue;
+                    }
+                    deletedRows += cleanCompressedChunk(chunk, cutoff, predicate, context);
+                } else {
+                    String qualifiedChunk = chunk.qualified();
+                    deletedRows += context.deleteUntilExhausted(limit ->
+                            deleteChunkByCtidBatch(qualifiedChunk, cutoff, predicate, limit)
+                    );
+                }
+            }
+            return new CleanupSummary(deletedRows, droppedChunks, skippedCompressed);
+        }
+
+        // Plain non-hypertable fallback
+        List<TimeWindow> windows = buildDailyWindows("public.ban_history", "populate_time", cutoff);
         long deletedRows = 0;
         for (TimeWindow window : windows) {
             if (!context.canContinue()) {
@@ -100,7 +159,7 @@ public class DataRetentionCleanupExecutor {
                     deleteBanHistoryWindowBatch(window.start(), window.end(), cutoff, predicate, limit)
             );
         }
-        return new CleanupSummary(deletedRows, droppedChunks);
+        return new CleanupSummary(deletedRows, droppedChunks, 0);
     }
 
     public long executeSwarmTrackerCleanup(
@@ -124,6 +183,78 @@ public class DataRetentionCleanupExecutor {
         return deletedRows;
     }
 
+    private long cleanCompressedChunk(
+            HypertableChunk chunk,
+            OffsetDateTime cutoff,
+            CompiledPredicate predicate,
+            BatchDeleteExecutor.RunContext context
+    ) {
+        String qualifiedChunk = chunk.qualified();
+        if (!chunkHasMatchingRow(qualifiedChunk, cutoff, predicate)) {
+            return 0;
+        }
+        if (!context.canContinue()) {
+            return 0;
+        }
+        log.info("Decompressing ban_history chunk {} ({}..{}) for conditional retention cleanup",
+                qualifiedChunk, chunk.rangeStart(), chunk.rangeEnd());
+        jdbc.queryForObject("SELECT decompress_chunk(?::regclass, if_compressed => true)::text",
+                String.class, qualifiedChunk);
+        try {
+            return context.deleteUntilExhausted(limit ->
+                    deleteChunkByCtidBatch(qualifiedChunk, cutoff, predicate, limit)
+            );
+        } finally {
+            try {
+                log.info("Recompressing ban_history chunk {} after conditional retention cleanup", qualifiedChunk);
+                jdbc.queryForObject("SELECT compress_chunk(?::regclass, if_not_compressed => true)::text",
+                        String.class, qualifiedChunk);
+            } catch (Exception exception) {
+                log.warn("Unable to recompress ban_history chunk {} immediately (compression policy will retry): {}",
+                        qualifiedChunk, exception.getMessage());
+            }
+        }
+    }
+
+    private boolean chunkHasMatchingRow(String qualifiedChunk, OffsetDateTime cutoff, CompiledPredicate predicate) {
+        StringBuilder sql = new StringBuilder("SELECT 1 FROM ")
+                .append(qualifiedChunk)
+                .append(" WHERE populate_time <= ?");
+        List<Object> args = new ArrayList<>(predicate.parameters().size() + 1);
+        args.add(cutoff);
+        if (!predicate.matchAll()) {
+            sql.append(" AND (").append(predicate.sql()).append(')');
+            args.addAll(predicate.parameters());
+        }
+        sql.append(" LIMIT 1");
+        return !jdbc.queryForList(sql.toString(), Integer.class, args.toArray()).isEmpty();
+    }
+
+    public int deleteChunkByCtidBatch(
+            String qualifiedChunk,
+            OffsetDateTime cutoff,
+            CompiledPredicate predicate,
+            int limit
+    ) {
+        if (predicate.matchNone()) {
+            return 0;
+        }
+        StringBuilder sql = new StringBuilder("WITH expired AS (SELECT ctid FROM ")
+                .append(qualifiedChunk)
+                .append(" WHERE populate_time <= ?");
+        List<Object> args = new ArrayList<>(predicate.parameters().size() + 2);
+        args.add(cutoff);
+        if (!predicate.matchAll()) {
+            sql.append(" AND (").append(predicate.sql()).append(')');
+            args.addAll(predicate.parameters());
+        }
+        sql.append(" LIMIT ?) DELETE FROM ")
+                .append(qualifiedChunk)
+                .append(" h USING expired e WHERE h.ctid = e.ctid");
+        args.add(limit);
+        return jdbc.update(sql.toString(), args.toArray());
+    }
+
     public int deleteBanHistoryWindowBatch(
             OffsetDateTime windowStart,
             OffsetDateTime windowEnd,
@@ -136,10 +267,10 @@ public class DataRetentionCleanupExecutor {
         }
         StringBuilder sql = new StringBuilder("""
                 WITH expired AS (
-                    SELECT id, populate_time FROM public.ban_history
+                    SELECT ctid FROM public.ban_history
                     WHERE populate_time >= ? AND populate_time < ? AND populate_time <= ?
                 """);
-        List<Object> args = new ArrayList<>(predicate.parameters().size() + 7);
+        List<Object> args = new ArrayList<>(predicate.parameters().size() + 4);
         args.add(windowStart);
         args.add(windowEnd);
         args.add(cutoff);
@@ -152,13 +283,9 @@ public class DataRetentionCleanupExecutor {
                 )
                 DELETE FROM public.ban_history h
                 USING expired e
-                WHERE h.populate_time >= ? AND h.populate_time < ? AND h.populate_time <= ?
-                  AND h.id = e.id AND h.populate_time = e.populate_time
+                WHERE h.ctid = e.ctid
                 """);
         args.add(limit);
-        args.add(windowStart);
-        args.add(windowEnd);
-        args.add(cutoff);
         return jdbc.update(sql.toString(), args.toArray());
     }
 
@@ -210,25 +337,28 @@ public class DataRetentionCleanupExecutor {
         }
     }
 
-    private List<TimeWindow> resolveBanHistoryWindows(OffsetDateTime cutoff) {
+    private List<HypertableChunk> findBanHistoryChunks(OffsetDateTime cutoff) {
         try {
             return jdbc.query("""
-                    SELECT range_start, range_end
+                    SELECT chunk_schema, chunk_name, range_start, range_end, is_compressed
                     FROM timescaledb_information.chunks
                     WHERE hypertable_schema = 'public'
                       AND hypertable_name = 'ban_history'
                       AND range_start <= ?
-                    ORDER BY range_start ASC
+                    ORDER BY is_compressed ASC, range_start ASC
                     """,
-                    (rs, rowNum) -> new TimeWindow(
+                    (rs, rowNum) -> new HypertableChunk(
+                            rs.getString("chunk_schema"),
+                            rs.getString("chunk_name"),
                             rs.getObject("range_start", OffsetDateTime.class),
-                            rs.getObject("range_end", OffsetDateTime.class)
+                            rs.getObject("range_end", OffsetDateTime.class),
+                            rs.getBoolean("is_compressed")
                     ),
                     cutoff);
         } catch (DataAccessException exception) {
             log.debug("Falling back to daily time windows for ban_history cleanup: {}",
                     exception.getMostSpecificCause().getMessage());
-            return buildDailyWindows("public.ban_history", "populate_time", cutoff);
+            return null;
         }
     }
 
