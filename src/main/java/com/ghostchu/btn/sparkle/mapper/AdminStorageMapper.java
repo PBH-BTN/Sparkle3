@@ -258,11 +258,11 @@ public interface AdminStorageMapper {
             WITH expired AS (
                 SELECT id, populate_time FROM public.ban_history
                 WHERE populate_time < #{cutoff}
-                ORDER BY populate_time, id
                 LIMIT #{limit}
             )
             DELETE FROM public.ban_history h USING expired e
-            WHERE h.id = e.id AND h.populate_time = e.populate_time
+            WHERE h.populate_time < #{cutoff}
+              AND h.id = e.id AND h.populate_time = e.populate_time
             """)
     int deleteBanHistoryBeforeBatch(@Param("cutoff") OffsetDateTime cutoff, @Param("limit") int limit);
 
