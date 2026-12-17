@@ -113,6 +113,68 @@ class PeerRecordSearchPostgresIntegrationTest {
     }
 
     @Test
+    void swarmPeerIdPrefixDeferredPaginationPreservesFilteringSortingAndGeoIp() throws Exception {
+        try (var session = openSessionWithXml(SwarmTrackerMapper.class, "mapper/SwarmTrackerMapper.xml");
+             var statement = session.getConnection().createStatement()) {
+            statement.execute("""
+                    CREATE TEMP TABLE swarm_tracker (
+                        id bigint PRIMARY KEY, userapps_id bigint, user_downloader varchar(255) NOT NULL,
+                        torrent_id bigint NOT NULL, peer_ip inet NOT NULL, peer_port integer NOT NULL,
+                        peer_id varchar(20), peer_client_name text, peer_progress double precision NOT NULL,
+                        from_peer_traffic bigint NOT NULL, to_peer_traffic bigint NOT NULL,
+                        from_peer_traffic_offset bigint NOT NULL, to_peer_traffic_offset bigint NOT NULL,
+                        flags varchar(255), first_time_seen timestamptz NOT NULL, last_time_seen timestamptz NOT NULL,
+                        user_progress double precision NOT NULL, peer_geoip jsonb
+                    );
+                    CREATE INDEX swarm_tracker_peer_id_prefix_last_seen_tmp_idx
+                        ON swarm_tracker (peer_id varchar_pattern_ops, last_time_seen DESC, id DESC);
+                    INSERT INTO swarm_tracker VALUES
+                        (1, 10, 'qB', 7, '192.0.2.1', 6881, '-XL0020-aaaaaaaaaaaa', 'Xunlei', 0.5, 100, 200, 0, 0, 'D', '2026-02-01 00:00Z', '2026-02-03 00:00Z', 1.0, '{"country":{"iso":"CN"}}'),
+                        (2, 10, 'qB', 7, '192.0.2.2', 6882, '-XL0020-bbbbbbbbbbbb', 'Xunlei', 0.5, 300, 400, 0, 0, 'D', '2026-02-01 00:00Z', '2026-02-05 00:00Z', 1.0, '{"country":{"iso":"US"}}'),
+                        (3, 10, 'qB', 7, '192.0.2.3', 6883, '-XL0020.cccccccccccc', 'Other',  0.5, 100, 200, 0, 0, 'D', '2026-02-01 00:00Z', '2026-02-06 00:00Z', 1.0, NULL),
+                        (4, 10, 'qB', 7, '192.0.2.4', 6884, '-XL0012-dddddddddddd', 'Xunlei', 0.5, 100, 200, 0, 0, 'D', '2026-02-01 00:00Z', '2026-02-07 00:00Z', 1.0, NULL),
+                        (5, 10, 'qB', 7, '192.0.2.5', 6885, 'A%B_\\!123',          'Wild',   0.5, 100, 200, 0, 0, 'D', '2026-02-01 00:00Z', '2026-02-04 00:00Z', 1.0, NULL),
+                        (6, 10, 'qB', 7, '192.0.2.6', 6886, 'AqBx\\!123',          'Wild',   0.5, 100, 200, 0, 0, 'D', '2026-02-01 00:00Z', '2026-02-04 00:00Z', 1.0, NULL),
+                        (7, 10, 'qB', 7, '192.0.2.7', 6887, NULL,                  'None',   0.5, 100, 200, 0, 0, 'D', '2026-02-01 00:00Z', '2026-02-04 00:00Z', 1.0, NULL),
+                        (8, 10, 'qB', 7, '192.0.2.8', 6888, '',                    'Empty',  0.5, 100, 200, 0, 0, 'D', '2026-02-01 00:00Z', '2026-02-04 00:00Z', 1.0, NULL),
+                        (9, 10, 'qB', 7, '192.0.2.9', 6889, 'N/A-1',               'Literal',0.5, 100, 200, 0, 0, 'D', '2026-02-01 00:00Z', '2026-02-04 00:00Z', 1.0, NULL);
+                    """);
+            var service = new SwarmTrackerServiceImpl();
+            org.springframework.test.util.ReflectionTestUtils.setField(
+                    service, "baseMapper", session.getMapper(SwarmTrackerMapper.class)
+            );
+
+            var xlQuery = objectMapper.readValue("""
+                    {"peerId":"-XL0020-","peerIdMatchMode":"PREFIX","sortBy":"last_time_seen","sortOrder":"desc"}
+                    """, SwarmTrackerQueryDto.class);
+            var page1 = service.querySwarmTracker(xlQuery, null, new Page<>(1, 1));
+            assertEquals(2L, page1.getTotal());
+            assertEquals(List.of(2L), page1.getRecords().stream().map(SwarmTracker::getId).toList());
+            assertEquals("US", page1.getRecords().getFirst().getPeerGeoip().getCountry().getIso());
+            assertEquals("192.0.2.2", page1.getRecords().getFirst().getPeerIp().getHostAddress());
+
+            var page2 = service.querySwarmTracker(xlQuery, null, new Page<>(2, 1));
+            assertEquals(2L, page2.getTotal());
+            assertEquals(List.of(1L), page2.getRecords().stream().map(SwarmTracker::getId).toList());
+            assertEquals("CN", page2.getRecords().getFirst().getPeerGeoip().getCountry().getIso());
+
+            var literalWildcards = objectMapper.readValue("""
+                    {"peerId":"A%B_\\\\!","peerIdMatchMode":"PREFIX"}
+                    """, SwarmTrackerQueryDto.class);
+            var wildPage = service.querySwarmTracker(literalWildcards, null, new Page<>(1, 10));
+            assertEquals(1L, wildPage.getTotal());
+            assertEquals(List.of(5L), wildPage.getRecords().stream().map(SwarmTracker::getId).toList());
+
+            var missing = objectMapper.readValue("""
+                    {"peerId":"N/A","peerIdMatchMode":"PREFIX"}
+                    """, SwarmTrackerQueryDto.class);
+            var missingPage = service.querySwarmTracker(missing, null, new Page<>(1, 10));
+            assertEquals(3L, missingPage.getTotal());
+            assertEquals(List.of(9L, 8L, 7L), missingPage.getRecords().stream().map(SwarmTracker::getId).toList());
+        }
+    }
+
+    @Test
     void geoIpFieldsMatchNestedJsonInBothBansAndSwarm() throws Exception {
         try (var session = openSession(BanHistoryMapper.class, SwarmTrackerMapper.class);
              var statement = session.getConnection().createStatement()) {
@@ -218,11 +280,24 @@ class PeerRecordSearchPostgresIntegrationTest {
         return new MybatisSqlSessionFactoryBuilder().build(config).openSession(false);
     }
 
+    private static SqlSession openSessionWithXml(Class<?> mapper, String xmlResource) throws Exception {
+        var dataSource = new UnpooledDataSource("org.postgresql.Driver", System.getenv("SPARKLE_FLYWAY_TEST_URL"),
+                System.getenv("SPARKLE_FLYWAY_TEST_USER"), System.getenv("SPARKLE_FLYWAY_TEST_PASSWORD"));
+        var config = new MybatisConfiguration(new Environment("peer-search-xml", new JdbcTransactionFactory(), dataSource));
+        config.getTypeHandlerRegistry().register(InetAddressTypeHandler.class);
+        config.addMapper(mapper);
+        try (var input = PeerRecordSearchPostgresIntegrationTest.class.getClassLoader().getResourceAsStream(xmlResource)) {
+            new org.apache.ibatis.builder.xml.XMLMapperBuilder(input, config, xmlResource, config.getSqlFragments()).parse();
+        }
+        return new MybatisSqlSessionFactoryBuilder().build(config).openSession(false);
+    }
+
     private static <T> void assertPage(BaseMapper<T> mapper, QueryWrapper<T> query,
                                        Function<T, Long> id, Long... expectedIds) {
         var page = new Page<T>(1, 10);
         query.select(mapper instanceof ClientDiscoveryMapper ? "hash" : "id");
-        page.setOptimizeCountSql(!query.getSqlSegment().contains("<<="));
+        String segment = query.getSqlSegment();
+        page.setOptimizeCountSql(!segment.contains("<<=") && !segment.contains("~>=~"));
         mapper.selectPage(page, query);
         assertEquals(expectedIds.length, page.getTotal());
         assertEquals(List.of(expectedIds), page.getRecords().stream().map(id).toList());

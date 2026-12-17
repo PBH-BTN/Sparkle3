@@ -257,6 +257,10 @@ chunk 删除历史数据，因此手动 cutoff 的实际边界可能早于所选
 - 种群进度按页面显示的百分比筛选，保留两位小数。API 的 `peerProgressMin`、`peerProgressMax`、
   `userProgressMin`、`userProgressMax` 使用 0 到 1 的小数。例如，Peer 进度上下限均为
   `0.1235` 时，显示为 12.35% 的记录都会命中。原有 `peerProgress`、`userProgress` 仍按原值精确匹配。
+- Flyway `V99` 在独立非事务迁移中通过 `CREATE INDEX CONCURRENTLY` 为 `swarm_tracker` 新建覆盖前缀索引
+  `swarm_tracker_peer_id_prefix_last_seen_idx (peer_id varchar_pattern_ops, last_time_seen DESC, id DESC)`，
+  配合前缀范围条件与延迟回表分页加速种群检视的 Peer ID 前缀检索和导出。建索引过程不阻塞普通读写，
+  无需停机维护窗口；数据量较大的部署在首次升级时会产生一定的磁盘 I/O 与索引空间占用，若中途中断重新启动即可清理残留并重试。
 
 ### GeoIP
 

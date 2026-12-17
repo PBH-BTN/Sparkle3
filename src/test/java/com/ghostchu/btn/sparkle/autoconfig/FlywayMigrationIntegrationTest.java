@@ -1945,6 +1945,76 @@ class FlywayMigrationIntegrationTest {
         }
     }
 
+    @Test
+    void swarmPeerIdPrefixMigrationBuildsValidCoveringIndexForPrefixRangeQueries() throws Exception {
+        configureFlyway().dataSource(url, username, password).target("98").load().migrate();
+        var latest = configureFlyway().dataSource(url, username, password).load();
+        latest.migrate();
+        latest.validate();
+
+        var jdbc = new JdbcTemplate(new DriverManagerDataSource(url, username, password));
+        assertEquals(1, jdbc.queryForObject("""
+                SELECT COUNT(*)
+                FROM pg_index
+                WHERE indisvalid
+                  AND indexrelid = 'public.swarm_tracker_peer_id_prefix_last_seen_idx'::regclass
+                """, Integer.class));
+
+        jdbc.update("""
+                INSERT INTO swarm_tracker (
+                    userapps_id, user_downloader, torrent_id, peer_ip, peer_port, peer_id,
+                    peer_client_name, peer_progress, from_peer_traffic, to_peer_traffic,
+                    from_peer_traffic_offset, to_peer_traffic_offset, flags,
+                    first_time_seen, last_time_seen, user_progress
+                )
+                SELECT 1, 'qB', 1, ('192.0.2.' || ((n % 250) + 1))::inet, 1000 + n,
+                       CASE WHEN n <= 5 THEN '-XL0020-' || lpad(n::text, 12, '0')
+                            ELSE '-qB5000-' || lpad(n::text, 12, '0') END,
+                       'Client', 0.5, 100, 200, 0, 0, 'D',
+                       now() - (n || ' minutes')::interval,
+                       now() - (n || ' seconds')::interval,
+                       1.0
+                FROM generate_series(1, 2000) AS n
+                """);
+        jdbc.execute("VACUUM ANALYZE public.swarm_tracker");
+
+        try (var connection = connect(url, username, password);
+             var statement = connection.createStatement()) {
+            statement.execute("SET enable_seqscan = off");
+            var countPlan = new StringBuilder();
+            try (var rs = statement.executeQuery(
+                    "EXPLAIN SELECT COUNT(*) FROM public.swarm_tracker WHERE peer_id ~>=~ '-XL0020-' AND peer_id ~<~ '-XL0020.'"
+            )) {
+                while (rs.next()) {
+                    countPlan.append(rs.getString(1)).append('\n');
+                }
+            }
+            String countPlanText = countPlan.toString();
+            assertTrue(countPlanText.contains("Index Only Scan using swarm_tracker_peer_id_prefix_last_seen_idx"), countPlanText);
+
+            var pagePlan = new StringBuilder();
+            try (var rs = statement.executeQuery("""
+                    EXPLAIN
+                    WITH page_ids AS MATERIALIZED (
+                        SELECT id
+                        FROM public.swarm_tracker
+                        WHERE peer_id ~>=~ '-XL0020-' AND peer_id ~<~ '-XL0020.'
+                        ORDER BY last_time_seen + INTERVAL '0 seconds' DESC, id DESC
+                        LIMIT 100 OFFSET 0
+                    )
+                    SELECT s.id FROM page_ids p JOIN public.swarm_tracker s ON s.id = p.id
+                    ORDER BY s.last_time_seen DESC, s.id DESC
+                    """)) {
+                while (rs.next()) {
+                    pagePlan.append(rs.getString(1)).append('\n');
+                }
+            }
+            String planText = pagePlan.toString();
+            assertTrue(planText.contains("Index Only Scan using swarm_tracker_peer_id_prefix_last_seen_idx"), planText);
+            assertFalse(planText.contains("swarm_tracker_last_time_seen_idx"), planText);
+        }
+    }
+
     private Connection connect(String url, String username, String password) throws SQLException {
         return DriverManager.getConnection(url, username, password);
     }

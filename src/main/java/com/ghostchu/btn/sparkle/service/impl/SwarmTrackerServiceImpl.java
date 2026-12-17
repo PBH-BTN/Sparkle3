@@ -61,6 +61,7 @@ import java.util.Map;
 import java.util.Set;
 
 import static com.ghostchu.btn.sparkle.controller.ui.dto.TextMatchMode.CONTAINS;
+import static com.ghostchu.btn.sparkle.controller.ui.dto.TextMatchMode.PREFIX;
 import static com.ghostchu.btn.sparkle.service.impl.PeerRecordFilters.Text;
 
 /**
@@ -80,11 +81,9 @@ public class SwarmTrackerServiceImpl extends ServiceImpl<SwarmTrackerMapper, Swa
     private HomepageIpFlagService ipFlagService;
     @Autowired
     private HomepageStatisticsRefreshService homepageStatisticsRefreshService;
-    private static final Set<String> SORTABLE_FIELDS = Set.of(
-            "torrent_id", "peer_ip", "peer_port", "peer_id", "peer_client_name",
-            "peer_progress", "from_peer_traffic", "to_peer_traffic",
-            "first_time_seen", "last_time_seen", "user_progress"
-    );
+    private static final Set<String> SORTABLE_FIELDS = SwarmTrackerMapper.SqlSortOrder.ALLOWED_COLUMNS;
+    private static final long DEFERRED_TIME_INDEX_GUARD_MAX_TOTAL = 2_000_000L;
+    private static final long DEFERRED_TIME_INDEX_GUARD_OFFSET_THRESHOLD = 1_000L;
     @Autowired
     private ITorrentService torrentService;
 
@@ -423,6 +422,9 @@ public class SwarmTrackerServiceImpl extends ServiceImpl<SwarmTrackerMapper, Swa
     public @NotNull IPage<SwarmTracker> querySwarmTracker(@NotNull SwarmTrackerQueryDto query,
                                                          @Nullable Long resolvedInfoHashId,
                                                          @NotNull Page<SwarmTracker> page) {
+        if (usesPeerIdPrefixFilter(query)) {
+            return querySwarmTrackerWithDeferredIds(query, resolvedInfoHashId, page);
+        }
         var wrapper = buildQuery(query, resolvedInfoHashId);
         page.setSearchCount(!wrapper.isEmptyOfNormal());
         if (query.getPeerIp() != null && !query.getPeerIp().isBlank()) {
@@ -432,12 +434,61 @@ public class SwarmTrackerServiceImpl extends ServiceImpl<SwarmTrackerMapper, Swa
         return this.baseMapper.selectPage(page, wrapper);
     }
 
+    private IPage<SwarmTracker> querySwarmTrackerWithDeferredIds(SwarmTrackerQueryDto query,
+                                                                 @Nullable Long resolvedInfoHashId,
+                                                                 Page<SwarmTracker> page) {
+        var filterWrapper = buildFilterWrapper(query, resolvedInfoHashId);
+        String sortColumn = resolveSortField(query);
+        boolean descending = isDescending(query);
+        long total = this.baseMapper.countByFilter(filterWrapper);
+        page.setSearchCount(true);
+        page.setTotal(total);
+        long offset = Math.max(0L, (page.getCurrent() - 1L) * page.getSize());
+        if (total <= 0L || offset >= total) {
+            page.setRecords(List.of());
+            return page;
+        }
+        boolean guardTimestampIndex = total <= DEFERRED_TIME_INDEX_GUARD_MAX_TOTAL
+                || offset >= DEFERRED_TIME_INDEX_GUARD_OFFSET_THRESHOLD;
+        var sortOrder = new SwarmTrackerMapper.SqlSortOrder(sortColumn, descending, guardTimestampIndex);
+        page.setRecords(this.baseMapper.selectPageByDeferredIds(filterWrapper, sortOrder, page.getSize(), offset));
+        return page;
+    }
+
+    private static boolean usesPeerIdPrefixFilter(SwarmTrackerQueryDto query) {
+        return query.getPeerId() != null
+                && !query.getPeerId().isBlank()
+                && query.getPeerIdMatchMode() == PREFIX;
+    }
+
+    private static String resolveSortField(SwarmTrackerQueryDto query) {
+        String sortBy = query.getSortBy();
+        return sortBy != null && SORTABLE_FIELDS.contains(sortBy) ? sortBy : "last_time_seen";
+    }
+
+    private static boolean isDescending(SwarmTrackerQueryDto query) {
+        String sortOrder = query.getSortOrder();
+        String order = (sortOrder != null && !sortOrder.isBlank()) ? sortOrder : "desc";
+        return "desc".equalsIgnoreCase(order);
+    }
+
     public static QueryWrapper<SwarmTracker> buildQuery(SwarmTrackerQueryDto query, Long resolvedInfoHashId) {
+        var wrapper = buildFilterWrapper(query, resolvedInfoHashId);
+        String sort = resolveSortField(query);
+        if (isDescending(query)) {
+            wrapper.orderByDesc(sort);
+        } else {
+            wrapper.orderByAsc(sort);
+        }
+        return wrapper;
+    }
+
+    private static QueryWrapper<SwarmTracker> buildFilterWrapper(SwarmTrackerQueryDto query, Long resolvedInfoHashId) {
         var wrapper = new QueryWrapper<SwarmTracker>();
         PeerRecordFilters.address(wrapper, query.getPeerIp(), query.getPeerPort(), query.getTorrentId());
         GeoIpPredicates.apply(wrapper, query.getGeoIp());
         wrapper.eq(resolvedInfoHashId != null, "torrent_id", resolvedInfoHashId);
-        Text.PEER_ID.match(wrapper, query.getPeerId(), query.getPeerIdMatchMode(), CONTAINS);
+        Text.PEER_ID.matchPatternPrefixRange(wrapper, query.getPeerId(), query.getPeerIdMatchMode(), CONTAINS);
         Text.CLIENT_NAME.match(wrapper, query.getPeerClientName(), query.getPeerClientNameMatchMode(), CONTAINS);
         Text.FLAGS.match(wrapper, query.getFlags(), null, CONTAINS);
         progress(wrapper, "peer_progress", query.getPeerProgress(), query.getPeerProgressMin(), query.getPeerProgressMax());
@@ -450,16 +501,6 @@ public class SwarmTrackerServiceImpl extends ServiceImpl<SwarmTrackerMapper, Swa
                 .ge(query.getToPeerTraffic() != null, "to_peer_traffic", query.getToPeerTraffic());
         observed(wrapper, "first_time_seen", query.getFirstTimeSeenAfter(), query.getFirstTimeSeenBefore());
         observed(wrapper, "last_time_seen", query.getLastTimeSeenAfter(), query.getLastTimeSeenBefore());
-
-        String sortBy = query.getSortBy();
-        String sortOrder = query.getSortOrder();
-        String sort = sortBy != null && SORTABLE_FIELDS.contains(sortBy) ? sortBy : "last_time_seen";
-        String order = (sortOrder != null && !sortOrder.isBlank()) ? sortOrder : "desc";
-        if ("desc".equalsIgnoreCase(order)) {
-            wrapper.orderByDesc(sort);
-        } else {
-            wrapper.orderByAsc(sort);
-        }
         return wrapper;
     }
 

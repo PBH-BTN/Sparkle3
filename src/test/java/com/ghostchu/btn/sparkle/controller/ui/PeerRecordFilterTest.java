@@ -25,6 +25,7 @@ import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -54,6 +55,16 @@ class PeerRecordFilterTest {
             query = invocation.getArgument(1);
             return page;
         }).when(mapper).selectPage(any(), any());
+        if (mapper instanceof SwarmTrackerMapper swarmMapper) {
+            doAnswer(invocation -> {
+                query = invocation.getArgument(0);
+                return 1L;
+            }).when(swarmMapper).countByFilter(any());
+            doAnswer(invocation -> {
+                query = invocation.getArgument(0);
+                return java.util.List.of();
+            }).when(swarmMapper).selectPageByDeferredIds(any(), any(), anyLong(), anyLong());
+        }
         ReflectionTestUtils.setField(service, "baseMapper", mapper);
         ReflectionTestUtils.setField(controller, field, service);
     }
@@ -75,8 +86,13 @@ class PeerRecordFilterTest {
         search(dataset, """
                 {"peerId":"-qB", "peerIdMatchMode":"PREFIX", "peerClientName":"_100%", "peerClientNameMatchMode":"CONTAINS"}
                 """).andExpect(status().isOk());
-        assertThat(query.getSqlSegment()).contains("peer_id LIKE", "peer_client_name ILIKE");
-        assertThat(query.getParamNameValuePairs().values()).contains("-qB%").doesNotContain("%_100%%");
+        if (dataset.equals("swarmtracker")) {
+            assertThat(query.getSqlSegment()).contains("peer_id ~>=~", "peer_id ~<~", "peer_client_name ILIKE");
+            assertThat(query.getParamNameValuePairs().values()).contains("-qB", "-qC").doesNotContain("%_100%%");
+        } else {
+            assertThat(query.getSqlSegment()).contains("peer_id LIKE", "peer_client_name ILIKE");
+            assertThat(query.getParamNameValuePairs().values()).contains("-qB%").doesNotContain("%_100%%");
+        }
     }
 
     @ParameterizedTest
