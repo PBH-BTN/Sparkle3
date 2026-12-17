@@ -87,6 +87,10 @@ function needsValue(operator: string | undefined): boolean {
   return operator !== 'IS_EMPTY' && operator !== 'IS_NOT_EMPTY'
 }
 
+function defaultCaseSensitive(field: string | null | undefined): boolean {
+  return field === 'peer_id' || field === 'module_name'
+}
+
 function onFieldChange(child: RetentionFilterNode, nextField: string) {
   child.field = nextField
   const allowed = operatorsFor(nextField)
@@ -99,7 +103,7 @@ function onFieldChange(child: RetentionFilterNode, nextField: string) {
       child.value = '0'
     }
   } else {
-    child.caseSensitive = Boolean(child.caseSensitive)
+    child.caseSensitive = defaultCaseSensitive(nextField)
     if (!needsValue(child.operator)) {
       child.value = null
     }
@@ -125,9 +129,9 @@ function addCondition() {
   props.node.children.push({
     type: 'CONDITION',
     field: firstField.value,
-    operator: firstField.kind === 'NUMERIC' ? 'EQUALS' : 'CONTAINS',
+    operator: firstField.kind === 'NUMERIC' ? 'EQUALS' : 'PREFIX',
     value: firstField.kind === 'NUMERIC' ? '0' : '',
-    caseSensitive: firstField.kind === 'TEXT' ? false : null,
+    caseSensitive: firstField.kind === 'TEXT' ? defaultCaseSensitive(firstField.value) : null,
   })
 }
 
@@ -144,9 +148,9 @@ function addGroup() {
       {
         type: 'CONDITION',
         field: firstField.value,
-        operator: firstField.kind === 'NUMERIC' ? 'EQUALS' : 'CONTAINS',
+        operator: firstField.kind === 'NUMERIC' ? 'EQUALS' : 'PREFIX',
         value: firstField.kind === 'NUMERIC' ? '0' : '',
-        caseSensitive: firstField.kind === 'TEXT' ? false : null,
+        caseSensitive: firstField.kind === 'TEXT' ? defaultCaseSensitive(firstField.value) : null,
       },
     ],
   })
