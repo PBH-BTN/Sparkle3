@@ -37,7 +37,14 @@ const activeTab = computed({
     router.replace({ path: route.path, query })
   },
 })
-const ruleTypes: RuleType[] = ['ip_denylist', 'peer_id', 'client_name', 'port', 'script']
+const ruleTypes: RuleType[] = [
+  'ip_denylist',
+  'ip_permissivelist',
+  'peer_id',
+  'client_name',
+  'port',
+  'script',
+]
 const records = ref<ManualRule[]>([])
 const summary = ref<RuleSummary[]>([])
 const loading = ref(false)
@@ -174,7 +181,8 @@ async function openPreview() {
   previewVisible.value = true
   previewLoading.value = true
   try {
-    generatedContent.value = await adminApi.generatedRules()
+    const previewType = filters.type === 'ip_permissivelist' ? 'ip_permissivelist' : 'ip_denylist'
+    generatedContent.value = await adminApi.generatedRules(previewType)
   } catch (error) {
     Message.error(errorMessage(error, t('common.loadFailed')))
   } finally {
@@ -383,7 +391,7 @@ onMounted(load)
 <style scoped>
 .summary-grid {
   display: grid;
-  grid-template-columns: repeat(5, minmax(0, 1fr));
+  grid-template-columns: repeat(6, minmax(0, 1fr));
   gap: 12px;
 }
 

@@ -45,6 +45,8 @@ const durationFields = new Set([
   'sparkle.ping.rule-ip-denylist.random-initial-delay',
   'sparkle.ping.rule-ip-allowlist.interval',
   'sparkle.ping.rule-ip-allowlist.random-initial-delay',
+  'sparkle.ping.rule-ip-permissivelist.interval',
+  'sparkle.ping.rule-ip-permissivelist.random-initial-delay',
   'sparkle.ping.rule-peer-identity.interval',
   'sparkle.ping.rule-peer-identity.random-initial-delay',
   'sparkle.ping.heartbeat.interval',

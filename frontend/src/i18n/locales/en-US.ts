@@ -852,6 +852,7 @@ export default {
     types: {
       ip_denylist: 'IP denylist',
       ip_allowlist: 'IP allowlist',
+      ip_permissivelist: 'IP permissive list',
       peer_id: 'Peer ID rules',
       client_name: 'Client name rules',
       port: 'Port rules',
@@ -860,6 +861,7 @@ export default {
     typeDescriptions: {
       ip_denylist: 'IP denylist content distributed to clients through the rule API.',
       ip_allowlist: 'IP allowlist content distributed to clients through the rule API.',
+      ip_permissivelist: 'IP permissive list content distributed to clients through the rule API.',
       peer_id: 'Peer ID matching rules distributed to clients by category.',
       client_name: 'Client name matching rules distributed to clients by category.',
       port: 'Port matching rules distributed to clients by category.',
@@ -875,6 +877,7 @@ export default {
       'gopeeddev-identity': 'Gopeed dev identity analysis',
       'datacenter-high-risk': 'High-risk datacenter analysis',
       'geoip-city-blacklist': 'GeoIP city blacklist',
+      'geoip-permissive': 'GeoIP permissive list',
       'mass-download-monitor': 'Mass download monitoring',
       'btn-bypass': 'BTN Bypass applications',
     },
@@ -1181,6 +1184,7 @@ export default {
         'reporting': 'Data reporting',
         'rule-delivery': 'Rule delivery',
         'rules': 'Rules',
+        'geoip-permissive': 'GeoIP permissive',
         'modules': 'Automatic analysis',
         'ip-warning': 'User IP alerts',
         'github-sync': 'GitHub rule sync',
@@ -1565,6 +1569,10 @@ export default {
         'geoip-blacklist-startup': {
           name: 'Initialize city blacklist output',
           description: 'Checks city blacklist output and requests generation when needed during startup.',
+        },
+        'geoip-permissive-startup': {
+          name: 'Initialize GeoIP permissive output',
+          description: 'Checks GeoIP permissive output and requests generation when needed during startup.',
         },
         'account-deletion-finalize': {
           name: 'Account deletion finalization',
@@ -2123,6 +2131,7 @@ export default {
       deleteConfirm: 'Delete this manual rule?',
       types: {
         ip_denylist: 'IP denylist',
+        ip_permissivelist: 'IP permissive list',
         peer_id: 'Peer ID',
         client_name: 'Client name',
         port: 'Port',
@@ -2166,6 +2175,57 @@ export default {
       enabledEntries: 'Enabled entries',
       ipv4Cidrs: 'Merged IPv4 CIDRs',
       ipv6Cidrs: 'Merged IPv6 CIDRs',
+      lastFinished: 'Last finished',
+      duration: 'Duration',
+    },
+    geoIpPermissive: {
+      title: 'GeoIP permissive',
+      description:
+        'Configure countries, provinces, or cities for permissive handling. Active UserApplication heartbeat IPs located in these regions are collected and delivered through the IP permissive list.',
+      deliverySwitch: 'Deliver IP permissive list',
+      deliverySwitchHelp:
+        'Controls whether ip_permissivelist is advertised in BTN client configuration. Turning this off stops delivery and clears client caches on the next fetch.',
+      moduleSwitch: 'Generate GeoIP permissive IPs',
+      moduleSwitchHelp:
+        'Controls whether active application heartbeats in the regions below are collected. Turning this off clears generated output and pauses scheduled refreshes.',
+      deliveryEnabledNotice: 'IP permissive list delivery enabled.',
+      deliveryDisabledNotice: 'IP permissive list delivery disabled.',
+      moduleEnabledNotice: 'GeoIP permissive generation enabled. Refresh started in background.',
+      moduleDisabledNotice: 'GeoIP permissive generation disabled and output cleared.',
+      create: 'Add region',
+      createTitle: 'Add GeoIP permissive region',
+      editTitle: 'Edit GeoIP permissive region',
+      location: 'Region',
+      countryCode: 'Country/region code',
+      province: 'Province or state (optional)',
+      city: 'City (optional)',
+      provincePlaceholder: 'For example: Guangdong (leave blank for entire country)',
+      cityPlaceholder: 'For example: Guangzhou (leave blank for entire province)',
+      optionalLocationHint: 'Province and city are optional so you can match by country, province, or city.',
+      allSubdivisions: 'All provinces',
+      allCities: 'All cities',
+      enabled: 'Include in generation',
+      actions: 'Actions',
+      ipv4Count: 'Matched IPv4',
+      ipv6Count: 'Matched IPv6',
+      lastGeneratedAt: 'Last generated',
+      regenerate: 'Regenerate now',
+      preview: 'View IPs',
+      previewTitle: 'Generated permissive IP list',
+      emptyContent: 'No active application heartbeat IPs matched this region in the current window.',
+      required: 'Enter a two-letter country/region code.',
+      saved: 'GeoIP permissive region saved. Background refresh started.',
+      deleted: 'GeoIP permissive region deleted. Background refresh started.',
+      deleteTitle: 'Delete GeoIP permissive region',
+      deleteConfirm: 'Delete “{location}”? The permissive list will be regenerated in the background.',
+      refreshStarted: 'GeoIP permissive list generation started in the background.',
+      generationHint:
+        'Collects heartbeat IPs from non-suspended, non-deleted user applications within the lookback window and deduplicates individual addresses. Changes trigger an asynchronous refresh; adjust the schedule and lookback duration in Task Center and Automatic Analysis.',
+      generating: 'Generating',
+      idle: 'Idle',
+      enabledEntries: 'Enabled regions',
+      ipv4Total: 'Unique IPv4',
+      ipv6Total: 'Unique IPv6',
       lastFinished: 'Last finished',
       duration: 'Duration',
     },
@@ -2296,6 +2356,11 @@ export default {
           name: 'GeoIP city blacklist',
           description:
             'Generates IPv4 and IPv6 CIDR denylists for configured cities from the GeoIP databases.',
+        },
+        'geoip-permissive': {
+          name: 'GeoIP permissive list',
+          description:
+            'Collects recent heartbeat IPs from active user applications in configured regions for IP permissive list delivery.',
         },
         'btnbypass-userapps': {
           name: 'BTN Bypass allowlist',
@@ -2876,6 +2941,7 @@ export default {
         syncSwarm: 'Swarm submission',
         ruleIpDenylist: 'IP denylist delivery',
         ruleIpAllowlist: 'IP allowlist delivery',
+        ruleIpPermissivelist: 'IP permissive list delivery',
         rulePeerIdentity: 'Peer identity rules',
         heartbeat: 'Heartbeat',
         queryIp: 'IP query',
@@ -2906,6 +2972,7 @@ export default {
           'Swarm reporting cadence and initial delay also set the windows for recent download and seeding counts, career activity and report-volume alerts.',
         ruleIpDenylist: 'Controls how clients fetch the delivered IP denylist.',
         ruleIpAllowlist: 'Controls how clients fetch the delivered IP allowlist.',
+        ruleIpPermissivelist: 'Controls the delivery switch and fetch cadence for the IP permissive list.',
         rulePeerIdentity:
           'Controls delivery of Peer ID, client name, port, and script rules.',
         heartbeat:
@@ -2944,6 +3011,7 @@ export default {
         emailSubject: 'Suspension email subject',
         emailBody: 'Suspension email body',
         endpoint: 'Endpoint',
+        enabled: 'Enable capability delivery',
         powCaptcha: 'Require proof of work',
         dataRetentionTime: 'Swarm retention',
         dataRetentionCron: 'Swarm cleanup schedule',
@@ -3010,6 +3078,8 @@ export default {
           'Milliseconds. Spreads the first request from a large client fleet.',
         endpoint:
           'Supports the rooturl placeholder, an absolute site path, or a complete HTTP(S) URL.',
+        enabled:
+          'When disabled, this capability is omitted from BTN configuration and requests return an empty list to clear client caches.',
         powCaptcha:
           'When enabled, requests without a valid proof-of-work result are rejected.',
         dataRetentionTime:
@@ -3118,6 +3188,8 @@ export default {
         'datacenter-highrisk': 'High-risk datacenter',
         'geoip-city-blacklist': 'GeoIP city blacklist',
         'btnbypass-userapps': 'BTN Bypass app allowlist',
+        'manual-permissive-rules': 'Manual IP permissive rules',
+        'geoip-permissive': 'GeoIP permissive list',
       },
     },
     flarumIntegration: {

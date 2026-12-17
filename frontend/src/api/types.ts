@@ -183,6 +183,7 @@ export interface HomeCompanionStatisticsResponse {
 export type RulePreviewType =
   | 'ip_denylist'
   | 'ip_allowlist'
+  | 'ip_permissivelist'
   | 'peer_id'
   | 'client_name'
   | 'port'
@@ -815,7 +816,7 @@ export interface IpQueryResult {
   color: string
   labels: string[]
   label_details?: {
-    type: 'ip_denylist' | 'ip_allowlist' | 'btn_user' | 'btn_bypass'
+    type: 'ip_denylist' | 'ip_allowlist' | 'ip_permissivelist' | 'btn_user' | 'btn_bypass'
     source: string | null
     name: string | null
   }[]

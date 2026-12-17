@@ -265,6 +265,16 @@ export const adminPages: AdminPage[] = [
     'props': {}
   },
   {
+    'id': 'geoip-permissive',
+    'category': 'btn',
+    'path': '/admin/geoip-permissive',
+    'name': 'admin-geoip-permissive',
+    'label': 'admin.organization.pages.geoip-permissive',
+    'view': 'AdminGeoIpPermissiveView',
+    'moderator': false,
+    'props': {}
+  },
+  {
     'id': 'modules',
     'category': 'btn',
     'path': '/admin/modules',

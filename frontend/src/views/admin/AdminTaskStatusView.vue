@@ -205,6 +205,7 @@ function ownerPath(task: BackgroundTaskStatus) {
   if (['swarm-peer-distribution', 'ban-peer-distribution'].includes(task.moduleId)) return []
   if (task.moduleId.startsWith('points-')) return ['/admin/points-modules']
   if (task.moduleId === 'geoip-city-blacklist') return ['/admin/rules?tab=geoip']
+  if (task.moduleId === 'geoip-permissive') return ['/admin/geoip-permissive']
   return [`/admin/modules?module=${encodeURIComponent(task.moduleId)}`]
 }
 

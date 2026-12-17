@@ -57,6 +57,10 @@ import type {
   GeoIpCityBlacklistEntry,
   GeoIpCityBlacklistGenerationStatus,
   GeoIpCityBlacklistInput,
+  GeoIpPermissiveEntry,
+  GeoIpPermissiveInput,
+  GeoIpPermissiveStatus,
+  GeoIpPermissiveToggleInput,
   GithubSyncRunResult,
   GithubSyncSettings,
   GithubSyncTarget,
@@ -233,7 +237,10 @@ export const adminApi = {
     request<void>(`/api/admin/rules/${id}`, {
       method: 'DELETE',
     }),
-  generatedRules: () => request<string>('/api/admin/rules/generated-content'),
+  generatedRules: (type?: 'ip_denylist' | 'ip_permissivelist') =>
+    request<string>(
+      type ? `/api/admin/rules/generated-content?type=${encodeURIComponent(type)}` : '/api/admin/rules/generated-content',
+    ),
 
   geoIpCityBlacklist: () =>
     request<GeoIpCityBlacklistEntry[]>('/api/admin/geoip-city-blacklist'),
@@ -260,6 +267,38 @@ export const adminApi = {
   generatedGeoIpCityBlacklistContent: (id: number) =>
     request<{ content: string }>(
       `/api/admin/geoip-city-blacklist/${id}/generated-content`,
+    ),
+
+  geoIpPermissive: () =>
+    request<GeoIpPermissiveEntry[]>('/api/admin/geoip-permissive'),
+  geoIpPermissiveStatus: () =>
+    request<GeoIpPermissiveStatus>('/api/admin/geoip-permissive/status'),
+  updateGeoIpPermissiveToggles: (body: GeoIpPermissiveToggleInput) =>
+    request<GeoIpPermissiveStatus>('/api/admin/geoip-permissive/toggles', {
+      method: 'PUT',
+      body: JSON.stringify(body),
+    }),
+  refreshGeoIpPermissive: () =>
+    request<GeoIpPermissiveStatus>('/api/admin/geoip-permissive/refresh', {
+      method: 'POST',
+    }),
+  createGeoIpPermissiveEntry: (body: GeoIpPermissiveInput) =>
+    request<GeoIpPermissiveEntry>('/api/admin/geoip-permissive', {
+      method: 'POST',
+      body: JSON.stringify(body),
+    }),
+  updateGeoIpPermissiveEntry: (id: number, body: GeoIpPermissiveInput) =>
+    request<GeoIpPermissiveEntry>(`/api/admin/geoip-permissive/${id}`, {
+      method: 'PUT',
+      body: JSON.stringify(body),
+    }),
+  deleteGeoIpPermissiveEntry: (id: number) =>
+    request<void>(`/api/admin/geoip-permissive/${id}`, {
+      method: 'DELETE',
+    }),
+  generatedGeoIpPermissiveContent: (id: number) =>
+    request<{ content: string }>(
+      `/api/admin/geoip-permissive/${id}/generated-content`,
     ),
 
   config: () => request<RuntimeConfig>('/api/admin/config'),

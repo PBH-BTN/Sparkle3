@@ -290,7 +290,13 @@ export interface ManualRule {
   content: string
 }
 
-export type RuleType = 'ip_denylist' | 'peer_id' | 'client_name' | 'port' | 'script'
+export type RuleType =
+  | 'ip_denylist'
+  | 'ip_permissivelist'
+  | 'peer_id'
+  | 'client_name'
+  | 'port'
+  | 'script'
 
 export interface RuleSummary {
   type: RuleType
@@ -343,6 +349,48 @@ export interface GeoIpCityBlacklistGenerationStatus {
   trigger: 'MANUAL' | 'SCHEDULED' | null
   triggeredBy: number | null
   lastError: string | null
+}
+
+export interface GeoIpPermissiveEntry {
+  id: number
+  countryCode: string
+  province: string
+  city: string
+  enabled: boolean
+  ipv4Count: number
+  ipv6Count: number
+  lastGeneratedAt: string | null
+  createdAt: string
+  updatedAt: string
+  createdBy: number | null
+  updatedBy: number | null
+}
+
+export interface GeoIpPermissiveInput {
+  countryCode: string
+  province: string
+  city: string
+  enabled: boolean
+}
+
+export interface GeoIpPermissiveToggleInput {
+  moduleEnabled?: boolean
+  deliveryEnabled?: boolean
+}
+
+export interface GeoIpPermissiveStatus {
+  running: boolean
+  lastStartedAt: string | null
+  lastFinishedAt: string | null
+  lastDurationMs: number
+  enabledEntries: number
+  ipv4Count: number
+  ipv6Count: number
+  trigger: 'MANUAL' | 'SCHEDULED' | null
+  triggeredBy: number | null
+  lastError: string | null
+  moduleEnabled: boolean
+  deliveryEnabled: boolean
 }
 
 export interface RuntimeConfig {
