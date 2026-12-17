@@ -320,6 +320,7 @@ public class DatabaseConfigService {
                 || key.startsWith("sparkle.version-alert.")
                 || key.startsWith("sparkle.user-contact-email.")
                 || key.startsWith("sparkle.analyse.")
+                || key.startsWith("sparkle.retention.")
                 || key.startsWith("sparkle.user-avatar.");
     }
 

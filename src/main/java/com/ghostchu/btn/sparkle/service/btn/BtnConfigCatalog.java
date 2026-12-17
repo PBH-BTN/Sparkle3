@@ -259,6 +259,10 @@ public final class BtnConfigCatalog {
             Definition.bool("syncBanHistory", "volumeRiskEnabled", false),
             Definition.integer("syncBanHistory", "volumeRiskThreshold", 10_000, 1, 10_000_000),
             Definition.list("syncBanHistory", "volumeRiskRecipientUids", ""),
+            Definition.cron("syncBanHistory", "dataRetentionCron", "0 30 */2 * * *"),
+            Definition.integer("retention", "cleanupBatchSize", 5_000, 100, 50_000),
+            Definition.integer("retention", "cleanupMaxDurationMs", 28_800_000L, 60_000, 86_400_000L),
+            Definition.integer("retention", "cleanupBatchDelayMs", 100, 0, 60_000),
             Definition.bool("banReplaySuspension", "batchDetectionEnabled", false),
             Definition.integer("banReplaySuspension", "batchLimit", 150, 1, 1_000_000_000),
             Definition.bool("banReplaySuspension", "logDetectionEnabled", false),
@@ -555,6 +559,7 @@ public final class BtnConfigCatalog {
             case "security" -> "sparkle.security";
             case "userappAutoAccount" -> "sparkle.userapp.auto-account";
             case "banHistory" -> "sparkle.banhistory";
+            case "retention" -> "sparkle.retention";
             case "points" -> "sparkle.points";
             case "versionAlert" -> "sparkle.version-alert";
             case "userContactEmail" -> "sparkle.user-contact-email";

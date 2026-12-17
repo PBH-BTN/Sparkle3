@@ -180,6 +180,7 @@ function triggerLabel(trigger: string | null) {
 const taskSettingsPaths: Record<string, string> = {
   'heartbeat-cleanup': '/admin/btn/retention',
   'swarm-data-retention': '/admin/btn/retention',
+  'ban-history-data-retention': '/admin/btn/retention',
   'avatar-cache-cleanup': '/admin/btn/cache',
   'user-ip-warning': '/admin/btn/ip-warning',
   'ban-module-name-cache': '/admin/btn/maintenance',

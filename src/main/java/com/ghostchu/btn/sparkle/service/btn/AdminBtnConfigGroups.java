@@ -32,6 +32,7 @@ public final class AdminBtnConfigGroups {
             case "measure", "measurePrefix" -> "measure";
             case "security", "captchaPow" -> "security";
             case "userappAutoAccount" -> "auto-accounts";
+            case "retention" -> "retention";
             case "banHistory" -> "maintenance";
             case "points" -> "points-timezone";
             case "versionAlert", "userContactEmail" -> "mail-identities";

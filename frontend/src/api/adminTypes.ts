@@ -1359,3 +1359,50 @@ export interface LicenseRevocationPage {
   page: number
   size: number
 }
+
+export type RetentionTargetType = 'BAN_HISTORY' | 'SWARM_TRACKER'
+
+export type RetentionLogicOperator = 'AND' | 'OR'
+
+export type RetentionConditionOperator =
+  | 'EQUALS'
+  | 'NOT_EQUALS'
+  | 'PREFIX'
+  | 'CONTAINS'
+  | 'NOT_CONTAINS'
+  | 'IS_EMPTY'
+  | 'IS_NOT_EMPTY'
+  | 'GREATER_THAN'
+  | 'GREATER_THAN_OR_EQUAL'
+  | 'LESS_THAN'
+  | 'LESS_THAN_OR_EQUAL'
+
+export interface RetentionFilterNode {
+  type: 'GROUP' | 'CONDITION'
+  operator: string
+  children?: RetentionFilterNode[] | null
+  field?: string | null
+  value?: string | null
+  caseSensitive?: boolean | null
+}
+
+export interface DataRetentionRule {
+  id: number
+  targetType: RetentionTargetType
+  name: string
+  enabled: boolean
+  priority: number
+  retentionMs: number
+  filterExpression: RetentionFilterNode
+  createdAt: string
+  updatedAt: string
+}
+
+export interface SaveDataRetentionRuleInput {
+  targetType: RetentionTargetType
+  name: string
+  enabled: boolean
+  priority: number
+  retentionMs: number
+  filterExpression: RetentionFilterNode
+}

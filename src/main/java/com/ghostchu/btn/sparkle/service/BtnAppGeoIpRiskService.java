@@ -6,11 +6,13 @@ import com.ghostchu.btn.sparkle.entity.Userapp;
 import com.ghostchu.btn.sparkle.exception.BusinessException;
 import com.ghostchu.btn.sparkle.security.AdminPolicy;
 import com.ghostchu.btn.sparkle.service.btn.BtnRuntimeConfigService;
+import com.ghostchu.btn.sparkle.service.retention.BatchDeleteExecutor;
 import com.ghostchu.btn.sparkle.service.tasks.MonitoredScheduledTask;
 import com.ghostchu.btn.sparkle.service.tasks.MonitoredTaskOutcome;
 import com.ghostchu.btn.sparkle.service.tasks.TaskGroup;
 import com.ghostchu.btn.sparkle.service.tasks.TaskScheduleType;
 import com.ghostchu.btn.sparkle.util.ipdb.IPGeoData;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
@@ -44,10 +46,19 @@ public class BtnAppGeoIpRiskService {
     private final UserMessageService messages;
     private final JdbcTemplate jdbc;
     private final TransactionTemplate transactions;
+    private final BatchDeleteExecutor batchDeleteExecutor;
 
     public BtnAppGeoIpRiskService(AnalyseModuleConfigService config, BtnRuntimeConfigService btn,
                                   IUserappService apps, IUserService users, UserMessageService messages,
                                   JdbcTemplate jdbc, PlatformTransactionManager transactionManager) {
+        this(config, btn, apps, users, messages, jdbc, transactionManager, BatchDeleteExecutor.withDefaults());
+    }
+
+    @Autowired
+    public BtnAppGeoIpRiskService(AnalyseModuleConfigService config, BtnRuntimeConfigService btn,
+                                  IUserappService apps, IUserService users, UserMessageService messages,
+                                  JdbcTemplate jdbc, PlatformTransactionManager transactionManager,
+                                  BatchDeleteExecutor batchDeleteExecutor) {
         this.config = config;
         this.btn = btn;
         this.apps = apps;
@@ -55,6 +66,7 @@ public class BtnAppGeoIpRiskService {
         this.messages = messages;
         this.jdbc = jdbc;
         this.transactions = new TransactionTemplate(transactionManager);
+        this.batchDeleteExecutor = batchDeleteExecutor;
     }
 
     public boolean isCollecting() {
@@ -246,22 +258,32 @@ public class BtnAppGeoIpRiskService {
             scheduleType = TaskScheduleType.FIXED_DELAY, intervalMillis = CLEANUP_MILLIS, initialDelayMillis = CLEANUP_MILLIS)
     public void cleanup() {
         OffsetDateTime now = OffsetDateTime.now(ZoneOffset.UTC);
-        int removed = 0;
-        for (int batch = 0; batch < 20; batch++) {
-            int size = jdbc.update("""
+        OffsetDateTime observationCutoff = now.minusDays(3);
+        OffsetDateTime deliveryCutoff = now.minusDays(8);
+        var result = batchDeleteExecutor.execute("btn-app-geoip-risk-cleanup", ctx -> {
+            ctx.deleteUntilExhausted(limit -> jdbc.update("""
                     WITH expired AS (
                         SELECT id FROM btn_app_geoip_observations WHERE observed_at < ?
-                        ORDER BY observed_at, id LIMIT 5000 FOR UPDATE SKIP LOCKED
+                        ORDER BY observed_at, id LIMIT ? FOR UPDATE SKIP LOCKED
                     )
                     DELETE FROM btn_app_geoip_observations h USING expired e WHERE h.id = e.id
-                    """, now.minusDays(3));
-            removed += size;
-            if (size < 5000) {
-                break;
-            }
-        }
-        removed += jdbc.update("DELETE FROM btn_app_geoip_deliveries WHERE last_alert_at < ?", now.minusDays(8));
-        if (removed == 0) {
+                    """, observationCutoff, limit));
+            ctx.deleteUntilExhausted(limit -> jdbc.update("""
+                    WITH expired AS (
+                        SELECT application_id, recipient_id, address_family
+                        FROM btn_app_geoip_deliveries WHERE last_alert_at < ?
+                        ORDER BY last_alert_at, application_id, recipient_id, address_family
+                        LIMIT ? FOR UPDATE SKIP LOCKED
+                    )
+                    DELETE FROM btn_app_geoip_deliveries d USING expired e
+                    WHERE d.application_id = e.application_id
+                      AND d.recipient_id = e.recipient_id
+                      AND d.address_family = e.address_family
+                    """, deliveryCutoff, limit));
+        });
+        if (result.alreadyRunning()) {
+            MonitoredTaskOutcome.skipped("Location risk cleanup is already running");
+        } else if (result.totalDeleted() == 0) {
             MonitoredTaskOutcome.skipped("No expired location records");
         }
     }

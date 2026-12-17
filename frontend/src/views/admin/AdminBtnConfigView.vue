@@ -9,6 +9,8 @@ import {
 } from '@arco-design/web-vue/es/icon'
 import PageHeader from '@/components/PageHeader.vue'
 import CareerDeduplicationSettings from '@/components/CareerDeduplicationSettings.vue'
+import BanHistoryTimescaleRetentionSettings from '@/components/admin/BanHistoryTimescaleRetentionSettings.vue'
+import DataRetentionRulesManager from '@/components/admin/DataRetentionRulesManager.vue'
 import { useSessionStore } from '@/stores/session'
 import { useAdminDraft } from '@/composables/useAdminDraft'
 import { adminApi } from '@/api/admin'
@@ -59,6 +61,8 @@ const durationFields = new Set([
   'sparkle.query.query-ip.torrents-counting-duration',
   'sparkle.admin.user-ip-warning.duration',
   'sparkle.user-avatar.cache-duration',
+  'sparkle.retention.cleanup-max-duration-ms',
+  'sparkle.retention.cleanup-batch-delay-ms',
 ])
 
 const ipQueryControlOrder = [
@@ -180,9 +184,13 @@ function sectionDescription(section: string) {
 }
 
 function fieldTranslationKey(field: BtnConfigField) {
-  return field.section === 'queryIp' && field.field === 'powCaptcha'
-    ? 'queryIpPowCaptcha'
-    : field.field
+  if (field.section === 'queryIp' && field.field === 'powCaptcha') {
+    return 'queryIpPowCaptcha'
+  }
+  if (field.section === 'syncBanHistory' && field.field === 'dataRetentionCron') {
+    return 'banHistoryDataRetentionCron'
+  }
+  return field.field
 }
 
 function fieldLabel(field: BtnConfigField) {
@@ -372,6 +380,8 @@ onMounted(() => {
     <p class="last-updated">
       {{ t('admin.btn.updatedAt', { time: formatDate(updatedAt) }) }}
     </p>
+    <BanHistoryTimescaleRetentionSettings v-if="group === 'retention' && session.user?.admin" />
+    <DataRetentionRulesManager v-if="group === 'retention' && session.user?.admin" />
     <CareerDeduplicationSettings v-if="group === 'retention' && session.user?.admin" />
   </div>
 </template>

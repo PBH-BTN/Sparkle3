@@ -784,3 +784,11 @@ V78 补齐 BTN IP 查询的六个数据库配置默认值。已有配置保留�
 - 协议接口：`GET /ping/ruleIpPermissivelist?rev=<version>`，能力键为 `ip_permissivelist`，配置项位于「BTN → 规则下发」(`sparkle.ping.rule-ip-permissivelist.*`)。支持通过 `sparkle.ping.rule-ip-permissivelist.enabled` 开关控制是否向客户端下发该能力；关闭后 `/ping/config` 不再下发 `ip_permissivelist`，已有客户端再次请求时返回空列表以清理缓存。
 - Geo IP 宽容：管理员可在「BTN → Geo IP 宽容」（`/admin/geoip-permissive`）配置国家、省份或城市粒度地区，并独立切换下发开关、模块生成开关与单条地区开关。模块默认每 20 分钟收集回溯窗口（默认 1 小时）内未封禁且未删除的 `UserApplication` 心跳 IP，去重后按单 IP 下发并附带地区注释。
 - 数据库迁移：V98 新建 `public.geoip_permissive_entries` 表及启用索引，为新建小表，无需维护窗口。
+
+## 上报数据保留与自定义条件清理
+
+- 后台入口：「BTN → 上报数据保留」（`/admin/btn/retention`）。除原有的种群与心跳保留、生涯统计去重保留外，新增：
+  - **封禁记录全局保留策略（TimescaleDB）**：将 `public.ban_history` 的 TimescaleDB 原生分块淘汰策略表单同步至本页（与「站长 → 数据与存储」读写同一策略，继续由 TimescaleDB 高效整块淘汰历史数据）。
+  - **自定义条件保留规则**：管理员专属接口 `/api/admin/retention-rules`，支持为 `ban_history`（可筛选 `peer_id`、`peer_client_name`、`module_name`、`rule`）和 `swarm_tracker`（可筛选 `peer_id`、`peer_client_name`、`to_peer_traffic`、`from_peer_traffic`、`to_peer_traffic_offset`、`from_peer_traffic_offset`）配置支持嵌套 `AND`/`OR` 组合的独立保留时长（留空条件表示匹配全部记录），用于按条件提前清理占空间记录。
+  - **分段清理执行参数**：支持热更新配置单批最大删除条数（`sparkle.retention.cleanup-batch-size`，默认 `5000`）、单次最长运行时长（`sparkle.retention.cleanup-max-duration-ms`，默认 8 小时）、批次间等待间隔（`sparkle.retention.cleanup-batch-delay-ms`，默认 `100` ms）及封禁记录条件清理 Cron（`sparkle.ping.sync-banhistory.data-retention-cron`）。同一清理活动同时仅运行一个实例，不同活动互不影响。全仓其余周期批量清理任务已统一通过 `BatchDeleteExecutor` 执行分段删除。
+- 数据库迁移：V99 新建 `public.data_retention_rules` 表及索引并初始化上述配置默认值，不修改或扫描 `ban_history`、`swarm_tracker` 等大表，无需维护窗口。

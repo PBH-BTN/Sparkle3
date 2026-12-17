@@ -8,11 +8,13 @@ import com.ghostchu.btn.sparkle.mapper.UserAppsHeartbeatMapper;
 import com.ghostchu.btn.sparkle.service.BtnAppGeoIpRiskService;
 import com.ghostchu.btn.sparkle.service.IUserappsHeartbeatService;
 import com.ghostchu.btn.sparkle.service.btn.BtnRuntimeConfigService;
+import com.ghostchu.btn.sparkle.service.retention.BatchDeleteExecutor;
 import com.ghostchu.btn.sparkle.service.points.PointAwardBucket;
 import com.ghostchu.btn.sparkle.service.points.PointRulesService;
 import com.ghostchu.btn.sparkle.service.points.PointToggleService;
 import com.ghostchu.btn.sparkle.service.points.PointsService;
 import com.ghostchu.btn.sparkle.service.tasks.MonitoredScheduledTask;
+import com.ghostchu.btn.sparkle.service.tasks.MonitoredTaskOutcome;
 import com.ghostchu.btn.sparkle.service.tasks.TaskGroup;
 import com.ghostchu.btn.sparkle.util.ipdb.IPDBManager;
 import lombok.extern.slf4j.Slf4j;
@@ -48,6 +50,8 @@ public class UserappsHeartbeatServiceImpl
     private BtnRuntimeConfigService btnConfigService;
     @Autowired
     private BtnAppGeoIpRiskService geoIpRisk;
+    @Autowired
+    private BatchDeleteExecutor batchDeleteExecutor;
 
     @Override
     public @NotNull List<UserappsHeartbeat> fetchHeartBeatsByUserAppIdInTimeRange(
@@ -138,16 +142,22 @@ public class UserappsHeartbeatServiceImpl
             expression = "${sparkle.ping.heartbeat.cleanup-cron}"
     )
     public void deleteOldData() {
-        long deleted = 0;
-        int lastDelete;
         long deleteBefore = btnConfigService.longValue("heartbeat", "cleanupBefore");
         OffsetDateTime cutoffTime = OffsetDateTime.now()
                 .minus(deleteBefore, ChronoUnit.MILLIS);
-        for (int batch = 0; batch < 20; batch++) {
-            lastDelete = baseMapper.deleteExpiredBatch(cutoffTime, 1000);
-            deleted += lastDelete;
-            if (lastDelete < 1000) break;
+        var result = batchDeleteExecutor.deleteAll(
+                "heartbeat-cleanup",
+                limit -> baseMapper.deleteExpiredBatch(cutoffTime, limit)
+        );
+        if (result.alreadyRunning()) {
+            MonitoredTaskOutcome.skipped("Heartbeat cleanup is already running");
+            return;
         }
-        log.info("Deleted {} old heartbeat records", deleted);
+        if (result.totalDeleted() == 0) {
+            MonitoredTaskOutcome.skipped("No expired heartbeat records");
+            return;
+        }
+        log.info("Deleted {} old heartbeat records across {} batches (timeLimitReached={})",
+                result.totalDeleted(), result.batchesExecuted(), result.timeLimitReached());
     }
 }

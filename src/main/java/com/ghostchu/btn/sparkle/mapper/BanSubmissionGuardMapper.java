@@ -34,13 +34,13 @@ public interface BanSubmissionGuardMapper {
 
     long countEvents(@Param("query") EventQuery query);
 
-    int clearEvents();
+    int clearEventsBatch(@Param("limit") int limit);
 
     void recordReplayBatch(@Param("appId") long appId, @Param("day") LocalDate day, @Param("replays") long replays);
 
-    void clearReplayDays();
+    int clearReplayDaysBatch(@Param("limit") int limit);
 
-    int deleteReplayDaysBefore(@Param("day") LocalDate day);
+    int deleteReplayDaysBeforeBatch(@Param("day") LocalDate day, @Param("limit") int limit);
 
     List<AppRank> rankApplications(@Param("since") LocalDate since);
 

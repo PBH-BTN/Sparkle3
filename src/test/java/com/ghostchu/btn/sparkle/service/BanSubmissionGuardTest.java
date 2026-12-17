@@ -10,6 +10,7 @@ import java.time.temporal.ChronoUnit;
 import java.time.ZoneOffset;
 
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
@@ -29,6 +30,7 @@ class BanSubmissionGuardTest {
 
         var latestCutoff = expectedCutoff();
         var eventCutoff = ArgumentCaptor.forClass(OffsetDateTime.class);
+        verify(mapper).deleteReplayDaysBeforeBatch(any(), anyInt());
         verify(mapper).deleteExpiredTargets(eventCutoff.capture(), anyInt());
         assertFalse(eventCutoff.getValue().isBefore(earliestCutoff));
         assertFalse(eventCutoff.getValue().isAfter(latestCutoff));
