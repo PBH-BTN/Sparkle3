@@ -89,7 +89,7 @@ BTN 行为配置、客户端特征收集、用户应用、版本提醒和用户�
 | `ip-warning` | BTN：用户 IP 告警 |
 | `measure` | BTN：网络测量状态。当前版本无测量任务，历史地址展示状态说明。 |
 | `mail-identities` | BTN：系统与用户邮件发件身份 |
-| `retention` | BTN：种群与心跳保留、清理计划 |
+| `retention` | BTN：封禁记录全局 TimescaleDB 保留策略、封禁/种群自定义 AND/OR 条件保留规则、种群与心跳保留、清理计划与分段删除参数 |
 | `cache` | 站长：头像缓存目录、有效期与清理计划 |
 | `maintenance` | BTN：封禁模块名称缓存维护计划 |
 
