@@ -12,6 +12,7 @@ import org.springframework.stereotype.Service;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.util.List;
+import java.util.concurrent.atomic.AtomicInteger;
 
 @Service
 @RequiredArgsConstructor
@@ -37,18 +38,20 @@ public class BanHistoryRetentionService {
             return;
         }
         OffsetDateTime now = OffsetDateTime.now(ZoneOffset.UTC);
-        var result = batchDeleteExecutor.execute(TASK_ID, ctx ->
-                cleanupExecutor.executeRules(TargetType.BAN_HISTORY, enabledRules, now, ctx)
-        );
+        var droppedChunks = new AtomicInteger();
+        var result = batchDeleteExecutor.execute(TASK_ID, ctx -> {
+            var summary = cleanupExecutor.executeRules(TargetType.BAN_HISTORY, enabledRules, now, ctx);
+            droppedChunks.addAndGet(summary.droppedChunks());
+        });
         if (result.alreadyRunning()) {
             MonitoredTaskOutcome.skipped("Ban history retention cleanup is already running");
             return;
         }
-        if (result.totalDeleted() == 0) {
+        if (result.totalDeleted() == 0 && droppedChunks.get() == 0) {
             MonitoredTaskOutcome.skipped("No ban history records matched retention rules");
             return;
         }
-        log.info("Completed ban history retention cleanup: deleted {} records across {} batches (timeLimitReached={}, interrupted={})",
-                result.totalDeleted(), result.batchesExecuted(), result.timeLimitReached(), result.interrupted());
+        log.info("Completed ban history retention cleanup: deleted {} records, dropped {} chunks across {} batches (timeLimitReached={}, interrupted={})",
+                result.totalDeleted(), droppedChunks.get(), result.batchesExecuted(), result.timeLimitReached(), result.interrupted());
     }
 }

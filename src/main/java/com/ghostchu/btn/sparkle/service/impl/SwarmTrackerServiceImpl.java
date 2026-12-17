@@ -144,11 +144,11 @@ public class SwarmTrackerServiceImpl extends ServiceImpl<SwarmTrackerMapper, Swa
                         longerRules
                 );
                 if (!globalPredicate.matchNone()) {
-                    ctx.deleteUntilExhausted(limit -> retentionCleanupExecutor.deleteSwarmTrackerBatch(
+                    retentionCleanupExecutor.executeSwarmTrackerCleanup(
                             globalCutoff,
                             globalPredicate,
-                            limit
-                    ));
+                            ctx
+                    );
                 }
             }
         });

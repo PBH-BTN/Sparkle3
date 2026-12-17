@@ -29,7 +29,7 @@ public interface SwarmTrackerMapper extends BaseMapper<SwarmTracker> {
     @org.apache.ibatis.annotations.Delete("""
             WITH expired AS (
                 SELECT id FROM swarm_tracker WHERE last_time_seen <= #{cutoff}
-                ORDER BY id LIMIT #{limit} FOR UPDATE SKIP LOCKED
+                LIMIT #{limit} FOR UPDATE SKIP LOCKED
             )
             DELETE FROM swarm_tracker s USING expired e WHERE s.id = e.id
             """)
