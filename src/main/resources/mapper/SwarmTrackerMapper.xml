@@ -1,6 +1,53 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
 <mapper namespace="com.ghostchu.btn.sparkle.mapper.SwarmTrackerMapper">
+    <resultMap id="swarmTrackerResultMap" type="com.ghostchu.btn.sparkle.entity.SwarmTracker">
+        <id column="id" property="id"/>
+        <result column="userapps_id" property="userappsId"/>
+        <result column="user_downloader" property="userDownloader"/>
+        <result column="torrent_id" property="torrentId"/>
+        <result column="peer_ip" property="peerIp"
+                typeHandler="com.ghostchu.btn.sparkle.converter.InetAddressTypeHandler"/>
+        <result column="peer_port" property="peerPort"/>
+        <result column="peer_id" property="peerId"/>
+        <result column="peer_client_name" property="peerClientName"/>
+        <result column="peer_progress" property="peerProgress"/>
+        <result column="from_peer_traffic" property="fromPeerTraffic"/>
+        <result column="to_peer_traffic" property="toPeerTraffic"/>
+        <result column="from_peer_traffic_offset" property="fromPeerTrafficOffset"/>
+        <result column="to_peer_traffic_offset" property="toPeerTrafficOffset"/>
+        <result column="flags" property="flags"/>
+        <result column="first_time_seen" property="firstTimeSeen"/>
+        <result column="last_time_seen" property="lastTimeSeen"/>
+        <result column="user_progress" property="userProgress"/>
+        <result column="peer_geoip" property="peerGeoip"
+                typeHandler="com.ghostchu.btn.sparkle.converter.JsonbTypeHandler"/>
+    </resultMap>
+
+    <select id="countByFilter" resultType="long">
+        SELECT COUNT(*)
+        FROM swarm_tracker
+        ${ew.customSqlSegment}
+    </select>
+
+    <select id="selectPageByDeferredIds" resultMap="swarmTrackerResultMap">
+        WITH page_ids AS MATERIALIZED (
+            SELECT id
+            FROM swarm_tracker
+            ${ew.customSqlSegment}
+            ORDER BY ${sort.innerOrderBy}
+            LIMIT #{limit} OFFSET #{offset}
+        )
+        SELECT s.id, s.userapps_id, s.user_downloader, s.torrent_id,
+               s.peer_ip, s.peer_port, s.peer_id, s.peer_client_name,
+               s.peer_progress, s.from_peer_traffic, s.to_peer_traffic,
+               s.from_peer_traffic_offset, s.to_peer_traffic_offset, s.flags,
+               s.first_time_seen, s.last_time_seen, s.user_progress, s.peer_geoip
+        FROM page_ids p
+        JOIN swarm_tracker s ON s.id = p.id
+        ORDER BY ${sort.outerOrderBy}
+    </select>
+
     <insert id="upsert" parameterType="com.ghostchu.btn.sparkle.entity.SwarmTracker">
         INSERT INTO swarm_tracker (userapps_id, user_downloader, torrent_id,
                                    peer_ip, user_progress,
