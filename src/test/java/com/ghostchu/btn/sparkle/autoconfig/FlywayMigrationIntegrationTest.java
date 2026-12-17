@@ -1816,9 +1816,17 @@ class FlywayMigrationIntegrationTest {
                 .locations("classpath:db/migration").validateOnMigrate(true).load();
         latest.migrate();
         latest.validate();
-        assertEquals("97", latest.info().current().getVersion().getVersion());
+        assertEquals("98", latest.info().current().getVersion().getVersion());
         try (var connection = connect(url, username, password);
              var statement = connection.createStatement()) {
+            try (var result = statement.executeQuery("""
+                    SELECT to_regclass('public.geoip_permissive_entries') IS NOT NULL
+                      AND EXISTS (SELECT 1 FROM app_config_entries WHERE config_key = 'sparkle.ping.rule-ip-permissivelist.enabled')
+                      AND EXISTS (SELECT 1 FROM app_config_entries WHERE config_key = 'sparkle.analyse.geoip-permissive.enabled')
+                    """)) {
+                assertTrue(result.next());
+                assertTrue(result.getBoolean(1));
+            }
             try (var result = statement.executeQuery("""
                     SELECT NOT EXISTS (SELECT 1 FROM information_schema.columns
                         WHERE table_schema = 'public' AND table_name = 'user_career_events' AND column_name = 'reporter_id')
