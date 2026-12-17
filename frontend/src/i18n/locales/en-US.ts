@@ -3026,6 +3026,7 @@ export default {
         cleanupBatchSize: 'Max rows per batch',
         cleanupMaxDurationMs: 'Max total run duration',
         cleanupBatchDelayMs: 'Delay between batches',
+        cleanupIncludeCompressedChunks: 'Also clean compressed chunks',
         multiIf: 'Submit multiple interfaces',
         cleanupBefore: 'Heartbeat retention',
         cleanupCron: 'Heartbeat cleanup schedule',
@@ -3105,6 +3106,8 @@ export default {
           'Maximum wall-clock duration for a single cleanup run in milliseconds (default 8 hours).',
         cleanupBatchDelayMs:
           'Pause between consecutive delete batches in milliseconds to smooth database load.',
+        cleanupIncludeCompressedChunks:
+          'Off by default so conditional ban history cleanup only touches uncompressed chunks. When enabled, compressed chunks with matching rows are decompressed one at a time, batch-deleted, and recompressed (higher disk I/O).',
         multiIf:
           'Allows clients to report multiple network interface addresses in one heartbeat.',
         cleanupBefore:
