@@ -311,6 +311,16 @@ public final class BtnConfigCatalog {
             Definition.integer("ruleIpAllowlist", "randomInitialDelay", 15_000, 0, 86_400_000),
             Definition.bool("ruleIpAllowlist", "powCaptcha", false),
 
+            Definition.bool("ruleIpPermissivelist", "enabled", true),
+            Definition.text(
+                    "ruleIpPermissivelist",
+                    "endpoint",
+                    "{rooturl}/ping/ruleIpPermissivelist"
+            ),
+            Definition.integer("ruleIpPermissivelist", "interval", 600_000, 100, 86_400_000),
+            Definition.integer("ruleIpPermissivelist", "randomInitialDelay", 15_000, 0, 86_400_000),
+            Definition.bool("ruleIpPermissivelist", "powCaptcha", false),
+
             Definition.text(
                     "rulePeerIdentity",
                     "endpoint",
@@ -531,6 +541,7 @@ public final class BtnConfigCatalog {
             case "syncSwarm" -> "sparkle.ping.sync-swarm";
             case "ruleIpDenylist" -> "sparkle.ping.rule-ip-denylist";
             case "ruleIpAllowlist" -> "sparkle.ping.rule-ip-allowlist";
+            case "ruleIpPermissivelist" -> "sparkle.ping.rule-ip-permissivelist";
             case "rulePeerIdentity" -> "sparkle.ping.rule-peer-identity";
             case "heartbeat" -> "sparkle.ping.heartbeat";
             case "queryIp" -> "sparkle.ping.query-ip";

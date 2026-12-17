@@ -30,6 +30,8 @@ public enum RedisKeyConstant {
     ANALYSE_DATACENTER_HIGH_RISK_IDENTITY_VALUE("sparkle:analyse:datacenter_high_risk_identity:value"),
     ANALYSE_GEOIP_CITY_BLACKLIST_VERSION("sparkle:analyse:geoip_city_blacklist:version"),
     ANALYSE_GEOIP_CITY_BLACKLIST_VALUE("sparkle:analyse:geoip_city_blacklist:value"),
+    ANALYSE_GEOIP_PERMISSIVE_VERSION("sparkle:analyse:geoip_permissive:version"),
+    ANALYSE_GEOIP_PERMISSIVE_VALUE("sparkle:analyse:geoip_permissive:value"),
     ANALYSE_BTN_BYPASS_USERAPPS_VERSION("sparkle:analyse:btn_bypass_userapps:version"),
     ANALYSE_BTN_BYPASS_USERAPPS_VALUE("sparkle:analyse:btn_bypass_userapps:value"),
     ANALYSE_BTN_BYPASS_USERAPPS_OWNERS("sparkle:analyse:btn_bypass_userapps:owners"),

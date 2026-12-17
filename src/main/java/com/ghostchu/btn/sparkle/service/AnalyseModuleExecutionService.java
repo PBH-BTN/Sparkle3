@@ -10,6 +10,7 @@ import com.ghostchu.btn.sparkle.service.impl.denylist.AnalyseRuleConcurrentDownl
 import com.ghostchu.btn.sparkle.service.impl.denylist.AnalyseRuleOverDownloadServiceImpl;
 import com.ghostchu.btn.sparkle.service.impl.denylist.AnalyseRuleUnTrustVoteServiceImpl;
 import com.ghostchu.btn.sparkle.service.GeoIpCityBlacklistService;
+import com.ghostchu.btn.sparkle.service.GeoIpPermissiveService;
 import com.ghostchu.btn.sparkle.service.PeerInsightsService;
 import com.ghostchu.btn.sparkle.service.points.PointsDynamicService;
 import org.jetbrains.annotations.NotNull;
@@ -34,6 +35,7 @@ public class AnalyseModuleExecutionService {
             AnalyseGopeedDevIdentityServiceImpl gopeedDevIdentity,
             AnalyseDatacenterHighRiskServiceImpl datacenterHighRisk,
             GeoIpCityBlacklistService geoIpCityBlacklist,
+            GeoIpPermissiveService geoIpPermissive,
             AnalyseBtnBypassServiceImpl btnBypass,
             BtnBypassConflictAlertService btnBypassConflictAlert,
             BtnAppGeoIpRiskService appGeoIpRisk,
@@ -49,6 +51,7 @@ public class AnalyseModuleExecutionService {
         runners.put("gopeeddev-identity-analyse", gopeedDevIdentity::analyseGopeedDevIdentity);
         runners.put("datacenter-highrisk-analyse", datacenterHighRisk::analyseDatacenterHighRisk);
         runners.put("geoip-city-blacklist", geoIpCityBlacklist::generateScheduled);
+        runners.put("geoip-permissive", geoIpPermissive::generateScheduled);
         runners.put("btnbypass-userapps", btnBypass::analyseBtnBypass);
         runners.put("btnbypass-conflict-alert", btnBypassConflictAlert::scan);
         runners.put(BtnAppGeoIpRiskService.MODULE_ID, appGeoIpRisk::scan);

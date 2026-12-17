@@ -25,7 +25,7 @@ public final class AdminBtnConfigGroups {
                 yield "reporting";
             }
             case "banReplaySuspension" -> "reporting-risk";
-            case "ruleIpDenylist", "ruleIpAllowlist", "rulePeerIdentity" -> "rule-delivery";
+            case "ruleIpDenylist", "ruleIpAllowlist", "ruleIpPermissivelist", "rulePeerIdentity" -> "rule-delivery";
             case "queryIp", "queryIpStatistics" -> "query";
             case "rankingWeights" -> "ranking";
             case "userIpWarning" -> "ip-warning";

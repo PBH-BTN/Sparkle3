@@ -82,6 +82,8 @@ class AdminModeratorAccessTest {
             "DELETE, /api/admin/ip-query-comments/42, 200",
             "POST, /api/admin/ip-query-comments/42/restore, 200",
             "POST, /api/admin/ip-query-comments/42/reaudit, 200",
+            "GET, /api/admin/geoip-permissive, 403",
+            "PUT, /api/admin/geoip-permissive/toggles, 403",
             "GET, /api/admin/tasks-preview, 403"
     })
     void moderatorsAreAuthorizedByCurrentRoleAndRequestMethod(String method, String path, int expected) throws Exception {
@@ -156,15 +158,16 @@ class AdminModeratorAccessTest {
         var module = new ModuleView("overdownload-analyse", true, List.of());
         when(modules.listModules()).thenReturn(List.of(module,
                 new ModuleView("points-settings", true, List.of()),
-                new ModuleView("geoip-city-blacklist", true, List.of())));
+                new ModuleView("geoip-city-blacklist", true, List.of()),
+                new ModuleView("geoip-permissive", true, List.of())));
         when(modules.update("overdownload-analyse", Map.of("threshold-ratio", "3.5"), 12L)).thenReturn(module);
-        var mvc = mvc(new AdminAnalyseModuleController(modules, scheduler, null, null));
+        var mvc = mvc(new AdminAnalyseModuleController(modules, scheduler, null, null, null));
 
         mvc.perform(get("/api/admin/modules"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.length()").value(1))
                 .andExpect(jsonPath("$[0].id").value(module.id()));
-        for (String id : List.of("points-settings", "geoip-city-blacklist", module.id())) {
+        for (String id : List.of("points-settings", "geoip-city-blacklist", "geoip-permissive", module.id())) {
             mvc.perform(put("/api/admin/modules/{id}", id).contentType("application/json")
                             .content("{\"values\":{\"enabled\":\"false\"}}"))
                     .andExpect(status().isForbidden());

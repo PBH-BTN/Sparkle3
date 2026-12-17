@@ -24,18 +24,33 @@ class RulePreviewServiceTest {
         ProxyFactory proxyFactory = new ProxyFactory(target);
         proxyFactory.setProxyTargetClass(true);
         RulePreviewService service =
-                new RulePreviewService(List.of(), List.of(), null);
+                new RulePreviewService(List.of(), List.of(), List.of(), null);
 
         assertEquals(
                 "geoip-city-blacklist",
                 service.providerSource(proxyFactory.getProxy())
+        );
+
+        GeoIpPermissiveService permissiveTarget =
+                new GeoIpPermissiveService(
+                        null,
+                        null,
+                        null,
+                        null,
+                        mock(TaskStatusService.class)
+                );
+        ProxyFactory permissiveProxyFactory = new ProxyFactory(permissiveTarget);
+        permissiveProxyFactory.setProxyTargetClass(true);
+        assertEquals(
+                "geoip-permissive",
+                service.providerSource(permissiveProxyFactory.getProxy())
         );
     }
 
     @Test
     void keepsEmptyProvidersVisible() {
         RulePreviewService service =
-                new RulePreviewService(List.of(), List.of(), null);
+                new RulePreviewService(List.of(), List.of(), List.of(), null);
         IPDenyListRuleProvider emptyProvider = new IPDenyListRuleProvider() {
             @Override
             public String getVersion() {

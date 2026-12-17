@@ -76,6 +76,11 @@ public class AnalyseModuleConfigService {
                     bool("enabled", "enabled", true),
                     cron("schedule", "schedule", "0 0 4 * * *")
             ),
+            module("geoip-permissive", "geoip-permissive",
+                    bool("enabled", "enabled", true),
+                    cron("schedule", "schedule", "0 */20 * * * *"),
+                    durationHours("duration", "duration", 3_600_000L)
+            ),
             module("btnbypass-userapps", "btnbypass-userapps",
                     bool("enabled", "enabled", true),
                     cron("schedule", "schedule", "0 */20 * * * *")
@@ -152,48 +157,52 @@ public class AnalyseModuleConfigService {
     );
     private static final Map<String, ModuleDefinition> MODULE_INDEX = MODULES.stream()
             .collect(java.util.stream.Collectors.toUnmodifiableMap(ModuleDefinition::id, value -> value));
-    private static final Map<String, List<RedisKeyConstant>> OUTPUT_KEYS = Map.of(
-            "untrusted-vote", List.of(
+    private static final Map<String, List<RedisKeyConstant>> OUTPUT_KEYS = Map.ofEntries(
+            Map.entry("untrusted-vote", List.of(
                     RedisKeyConstant.ANALYSE_UNTRUSTED_VOTE_VALUE,
                     RedisKeyConstant.ANALYSE_UNTRUSTED_VOTE_VERSION
-            ),
-            "overdownload-analyse", List.of(
+            )),
+            Map.entry("overdownload-analyse", List.of(
                     RedisKeyConstant.ANALYSE_OVER_DOWNLOAD_VOTE_VALUE,
                     RedisKeyConstant.ANALYSE_OVER_DOWNLOAD_VOTE_VERSION
-            ),
-            "concurrent-download-analyse", List.of(
+            )),
+            Map.entry("concurrent-download-analyse", List.of(
                     RedisKeyConstant.ANALYSE_CONCURRENT_DOWNLOAD_VALUE,
                     RedisKeyConstant.ANALYSE_CONCURRENT_DOWNLOAD_VERSION
-            ),
-            "mass-download-monitor", List.of(
+            )),
+            Map.entry("mass-download-monitor", List.of(
                     RedisKeyConstant.ANALYSE_MASS_DOWNLOAD_VALUE,
                     RedisKeyConstant.ANALYSE_MASS_DOWNLOAD_VERSION
-            ),
-            "random-identity-analyse", List.of(
+            )),
+            Map.entry("random-identity-analyse", List.of(
                     RedisKeyConstant.ANALYSE_RANDOM_IDENTITY_VALUE,
                     RedisKeyConstant.ANALYSE_RANDOM_IDENTITY_VERSION
-            ),
-            "rain000-identity-analyse", List.of(
+            )),
+            Map.entry("rain000-identity-analyse", List.of(
                     RedisKeyConstant.ANALYSE_RAIN000_IDENTITY_VALUE,
                     RedisKeyConstant.ANALYSE_RAIN000_IDENTITY_VERSION
-            ),
-            "gopeeddev-identity-analyse", List.of(
+            )),
+            Map.entry("gopeeddev-identity-analyse", List.of(
                     RedisKeyConstant.ANALYSE_GOPEEDDEV_IDENTITY_VALUE,
                     RedisKeyConstant.ANALYSE_GOPEEDDEV_IDENTITY_VERSION
-            ),
-            "datacenter-highrisk-analyse", List.of(
+            )),
+            Map.entry("datacenter-highrisk-analyse", List.of(
                     RedisKeyConstant.ANALYSE_DATACENTER_HIGH_RISK_IDENTITY_VALUE,
                     RedisKeyConstant.ANALYSE_DATACENTER_HIGH_RISK_IDENTITY_VERSION
-            ),
-            "geoip-city-blacklist", List.of(
+            )),
+            Map.entry("geoip-city-blacklist", List.of(
                     RedisKeyConstant.ANALYSE_GEOIP_CITY_BLACKLIST_VALUE,
                     RedisKeyConstant.ANALYSE_GEOIP_CITY_BLACKLIST_VERSION
-            ),
-            "btnbypass-userapps", List.of(
+            )),
+            Map.entry("geoip-permissive", List.of(
+                    RedisKeyConstant.ANALYSE_GEOIP_PERMISSIVE_VALUE,
+                    RedisKeyConstant.ANALYSE_GEOIP_PERMISSIVE_VERSION
+            )),
+            Map.entry("btnbypass-userapps", List.of(
                     RedisKeyConstant.ANALYSE_BTN_BYPASS_USERAPPS_VALUE,
                     RedisKeyConstant.ANALYSE_BTN_BYPASS_USERAPPS_VERSION,
                     RedisKeyConstant.ANALYSE_BTN_BYPASS_USERAPPS_OWNERS
-            )
+            ))
     );
 
     private final DatabaseConfigService databaseConfigService;

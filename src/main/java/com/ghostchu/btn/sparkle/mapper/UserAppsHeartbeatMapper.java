@@ -28,6 +28,13 @@ public interface UserAppsHeartbeatMapper extends BaseMapper<UserappsHeartbeat> {
     List<ApplicationMatch> selectMatchingApplications(@Param("scope") String scope, @Param("offset") long offset,
                                                        @Param("limit") int limit);
 
+    List<UserappsHeartbeat> selectActiveHeartbeatsBatch(
+            @Param("startAt") OffsetDateTime startAt,
+            @Param("endAt") OffsetDateTime endAt,
+            @Param("afterId") Long afterId,
+            @Param("limit") int limit
+    );
+
     @org.apache.ibatis.annotations.Delete("""
             WITH expired AS (
                 SELECT id FROM userapps_heartbeat WHERE last_seen_at <= #{cutoff}

@@ -11,6 +11,7 @@ import com.ghostchu.btn.sparkle.security.SparkleUserDetails;
 import com.ghostchu.btn.sparkle.service.AnalyseModuleConfigService;
 import com.ghostchu.btn.sparkle.service.AnalyseModuleScheduler;
 import com.ghostchu.btn.sparkle.service.GeoIpCityBlacklistService;
+import com.ghostchu.btn.sparkle.service.GeoIpPermissiveService;
 import com.ghostchu.btn.sparkle.service.points.PointToggleService;
 import com.ghostchu.btn.sparkle.service.points.PointsDynamicService;
 import io.swagger.v3.oas.annotations.media.Content;
@@ -47,6 +48,7 @@ public class AdminAnalyseModuleController {
     private final AnalyseModuleConfigService moduleConfigService;
     private final AnalyseModuleScheduler moduleScheduler;
     private final GeoIpCityBlacklistService geoIpCityBlacklistService;
+    private final GeoIpPermissiveService geoIpPermissiveService;
     private final PointsDynamicService pointsDynamicService;
 
     @Operation(
@@ -114,11 +116,18 @@ public class AdminAnalyseModuleController {
                     principal == null ? null : principal.getUserId()
             );
         }
+        if (GeoIpPermissiveService.MODULE_ID.equals(id) && updated.enabled()) {
+            geoIpPermissiveService.requestRefresh(
+                    principal == null ? null : principal.getUserId()
+            );
+        }
         return updated;
     }
 
     private static boolean moderatorModule(String id) {
-        return !id.startsWith("points-") && !GeoIpCityBlacklistService.MODULE_ID.equals(id);
+        return !id.startsWith("points-")
+                && !GeoIpCityBlacklistService.MODULE_ID.equals(id)
+                && !GeoIpPermissiveService.MODULE_ID.equals(id);
     }
 
     @Operation(

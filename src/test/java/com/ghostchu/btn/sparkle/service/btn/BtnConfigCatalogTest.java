@@ -20,9 +20,11 @@ class BtnConfigCatalogTest {
                 .filter(key -> key.startsWith("sparkle.ping."))
                 .collect(java.util.stream.Collectors.toSet());
 
-        assertEquals(59, keys.size());
+        assertEquals(64, keys.size());
         assertTrue(keys.contains("sparkle.ping.reconfigure.random-initial-delay"));
         assertTrue(keys.contains("sparkle.ping.rule-ip-allowlist.pow-captcha"));
+        assertTrue(keys.contains("sparkle.ping.rule-ip-permissivelist.enabled"));
+        assertTrue(keys.contains("sparkle.ping.rule-ip-permissivelist.endpoint"));
         assertTrue(keys.contains("sparkle.ping.query-ip.iframe-endpoint"));
         assertTrue(keys.contains("sparkle.ping.sync-banhistory.repeat-ban-suppression"));
         assertTrue(keys.contains("sparkle.ping.sync-banhistory.repeat-ban-windows"));

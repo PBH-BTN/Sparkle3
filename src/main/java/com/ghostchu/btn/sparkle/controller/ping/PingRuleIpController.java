@@ -1,9 +1,11 @@
 package com.ghostchu.btn.sparkle.controller.ping;
 
+import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import com.ghostchu.btn.sparkle.exception.PowCaptchaFailureException;
 import com.ghostchu.btn.sparkle.service.btnability.IPAllowListRuleProvider;
 import com.ghostchu.btn.sparkle.service.btnability.IPDenyListRuleProvider;
+import com.ghostchu.btn.sparkle.service.btnability.IPPermissiveListRuleProvider;
 import com.ghostchu.btn.sparkle.service.btn.BtnRuntimeConfigService;
 import com.ghostchu.btn.sparkle.service.btnability.DynamicSparkleBtnAbility;
 import com.ghostchu.btn.sparkle.constants.PointCategory;
@@ -42,6 +44,9 @@ public class PingRuleIpController extends BasePingController {
 
     @Autowired
     private List<IPAllowListRuleProvider> ipAllowListRuleProviders;
+
+    @Autowired
+    private List<IPPermissiveListRuleProvider> ipPermissiveListRuleProviders;
 
 
     @Autowired
@@ -233,6 +238,106 @@ public class PingRuleIpController extends BasePingController {
                 .contentType(MediaType.TEXT_PLAIN).body(joiner.toString());
     }
 
+    @BtnApplicationSecurity
+    @SecurityRequirement
+    @Operation(
+            summary = "Download the current IP permissive list",
+            description = "Returns the current BTN IP permissive list as plain text. Providers may include comments. Send the last "
+                    + "revision in rev. A matching revision returns 204 and the current version header. When the IP permissive list "
+                    + "capability is disabled, returns an empty list with an empty-content version header so clients clear cached entries. "
+                    + "BTN application authentication is optional. A resolved, active application may receive points for the fetch. "
+                    + "When proof of work is enabled for this capability, obtain a new challenge and send its ID and Base64-encoded "
+                    + "nonce in the X-BTN-PowID and X-BTN-PowSolution headers.",
+            parameters = {
+                @Parameter(
+                    name = "X-BTN-PowID",
+                    in = ParameterIn.HEADER,
+                    description = "ID returned by GET /ping/captcha/createSession. Required when this capability enables proof of work.",
+                    schema = @Schema(type = "string"),
+                    example = "123e4567-e89b-42d3-a456-426614174000"),
+                @Parameter(
+                    name = "X-BTN-PowSolution",
+                    in = ParameterIn.HEADER,
+                    description = "Standard Base64 of the nonce bytes supplied with X-BTN-PowID.",
+                    schema = @Schema(type = "string"),
+                    example = "example")
+            })
+    @ApiResponse(
+            responseCode = "200",
+            description = "The current permissive list text.",
+            content = @Content(
+                mediaType = "text/plain",
+                schema = @Schema(type = "string"),
+                examples = @ExampleObject(value = "192.0.2.10 # Sparkle3 GeoIP 宽容 | CN 广东省 / 广州市\n")),
+            headers = @Header(
+                name = "X-BTN-ContentVersion",
+                description = "Current ruleset revision. Preserve the value verbatim for the next request.",
+                schema = @Schema(type = "string", example = "2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824")))
+    @ApiResponse(
+            responseCode = "204",
+            description = "The supplied revision equals the current revision. No body is returned.",
+            content = @Content,
+            headers = @Header(
+                name = "X-BTN-ContentVersion",
+                description = "Current ruleset revision. Preserve the value verbatim for the next request.",
+                schema = @Schema(type = "string", example = "2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824")))
+    @ApiResponse(
+            responseCode = "403",
+            description = "This rules capability requires proof of work and the challenge was missing, invalid, expired, or already solved.",
+            content = @Content(mediaType = "application/json", schema = @Schema(ref = "#/components/schemas/ApiError")))
+    @GetMapping("/ping/ruleIpPermissivelist")
+    public ResponseEntity<@NotNull String> ipPermissiveList(
+            @Parameter(
+                name = "rev",
+                in = ParameterIn.QUERY,
+                description = "Previously received X-BTN-ContentVersion value. Use an empty value for a first fetch.",
+                required = true,
+                schema = @Schema(type = "string"),
+                example = "\"\"")
+            @RequestParam("rev") String version
+    ) throws NoSuchAlgorithmException, PowCaptchaFailureException {
+        if (configService.booleanValue("ruleIpPermissivelist", "powCaptcha")
+                && !validatePowCaptcha()) {
+            throw new PowCaptchaFailureException();
+        }
+        var userapp = authenticateForRulesPoints();
+        if (userapp != null) {
+            pointAwardContext.recordConfigured(
+                    userapp.getOwner(),
+                    PointCategory.RULES_FETCH,
+                    1,
+                    0
+            );
+        }
+        MessageDigest versionDigest = MessageDigest.getInstance("SHA-256");
+        boolean enabled = configService.booleanValue("ruleIpPermissivelist", "enabled");
+        if (enabled) {
+            for (IPPermissiveListRuleProvider provider : ipPermissiveListRuleProviders) {
+                var v = provider.getVersion();
+                if (v == null) continue;
+                versionDigest.update(v.getBytes(StandardCharsets.UTF_8));
+            }
+        }
+        byte[] digest = versionDigest.digest();
+        String listVersion = HexUtil.bytesToHex(digest);
+        if (Objects.equals(listVersion, version)) {
+            return ResponseEntity.noContent().header("X-BTN-ContentVersion", listVersion).build();
+        }
+        if (!enabled) {
+            return ResponseEntity.status(200).header("X-BTN-ContentVersion", listVersion)
+                    .contentType(MediaType.TEXT_PLAIN).body("");
+        }
+        StringJoiner joiner = new StringJoiner("\n\n");
+        for (IPPermissiveListRuleProvider provider : ipPermissiveListRuleProviders) {
+            var content = provider.getContent();
+            if (content != null && !content.isBlank()) {
+                joiner.add(content);
+            }
+        }
+        return ResponseEntity.status(200).header("X-BTN-ContentVersion", listVersion)
+                .contentType(MediaType.TEXT_PLAIN).body(joiner.toString());
+    }
+
     @Component
     public static class IpDenyListBtnModule extends DynamicSparkleBtnAbility {
         @JsonProperty("endpoint")
@@ -294,6 +399,44 @@ public class PingRuleIpController extends BasePingController {
         @Override
         public String getConfigKey() {
             return "ip_allowlist";
+        }
+    }
+
+    @Component
+    public static class IpPermissiveListBtnModule extends DynamicSparkleBtnAbility {
+        @JsonProperty("endpoint")
+        @Schema(description = "Absolute URL used for this BTN capability.", format = "uri")
+        public String getEndpoint() {
+            return text("ruleIpPermissivelist", "endpoint");
+        }
+
+        @JsonProperty("interval")
+        @Schema(description = "Recommended interval between requests in milliseconds.", minimum = "0")
+        public long getInterval() {
+            return longValue("ruleIpPermissivelist", "interval");
+        }
+
+        @JsonProperty("random_initial_delay")
+        @Schema(description = "Maximum initial request delay in milliseconds.", minimum = "0")
+        public long getRandomInitialDelay() {
+            return longValue("ruleIpPermissivelist", "randomInitialDelay");
+        }
+
+        @JsonProperty("pow_captcha")
+        @Schema(description = "Whether requests for this capability require proof of work.")
+        public boolean isPowCaptcha() {
+            return booleanValue("ruleIpPermissivelist", "powCaptcha");
+        }
+
+        @JsonIgnore
+        @Override
+        public boolean isEnabled() {
+            return booleanValue("ruleIpPermissivelist", "enabled");
+        }
+
+        @Override
+        public String getConfigKey() {
+            return "ip_permissivelist";
         }
     }
 }

@@ -7,6 +7,7 @@ import com.ghostchu.btn.sparkle.controller.ui.dto.RulePreviewModels.RulePreviewS
 import com.ghostchu.btn.sparkle.entity.Rule;
 import com.ghostchu.btn.sparkle.service.btnability.IPAllowListRuleProvider;
 import com.ghostchu.btn.sparkle.service.btnability.IPDenyListRuleProvider;
+import com.ghostchu.btn.sparkle.service.btnability.IPPermissiveListRuleProvider;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.jetbrains.annotations.NotNull;
@@ -34,6 +35,7 @@ public class RulePreviewService {
 
     private final List<IPDenyListRuleProvider> denyListProviders;
     private final List<IPAllowListRuleProvider> allowListProviders;
+    private final List<IPPermissiveListRuleProvider> permissiveListProviders;
     private final IRuleService ruleService;
 
     public @NotNull RulePreviewResponse preview() {
@@ -66,8 +68,25 @@ public class RulePreviewService {
     List<RulePreviewSection> ipSections(boolean separateManualRules) {
         return List.of(
                 new RulePreviewSection("ip_denylist", ipDenyEntries(separateManualRules, false)),
-                new RulePreviewSection("ip_allowlist", providerEntries(allowListProviders))
+                new RulePreviewSection("ip_allowlist", providerEntries(allowListProviders)),
+                new RulePreviewSection("ip_permissivelist", ipPermissiveEntries(separateManualRules))
         );
+    }
+
+    List<RulePreviewEntry> ipPermissiveEntries(boolean separateManualRules) {
+        List<RulePreviewEntry> entries = new ArrayList<>(providerEntries(
+                separateManualRules
+                        ? permissiveListProviders.stream()
+                                .filter(provider -> !"manual".equals(providerSource(provider)))
+                                .toList()
+                        : permissiveListProviders,
+                false
+        ));
+        if (separateManualRules) {
+            ruleService.getRulesByType("ip_permissivelist").forEach(rule ->
+                    entries.add(new RulePreviewEntry("manual", rule.getCategory(), rule.getContent())));
+        }
+        return List.copyOf(entries);
     }
 
     List<RulePreviewEntry> ipDenyEntries(boolean separateManualRules, boolean requireComplete) {
@@ -98,8 +117,10 @@ public class RulePreviewService {
                         String content;
                         if (provider instanceof IPDenyListRuleProvider denyProvider) {
                             content = denyProvider.getContent();
+                        } else if (provider instanceof IPAllowListRuleProvider allowProvider) {
+                            content = allowProvider.getContent();
                         } else {
-                            content = ((IPAllowListRuleProvider) provider).getContent();
+                            content = ((IPPermissiveListRuleProvider) provider).getContent();
                         }
                         return new RulePreviewEntry(
                                 providerSource(provider),
@@ -123,7 +144,7 @@ public class RulePreviewService {
     String providerSource(Object provider) {
         String simpleName = AopUtils.getTargetClass(provider).getSimpleName();
         return switch (simpleName) {
-            case "RuleServiceImpl" -> "manual";
+            case "RuleServiceImpl", "ManualIpPermissiveListRuleProvider" -> "manual";
             case "AnalyseRuleOverDownloadServiceImpl" -> "overdownload";
             case "AnalyseRuleUnTrustVoteServiceImpl" -> "untrusted-vote";
             case "AnalyseRuleConcurrentDownloadServiceImpl" -> "concurrent-download";
@@ -133,6 +154,7 @@ public class RulePreviewService {
             case "AnalyseGopeedDevIdentityServiceImpl" -> "gopeeddev-identity";
             case "AnalyseDatacenterHighRiskServiceImpl" -> "datacenter-high-risk";
             case "GeoIpCityBlacklistService" -> "geoip-city-blacklist";
+            case "GeoIpPermissiveService" -> "geoip-permissive";
             case "AnalyseBtnBypassServiceImpl" -> "btn-bypass";
             default -> simpleName;
         };

@@ -2,6 +2,7 @@ package com.ghostchu.btn.sparkle.service.github;
 
 import com.ghostchu.btn.sparkle.service.btnability.IPAllowListRuleProvider;
 import com.ghostchu.btn.sparkle.service.btnability.IPDenyListRuleProvider;
+import com.ghostchu.btn.sparkle.service.btnability.IPPermissiveListRuleProvider;
 import org.jetbrains.annotations.Nullable;
 import org.springframework.stereotype.Service;
 
@@ -49,19 +50,26 @@ public class GithubRuleSourceCatalog {
             new Definition("geoip-city-blacklist", "geoIpCityBlacklistService", "DENY",
                     "geoip-city-blacklist.txt"),
             new Definition("btnbypass-userapps", "analyseBtnBypassServiceImpl", "ALLOW",
-                    "btnbypass-allowlist.txt")
+                    "btnbypass-allowlist.txt"),
+            new Definition("manual-permissive-rules", "manualIpPermissiveListRuleProvider", "PERMISSIVE",
+                    "manual-permissive-rules.txt"),
+            new Definition("geoip-permissive", "geoIpPermissiveService", "PERMISSIVE",
+                    "geoip-permissive.txt")
     );
 
     private final Map<String, Definition> definitionsById;
     private final Map<String, IPDenyListRuleProvider> denyProviders;
     private final Map<String, IPAllowListRuleProvider> allowProviders;
+    private final Map<String, IPPermissiveListRuleProvider> permissiveProviders;
 
     public GithubRuleSourceCatalog(
             Map<String, IPDenyListRuleProvider> denyProviders,
-            Map<String, IPAllowListRuleProvider> allowProviders
+            Map<String, IPAllowListRuleProvider> allowProviders,
+            Map<String, IPPermissiveListRuleProvider> permissiveProviders
     ) {
         this.denyProviders = denyProviders;
         this.allowProviders = allowProviders;
+        this.permissiveProviders = permissiveProviders;
         this.definitionsById = DEFINITIONS.stream().collect(Collectors.toUnmodifiableMap(
                 Definition::id,
                 value -> value
@@ -81,9 +89,11 @@ public class GithubRuleSourceCatalog {
         if (definition == null) {
             return false;
         }
-        return "ALLOW".equals(definition.kind())
-                ? allowProviders.containsKey(definition.beanName())
-                : denyProviders.containsKey(definition.beanName());
+        return switch (definition.kind()) {
+            case "ALLOW" -> allowProviders.containsKey(definition.beanName());
+            case "PERMISSIVE" -> permissiveProviders.containsKey(definition.beanName());
+            default -> denyProviders.containsKey(definition.beanName());
+        };
     }
 
     public @Nullable Content read(String sourceId) {
@@ -93,6 +103,12 @@ public class GithubRuleSourceCatalog {
         }
         if ("ALLOW".equals(definition.kind())) {
             IPAllowListRuleProvider provider = allowProviders.get(definition.beanName());
+            return provider == null
+                    ? null
+                    : new Content(sourceId, provider.getVersion(), provider.getContent());
+        }
+        if ("PERMISSIVE".equals(definition.kind())) {
+            IPPermissiveListRuleProvider provider = permissiveProviders.get(definition.beanName());
             return provider == null
                     ? null
                     : new Content(sourceId, provider.getVersion(), provider.getContent());

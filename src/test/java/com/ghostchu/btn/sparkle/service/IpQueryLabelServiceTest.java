@@ -34,12 +34,16 @@ class IpQueryLabelServiceTest {
                 )),
                 new RulePreviewSection("ip_allowlist", List.of(
                         new RulePreviewEntry("btn-bypass", null, "203.0.113.7 # private metadata")
+                )),
+                new RulePreviewSection("ip_permissivelist", List.of(
+                        new RulePreviewEntry("geoip-permissive", null, "203.0.113.7 # Sparkle3 GeoIP 宽容 | CN 广东省")
                 ))
         ));
 
         var labels = service.labels(new IPAddressString("203.0.113.7/32").getAddress(), since);
         assertEquals(List.of("IP 黑名单->并发下载分析", "IP 黑名单->示例",
-                        "IP 允许列表->BTN Bypass 用户应用", "BTN Bypass"),
+                        "IP 允许列表->BTN Bypass 用户应用", "BTN Bypass",
+                        "IP 宽容列表->GeoIP 宽容列表"),
                 labels.stream().map(IpQueryLabelService.Label::text).toList());
     }
 

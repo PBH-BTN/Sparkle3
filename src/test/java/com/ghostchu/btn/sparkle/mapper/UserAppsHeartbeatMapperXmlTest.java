@@ -35,6 +35,25 @@ class UserAppsHeartbeatMapperXmlTest {
     }
 
     @Test
+    void activeHeartbeatsBatchResolvesIpAndGeoipResultHandlers() throws Exception {
+        var statement = configuration().getMappedStatement(
+                "com.ghostchu.btn.sparkle.mapper.UserAppsHeartbeatMapper.selectActiveHeartbeatsBatch"
+        );
+        var mappings = statement.getResultMaps().getFirst().getResultMappings();
+        var ipMapping = mappings.stream()
+                .filter(mapping -> "ip".equals(mapping.getProperty()))
+                .findFirst()
+                .orElseThrow();
+        var geoipMapping = mappings.stream()
+                .filter(mapping -> "geoip".equals(mapping.getProperty()))
+                .findFirst()
+                .orElseThrow();
+
+        assertInstanceOf(InetAddressTypeHandler.class, ipMapping.getTypeHandler());
+        assertInstanceOf(JsonbTypeHandler.class, geoipMapping.getTypeHandler());
+    }
+
+    @Test
     @EnabledIfEnvironmentVariable(named = "SPARKLE_FLYWAY_TEST_URL", matches = ".*/[^/?]*test[^/?]*(\\?.*)?")
     void findsLatestHeartbeatWithAnExistingOwnerAndMapsModerationStatus() throws Exception {
         try (var connection = DriverManager.getConnection(System.getenv("SPARKLE_FLYWAY_TEST_URL"),

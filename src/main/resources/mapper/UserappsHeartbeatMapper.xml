@@ -35,6 +35,32 @@
         LIMIT #{limit} OFFSET #{offset}
     </select>
 
+    <resultMap id="ActiveHeartbeatResultMap" type="com.ghostchu.btn.sparkle.entity.UserappsHeartbeat">
+        <id property="id" column="id"/>
+        <result property="userappId" column="userapp_id"/>
+        <result property="ip" column="ip" typeHandler="com.ghostchu.btn.sparkle.converter.InetAddressTypeHandler"/>
+        <result property="firstSeenAt" column="first_seen_at"/>
+        <result property="lastSeenAt" column="last_seen_at"/>
+        <result property="geoip" column="geoip" typeHandler="com.ghostchu.btn.sparkle.converter.JsonbTypeHandler"/>
+    </resultMap>
+
+    <select id="selectActiveHeartbeatsBatch" resultMap="ActiveHeartbeatResultMap">
+        SELECT h.id, h.userapp_id, h.ip, h.first_seen_at, h.last_seen_at, h.geoip
+        FROM userapps_heartbeat h
+        JOIN userapp a ON a.id = h.userapp_id
+        JOIN "user" u ON u.id = a.owner
+        WHERE h.last_seen_at &gt;= #{startAt}
+          AND h.first_seen_at &lt;= #{endAt}
+          AND a.delete_at IS NULL
+          AND (a.banned_at IS NULL OR a.unban_at &lt;= CURRENT_TIMESTAMP)
+          AND (u.banned_at IS NULL OR u.unban_at &lt;= CURRENT_TIMESTAMP)
+        <if test="afterId != null">
+          AND h.id &gt; #{afterId}
+        </if>
+        ORDER BY h.id ASC
+        LIMIT #{limit}
+    </select>
+
     <insert id="upsert" parameterType="com.ghostchu.btn.sparkle.entity.UserappsHeartbeat">
         INSERT INTO userapps_heartbeat (id, userapp_id, ip, first_seen_at, last_seen_at, geoip)
         VALUES (#{id}, #{userappId}, #{ip}, #{firstSeenAt}, #{lastSeenAt},

@@ -566,7 +566,7 @@ class FlywayMigrationIntegrationTest {
                 .thenThrow(new IllegalStateException("Simulated temporary delivery failure")).thenReturn(enabled);
         var messaging = messageService(dataSource, users, preferences);
         var alerts = new BtnBypassConflictAlertService(moduleConfig, redis, new ObjectMapper(),
-                new RulePreviewService(List.of(), List.of(), manualRules), apps, users, messaging, jdbc);
+                new RulePreviewService(List.of(), List.of(), List.of(), manualRules), apps, users, messaging, jdbc);
         var transaction = new TransactionTemplate(new DataSourceTransactionManager(dataSource));
         Runnable scan = () -> transaction.executeWithoutResult(status -> alerts.scan());
 

@@ -36,7 +36,9 @@ public class UserappConfigServiceImpl implements IUserappConfigService {
         );
         Map<String, SparkleBtnAbility> ability = new LinkedHashMap<>();
         for (SparkleBtnAbility btnAbility : btnAbilities) {
-            ability.put(btnAbility.getConfigKey(), btnAbility);
+            if (btnAbility.isEnabled()) {
+                ability.put(btnAbility.getConfigKey(), btnAbility);
+            }
         }
         btnConfig.setAbility(ability);
         btnConfig.setProofOfWorkConfig(new BtnConfig.ProofOfWorkConfig(

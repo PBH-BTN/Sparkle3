@@ -67,6 +67,7 @@ public class PointAwardContextFilter extends OncePerRequestFilter {
             case "/ping/heartbeat" -> "KEEPALIVE";
             case "/ping/ruleIpDenylist" -> "RULES_FETCH";
             case "/ping/ruleIpAllowlist" -> "RULES_FETCH";
+            case "/ping/ruleIpPermissivelist" -> "RULES_FETCH";
             case "/ping/rulePeerIdentity" -> "RULES_FETCH";
             case "/ping/queryIp" -> "IP_QUERY";
             case "/ping/queryIp/widget/data" -> "IP_QUERY";

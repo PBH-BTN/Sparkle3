@@ -6,6 +6,7 @@ import com.ghostchu.btn.sparkle.controller.ping.PingHeartbeatController.Heartbea
 import com.ghostchu.btn.sparkle.controller.ping.PingQueryIpController.IpQueryBtnModule;
 import com.ghostchu.btn.sparkle.controller.ping.PingRuleIpController.IpAllowListBtnModule;
 import com.ghostchu.btn.sparkle.controller.ping.PingRuleIpController.IpDenyListBtnModule;
+import com.ghostchu.btn.sparkle.controller.ping.PingRuleIpController.IpPermissiveListBtnModule;
 import com.ghostchu.btn.sparkle.controller.ping.PingRulePeerIdentityController.RulePeerIdentityBtnModule;
 import com.ghostchu.btn.sparkle.controller.ping.PingSubmitBansController.SyncBanHistoryBtnAbility;
 import com.ghostchu.btn.sparkle.controller.ping.PingSwarmController.SwarmSyncBtnAbility;
@@ -40,6 +41,7 @@ public class BtnConfig {
             @Schema(description = "Report a BTN application heartbeat.") HeartbeatBtnAbility heartbeat,
             @JsonProperty("ip_denylist") @Schema(description = "Fetch IP denylist rules.") IpDenyListBtnModule ipDenylist,
             @JsonProperty("ip_allowlist") @Schema(description = "Fetch IP allowlist rules.") IpAllowListBtnModule ipAllowlist,
+            @JsonProperty("ip_permissivelist") @Schema(description = "Fetch IP permissive list rules.") IpPermissiveListBtnModule ipPermissivelist,
             @JsonProperty("rule_peer_identity") @Schema(description = "Fetch peer identity rules.") RulePeerIdentityBtnModule rulePeerIdentity,
             @JsonProperty("ip_query") @Schema(description = "Query IP statistics and comments.") IpQueryBtnModule ipQuery,
             @Schema(description = "Refresh BTN protocol configuration.") ReconfigureAbility reconfigure

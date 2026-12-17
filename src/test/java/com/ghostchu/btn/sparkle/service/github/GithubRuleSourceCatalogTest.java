@@ -2,6 +2,7 @@ package com.ghostchu.btn.sparkle.service.github;
 
 import com.ghostchu.btn.sparkle.service.btnability.IPAllowListRuleProvider;
 import com.ghostchu.btn.sparkle.service.btnability.IPDenyListRuleProvider;
+import com.ghostchu.btn.sparkle.service.btnability.IPPermissiveListRuleProvider;
 import org.junit.jupiter.api.Test;
 
 import java.util.List;
@@ -21,25 +22,31 @@ class GithubRuleSourceCatalogTest {
         IPDenyListRuleProvider overdownload = mock(IPDenyListRuleProvider.class);
         when(overdownload.getContent()).thenReturn("# overdownload\n2.2.2.2");
 
+        IPPermissiveListRuleProvider geoIpPermissive = mock(IPPermissiveListRuleProvider.class);
+        when(geoIpPermissive.getContent()).thenReturn("3.3.3.3 # Sparkle3 GeoIP 宽容 | CN");
+
         GithubRuleSourceCatalog catalog = new GithubRuleSourceCatalog(
                 Map.of(
                         "analyseRuleUnTrustVoteServiceImpl", untrusted,
                         "analyseRuleOverDownloadServiceImpl", overdownload
                 ),
-                Map.<String, IPAllowListRuleProvider>of()
+                Map.<String, IPAllowListRuleProvider>of(),
+                Map.of("geoIpPermissiveService", geoIpPermissive)
         );
 
         String content = catalog.combineContent(List.of(
                 "overdownload",
                 "untrusted-vote",
-                "overdownload"
+                "overdownload",
+                "geoip-permissive"
         ));
 
         assertEquals(
-                "# untrusted\n1.1.1.1\n\n# overdownload\n2.2.2.2\n",
+                "# untrusted\n1.1.1.1\n\n# overdownload\n2.2.2.2\n\n3.3.3.3 # Sparkle3 GeoIP 宽容 | CN\n",
                 content
         );
         assertTrue(catalog.isAvailable("untrusted-vote"));
+        assertTrue(catalog.isAvailable("geoip-permissive"));
         assertFalse(catalog.isAvailable("btnbypass-userapps"));
     }
 }

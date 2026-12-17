@@ -42,6 +42,7 @@ import static com.ghostchu.btn.sparkle.controller.admin.dto.OperationAuditModels
 public class AdminRuleController {
     private static final Set<String> RULE_TYPES = Set.of(
             "ip_denylist",
+            "ip_permissivelist",
             "peer_id",
             "client_name",
             "port",
@@ -66,7 +67,7 @@ public class AdminRuleController {
                 description = "Partial match against the category or rule content.")
             @RequestParam(required = false) String keyword,
             @Parameter(name = "type", in = ParameterIn.QUERY,
-                description = "Supported rule types are ip_denylist, peer_id, client_name, port, and script.")
+                description = "Supported rule types are ip_denylist, ip_permissivelist, peer_id, client_name, port, and script.")
             @RequestParam(required = false) String type
     ) {
         long safePage = Math.max(1, page);
@@ -99,14 +100,23 @@ public class AdminRuleController {
     }
 
     @GetMapping("/generated-content")
-    @Operation(summary = "Download the generated IP denylist",
-            description = "Each rule section begins with a category comment followed by the saved denylist text.")
-    @ApiResponse(responseCode = "200", description = "Generated IP denylist as plain text.",
+    @Operation(summary = "Download the generated manual IP list",
+            description = "Each rule section begins with a category comment followed by the saved rule text for ip_denylist or ip_permissivelist.")
+    @ApiResponse(responseCode = "200", description = "Generated manual IP list as plain text.",
             content = @Content(mediaType = "text/plain", schema = @Schema(type = "string"),
                     examples = @ExampleObject(value = "# [Sparkle3 手动规则] Documentation ranges\n192.0.2.0/24")))
-    public String generatedDenyList() {
+    @ApiResponse(responseCode = "400", description = "The requested generated rule type is unsupported.",
+            content = @Content(mediaType = "application/json", schema = @Schema(ref = "#/components/schemas/ApiError")))
+    public String generatedDenyList(
+            @Parameter(name = "type", in = ParameterIn.QUERY,
+                    description = "Manual IP rule type to preview. Supported values are ip_denylist and ip_permissivelist.")
+            @RequestParam(defaultValue = "ip_denylist") String type
+    ) {
+        if (!"ip_denylist".equals(type) && !"ip_permissivelist".equals(type)) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Unsupported generated rule type");
+        }
         StringJoiner joiner = new StringJoiner("\n\n");
-        for (Rule rule : ruleService.getRulesByType("ip_denylist")) {
+        for (Rule rule : ruleService.getRulesByType(type)) {
             joiner.add("# [Sparkle3 手动规则] " + rule.getCategory() + "\n" + rule.getContent());
         }
         return joiner.toString();
@@ -219,7 +229,7 @@ public class AdminRuleController {
 
     public record RuleRequest(
             @Schema(description = "Type of manual BTN rule.", requiredMode = Schema.RequiredMode.REQUIRED,
-                    allowableValues = {"ip_denylist", "peer_id", "client_name", "port", "script"})
+                    allowableValues = {"ip_denylist", "ip_permissivelist", "peer_id", "client_name", "port", "script"})
             String type,
             @Schema(description = "Rule category displayed in generated rules.",
                     requiredMode = Schema.RequiredMode.REQUIRED, minLength = 1, maxLength = 255)

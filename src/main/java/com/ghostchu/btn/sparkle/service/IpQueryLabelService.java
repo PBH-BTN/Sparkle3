@@ -49,7 +49,7 @@ public class IpQueryLabelService {
 
     public record Label(
             @Schema(description = "Kind of matching rule or BTN membership label.",
-                    allowableValues = {"ip_denylist", "ip_allowlist", "btn_user", "btn_bypass"}) String type,
+                    allowableValues = {"ip_denylist", "ip_allowlist", "ip_permissivelist", "btn_user", "btn_bypass"}) String type,
             @Schema(description = "Rule source key, such as manual, overdownload or btn-bypass. Null when the label has no rule source.",
                     nullable = true) String source,
             @Schema(description = "Rule category or publicly visible BTN account nickname. Null when unnamed or hidden.",
@@ -60,8 +60,11 @@ public class IpQueryLabelService {
             return switch (type) {
                 case "btn_bypass" -> "BTN Bypass";
                 case "btn_user" -> name == null || name.isBlank() ? "BTN用户" : "BTN用户->" + name;
-                default -> ("ip_allowlist".equals(type) ? "IP 允许列表" : "IP 黑名单")
-                        + "->" + (name == null || name.isBlank()
+                default -> (switch (type) {
+                    case "ip_allowlist" -> "IP 允许列表";
+                    case "ip_permissivelist" -> "IP 宽容列表";
+                    default -> "IP 黑名单";
+                }) + "->" + (name == null || name.isBlank()
                         ? Objects.requireNonNullElse(ruleName(source), "动态生成规则") : name);
             };
         }
@@ -77,6 +80,7 @@ public class IpQueryLabelService {
                 case "gopeeddev-identity" -> "Gopeed dev 身份分析";
                 case "datacenter-high-risk" -> "高风险数据中心分析";
                 case "geoip-city-blacklist" -> "GeoIP 城市黑名单";
+                case "geoip-permissive" -> "GeoIP 宽容列表";
                 case "mass-download-monitor" -> "大量下载监测模块";
                 case "btn-bypass" -> "BTN Bypass 用户应用";
                 case null, default -> null;
