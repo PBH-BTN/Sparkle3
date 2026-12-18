@@ -91,8 +91,12 @@ export const uiApi = {
     request<void>(`/api/ui/api-tokens/${encodeURIComponent(id)}`, { method: 'DELETE' }, { notifyOnError: false }),
   features: () => request<FeatureAvailability>('/api/ui/features'),
   geoIpOptions: () => request<GeoIpFilterOptions>('/api/ui/geoip/options', {}, { notifyOnError: false }),
-  searchGeoIpAsns: (q = '', limit = 50) =>
-    request<GeoIpAsnOption[]>(`/api/ui/geoip/asns?${new URLSearchParams({ q, limit: String(limit) })}`, {}, { notifyOnError: false }),
+  searchGeoIpAsns: (q = '', limit = 200, offset = 0) =>
+    request<GeoIpAsnOption[]>(
+      `/api/ui/geoip/asns?${new URLSearchParams({ q, offset: String(offset), limit: String(limit) })}`,
+      {},
+      { notifyOnError: false },
+    ),
   searchGeoIpCities: (country = '', q = '', limit = 50) =>
     request<GeoIpWorldCityOption[]>(`/api/ui/geoip/cities?${new URLSearchParams({ country, q, limit: String(limit) })}`, {}, { notifyOnError: false }),
   searchGeoIpIsps: (q = '', limit = 50) =>

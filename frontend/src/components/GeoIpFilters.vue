@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import type { CascaderOption } from '@arco-design/web-vue'
+import type { CascaderOption, SelectOptionData } from '@arco-design/web-vue'
 import { uiApi } from '@/api'
 import type {
   GeoIpAsnOption,
@@ -11,6 +11,8 @@ import type {
   GeoIpWorldCityOption,
 } from '@/api/types'
 import { geoIpFilters } from '@/utils/peerRecords'
+
+const ASN_PAGE_SIZE = 200
 
 let cachedReadyOptions: GeoIpFilterOptions | null = null
 let cachedDefaultAsns: GeoIpAsnOption[] | null = null
@@ -41,7 +43,7 @@ async function fetchDefaultAsns(isCatalogReady: boolean): Promise<GeoIpAsnOption
     return cachedDefaultAsns
   }
   if (!inflightDefaultAsns) {
-    inflightDefaultAsns = uiApi.searchGeoIpAsns('', 50)
+    inflightDefaultAsns = uiApi.searchGeoIpAsns('', ASN_PAGE_SIZE, 0)
       .then((data) => {
         if (data.length > 0 || isCatalogReady) {
           cachedDefaultAsns = data
@@ -79,7 +81,9 @@ const catalogReady = computed(() => options.value.ready)
 
 const asnOptions = ref<GeoIpAsnOption[]>([])
 const asnLoading = ref(false)
-const asnHasQuery = ref(false)
+const asnQuery = ref('')
+const asnHasMore = ref(true)
+let asnRequestSeq = 0
 
 const worldCityOptions = ref<GeoIpWorldCityOption[]>([])
 const worldCityLoading = ref(false)
@@ -97,6 +101,15 @@ let unmounted = false
 const normalizedCountry = computed(() => filters.value.countryIso?.trim().toUpperCase() || '')
 const useCnDivisionPicker = computed(() => !normalizedCountry.value || normalizedCountry.value === 'CN')
 const cnCascaderOptions = computed<CascaderOption[]>(() => toCascaderOptions(options.value.cnDivisions))
+
+const asnSelectOptions = computed<SelectOptionData[]>(() => {
+  const items: SelectOptionData[] = asnOptions.value.map((asn) => ({
+    value: String(asn.number),
+    label: `AS${asn.number} - ${asn.organization}`,
+  }))
+  items.push({ value: 'N/A', label: t('common.notAvailable') })
+  return items
+})
 
 const mergedIspOptions = computed(() => {
   const seen = new Set<string>()
@@ -120,10 +133,11 @@ async function refreshCatalog(showSpinner = false) {
     if (unmounted) return
     options.value = loadedOptions
 
-    if (!asnHasQuery.value && (!cachedDefaultAsns || asnOptions.value.length === 0)) {
+    if (!asnQuery.value && (!cachedDefaultAsns || asnOptions.value.length === 0)) {
       const defaultAsns = await fetchDefaultAsns(loadedOptions.ready)
-      if (!unmounted && !asnHasQuery.value) {
+      if (!unmounted && !asnQuery.value) {
         asnOptions.value = defaultAsns
+        asnHasMore.value = defaultAsns.length >= ASN_PAGE_SIZE
       }
     }
 
@@ -173,17 +187,49 @@ watch(normalizedCountry, (next, prev) => {
 function onAsnSearch(value: string) {
   if (asnTimer) clearTimeout(asnTimer)
   const trimmed = value.trim()
-  asnHasQuery.value = Boolean(trimmed)
+  asnQuery.value = trimmed
+  const seq = ++asnRequestSeq
   asnTimer = setTimeout(async () => {
     asnLoading.value = true
     try {
-      asnOptions.value = await uiApi.searchGeoIpAsns(trimmed, 50)
+      const page = await uiApi.searchGeoIpAsns(trimmed, ASN_PAGE_SIZE, 0)
+      if (seq === asnRequestSeq && !unmounted) {
+        asnOptions.value = page
+        asnHasMore.value = page.length >= ASN_PAGE_SIZE
+      }
     } catch {
       // Keep existing options on transient error.
     } finally {
-      asnLoading.value = false
+      if (seq === asnRequestSeq) {
+        asnLoading.value = false
+      }
     }
   }, 200)
+}
+
+async function onAsnReachBottom() {
+  if (asnLoading.value || !asnHasMore.value) return
+  const query = asnQuery.value
+  const offset = asnOptions.value.length
+  const seq = asnRequestSeq
+  asnLoading.value = true
+  try {
+    const nextPage = await uiApi.searchGeoIpAsns(query, ASN_PAGE_SIZE, offset)
+    if (seq === asnRequestSeq && !unmounted) {
+      if (nextPage.length > 0) {
+        const existing = new Set(asnOptions.value.map((item) => item.number))
+        const appended = nextPage.filter((item) => !existing.has(item.number))
+        asnOptions.value = [...asnOptions.value, ...appended]
+      }
+      asnHasMore.value = nextPage.length >= ASN_PAGE_SIZE
+    }
+  } catch {
+    // Ignore transient pagination error.
+  } finally {
+    if (seq === asnRequestSeq) {
+      asnLoading.value = false
+    }
+  }
 }
 
 function fetchWorldCities(country: string, query: string) {
@@ -297,6 +343,8 @@ onBeforeUnmount(() => {
       <a-form-item :label="t('geoFilters.asNumber')">
         <a-select
           v-model="filters.asNumber"
+          :options="asnSelectOptions"
+          :virtual-list-props="{ height: 240 }"
           :placeholder="t('geoFilters.asPlaceholder')"
           :loading="asnLoading || (!catalogReady && !asnOptions.length)"
           :filter-option="false"
@@ -304,15 +352,8 @@ onBeforeUnmount(() => {
           allow-create
           allow-clear
           @search="onAsnSearch"
-        >
-          <a-option
-            v-for="asn in asnOptions"
-            :key="asn.number"
-            :value="String(asn.number)"
-            :label="`AS${asn.number} - ${asn.organization}`"
-          />
-          <a-option value="N/A" :label="t('common.notAvailable')" />
-        </a-select>
+          @dropdown-reach-bottom="onAsnReachBottom"
+        />
       </a-form-item>
 
       <a-form-item :label="t('geoFilters.isp')">
