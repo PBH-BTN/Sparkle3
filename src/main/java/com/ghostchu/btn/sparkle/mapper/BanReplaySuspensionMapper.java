@@ -9,13 +9,13 @@ public interface BanReplaySuspensionMapper {
     enum MailStatus { PENDING, SENT, SKIPPED, FAILED }
 
     record Notice(long id, long applicationId, String appId, String email, String nickname,
-                  OffsetDateTime suspendedAt, long replayBatches, long replayLogs,
-                  long batchLimit, long logLimit, int attempt) {}
+                  OffsetDateTime suspendedAt, OffsetDateTime unbanAt, Long banDurationMs,
+                  long replayBatches, long replayLogs, long batchLimit, long logLimit, int attempt) {}
 
     int suspendAndQueue(@Param("since") LocalDate since, @Param("checkBatches") boolean checkBatches,
                         @Param("batchLimit") long batchLimit, @Param("checkLogs") boolean checkLogs,
-                        @Param("logLimit") long logLimit, @Param("reason") String reason,
-                        @Param("limit") int limit);
+                        @Param("logLimit") long logLimit, @Param("banDurationMs") long banDurationMs,
+                        @Param("reason") String reason, @Param("limit") int limit);
 
     Notice claimNotice();
 

@@ -1421,22 +1421,22 @@ class FlywayMigrationIntegrationTest {
             lock.execute("SELECT id FROM \"user\" WHERE id = 1 FOR UPDATE");
             transaction.executeWithoutResult(status -> {
                 jdbc.execute("SET LOCAL lock_timeout = '2s'");
-                assertEquals(0, mapper.suspendAndQueue(since, true, 150, true, 12_000, "replay", 200));
+                assertEquals(0, mapper.suspendAndQueue(since, true, 150, true, 12_000, 259_200_000L, "replay", 200));
             });
             deletingOwner.rollback();
         }
         transaction.executeWithoutResult(status -> {
-            assertEquals(1, mapper.suspendAndQueue(since, true, 150, false, 12_000, "replay", 200));
+            assertEquals(1, mapper.suspendAndQueue(since, true, 150, false, 12_000, 259_200_000L, "replay", 200));
             status.setRollbackOnly();
         });
         assertNull(mapper.claimNotice());
         assertNull(jdbc.queryForObject("SELECT banned_at FROM userapp WHERE id = 2", OffsetDateTime.class));
 
-        assertEquals(1, mapper.suspendAndQueue(since, true, 150, false, 12_000, "replay", 200));
-        assertEquals(1, mapper.suspendAndQueue(since, false, 150, true, 12_000, "replay", 200));
-        assertEquals(0, mapper.suspendAndQueue(since, true, 150, true, 12_000, "replay", 200));
+        assertEquals(1, mapper.suspendAndQueue(since, true, 150, false, 12_000, 259_200_000L, "replay", 200));
+        assertEquals(1, mapper.suspendAndQueue(since, false, 150, true, 12_000, 259_200_000L, "replay", 200));
+        assertEquals(0, mapper.suspendAndQueue(since, true, 150, true, 12_000, 259_200_000L, "replay", 200));
         assertEquals(List.of(2L, 3L), jdbc.queryForList(
-                "SELECT id FROM userapp WHERE banned_reason = 'replay' ORDER BY id", Long.class));
+                "SELECT id FROM userapp WHERE banned_reason = 'replay' AND unban_at = banned_at + INTERVAL '3 days' ORDER BY id", Long.class));
         assertEquals("manual", jdbc.queryForObject("SELECT banned_reason FROM userapp WHERE id = 5", String.class));
 
         var first = mapper.claimNotice();
@@ -1444,16 +1444,18 @@ class FlywayMigrationIntegrationTest {
         assertEquals("owner@example.invalid", first.email());
         assertEquals(2L, first.applicationId());
         assertEquals(151L, first.replayBatches());
+        assertEquals(259_200_000L, first.banDurationMs());
+        assertEquals(first.suspendedAt().plusDays(3), first.unbanAt());
         assertEquals(3L, second.applicationId());
         assertEquals(12_001L, second.replayLogs());
         assertNull(mapper.claimNotice());
         assertEquals(0, mapper.finishNotice(first.id(), first.attempt() + 1, BanReplaySuspensionMapper.MailStatus.SENT));
         assertEquals(1, mapper.finishNotice(first.id(), first.attempt(), BanReplaySuspensionMapper.MailStatus.SENT));
 
-        jdbc.update("UPDATE userapp SET banned_at = NULL, banned_reason = NULL WHERE id = 2");
-        assertEquals(0, mapper.suspendAndQueue(since, true, 150, true, 12_000, "replay", 200));
+        jdbc.update("UPDATE userapp SET banned_at = NULL, unban_at = NULL, banned_reason = NULL WHERE id = 2");
+        assertEquals(0, mapper.suspendAndQueue(since, true, 150, true, 12_000, 259_200_000L, "replay", 200));
         session.getMapper(BanSubmissionGuardMapper.class).recordReplayBatch(2, day, 1);
-        assertEquals(1, mapper.suspendAndQueue(since, true, 150, true, 12_000, "replay", 200));
+        assertEquals(1, mapper.suspendAndQueue(since, true, 150, true, 12_000, 259_200_000L, "replay", 200));
     }
 
     private List<Candidate> filterBans(BanSubmissionGuard guard, long appId, List<Candidate> candidates,
@@ -1978,7 +1980,7 @@ class FlywayMigrationIntegrationTest {
                 .locations("classpath:db/migration").validateOnMigrate(true).load();
         latest.migrate();
         latest.validate();
-        assertEquals("103", latest.info().current().getVersion().getVersion());
+        assertEquals("104", latest.info().current().getVersion().getVersion());
         try (var connection = connect(url, username, password);
              var statement = connection.createStatement()) {
             try (var result = statement.executeQuery("""
@@ -1986,7 +1988,12 @@ class FlywayMigrationIntegrationTest {
                       AND to_regclass('public.heartbeat_ip_suspensions') IS NOT NULL
                       AND (SELECT config_value FROM app_config_entries WHERE config_key = 'sparkle.ping.heartbeat.volume-risk-auto-ban-enabled') = 'false'
                       AND (SELECT config_value FROM app_config_entries WHERE config_key = 'sparkle.ping.heartbeat.volume-risk-lookback-ms') = '86400000'
-                      AND (SELECT config_value FROM app_config_entries WHERE config_key = 'sparkle.ping.heartbeat.volume-risk-ban-duration-ms') = '86400000'
+                      AND (SELECT config_value FROM app_config_entries WHERE config_key = 'sparkle.ping.heartbeat.volume-risk-ban-duration-ms') = '259200000'
+                      AND (SELECT config_value FROM app_config_entries WHERE config_key = 'sparkle.ping.sync-banhistory.replay-suspension.ban-duration-ms') = '259200000'
+                      AND EXISTS (SELECT 1 FROM information_schema.columns
+                          WHERE table_schema = 'public' AND table_name = 'ban_replay_application_suspensions' AND column_name = 'unban_at')
+                      AND EXISTS (SELECT 1 FROM information_schema.columns
+                          WHERE table_schema = 'public' AND table_name = 'ban_replay_application_suspensions' AND column_name = 'ban_duration_ms')
                       AND EXISTS (SELECT 1 FROM app_config_entries WHERE config_key = 'sparkle.ping.rule-ip-permissivelist.enabled')
                       AND EXISTS (SELECT 1 FROM app_config_entries WHERE config_key = 'sparkle.analyse.geoip-permissive.enabled')
                     """)) {

@@ -268,18 +268,19 @@ public final class BtnConfigCatalog {
             Definition.integer("banReplaySuspension", "batchLimit", 150, 1, 1_000_000_000),
             Definition.bool("banReplaySuspension", "logDetectionEnabled", false),
             Definition.integer("banReplaySuspension", "logLimit", 12_000, 1, 1_000_000_000),
+            Definition.integer("banReplaySuspension", "banDurationMs", 259_200_000L, 1, 31_536_000_000L),
             Definition.freeText("banReplaySuspension", "emailSubject", "Sparkle BTN 应用已停用 / Application suspended"),
             Definition.freeText("banReplaySuspension", "emailBody", """
                     {{recipientName}}，您好：
 
-                    您的 BTN 应用 {{appId}} 因重传超过上限，已停止接收上报。该应用仍可获取规则和查询数据。
+                    您的 BTN 应用 {{appId}} 因重传超过上限，已停止接收上报，将于 {{unbanAt}} 自动恢复。该应用仍可获取规则和查询数据。
                     最近 {{windowDays}} 个 UTC 日捕捉到 {{replayBatches}} 次重传，共 {{replayLogs}} 条重传日志。
-                    请检查客户端为何反复提交已上报的封禁日志。处理后可联系管理员恢复上报。
+                    请检查客户端为何反复提交已上报的封禁日志。
 
                     Your BTN application {{appId}} has been suspended from submitting data because it exceeded a replay limit.
-                    The application can still fetch rules and query data.
+                    Submissions are paused until {{unbanAt}}. The application can still fetch rules and query data.
                     In the last {{windowDays}} UTC days, {{replayBatches}} submissions contained {{replayLogs}} replayed logs.
-                    Check why the client is resending previously reported bans, then contact an administrator to restore submissions.
+                    Check why the client is resending previously reported bans.
                     """.stripTrailing()),
 
             Definition.text("syncSwarm", "endpoint", "{rooturl}/ping/syncSwarm"),
@@ -353,7 +354,7 @@ public final class BtnConfigCatalog {
             Definition.integer("heartbeat", "volumeRiskLookbackMs", 86_400_000, 1, 31_536_000_000L),
             Definition.list("heartbeat", "volumeRiskRecipientUids", ""),
             Definition.bool("heartbeat", "volumeRiskAutoBanEnabled", false),
-            Definition.integer("heartbeat", "volumeRiskBanDurationMs", 86_400_000, 1, 31_536_000_000L),
+            Definition.integer("heartbeat", "volumeRiskBanDurationMs", 259_200_000L, 1, 31_536_000_000L),
             Definition.freeText("heartbeat", "volumeRiskBanSubject", "BTN 应用已暂停上报 / BTN submissions suspended"),
             Definition.freeText("heartbeat", "volumeRiskBanBody", """
                     你的 BTN 应用 {{appId}} 在最近 {{lookback}} 内有 {{ipCount}} 个不同的心跳来源 IP，超过了 {{threshold}} 个 IP 的限制。

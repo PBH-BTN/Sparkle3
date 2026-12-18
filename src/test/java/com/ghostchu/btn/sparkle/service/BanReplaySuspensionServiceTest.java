@@ -27,6 +27,21 @@ class BanReplaySuspensionServiceTest {
     }
 
     @Test
+    void passesConfiguredBanDurationWhenSuspendingApplications() {
+        when(config.booleanValue("banReplaySuspension", "batchDetectionEnabled")).thenReturn(true);
+        when(config.booleanValue("banReplaySuspension", "logDetectionEnabled")).thenReturn(false);
+        when(config.longValue("banReplaySuspension", "batchLimit")).thenReturn(150L);
+        when(config.longValue("banReplaySuspension", "logLimit")).thenReturn(12_000L);
+        when(config.longValue("banReplaySuspension", "banDurationMs")).thenReturn(259_200_000L);
+        when(mapper.suspendAndQueue(any(), eq(true), eq(150L), eq(false), eq(12_000L), eq(259_200_000L), anyString(), eq(200)))
+                .thenReturn(1);
+
+        service.suspendApplications();
+
+        verify(mapper).suspendAndQueue(any(), eq(true), eq(150L), eq(false), eq(12_000L), eq(259_200_000L), anyString(), eq(200));
+    }
+
+    @Test
     void sendsConfiguredPlainTextToOwnerAndMarksNoticeSent() throws Exception {
         var notice = notice(1);
         when(mapper.claimNotice()).thenReturn(notice, (Notice) null);
@@ -37,7 +52,7 @@ class BanReplaySuspensionServiceTest {
         var order = inOrder(mapper, smtp);
         order.verify(mapper).claimNotice();
         order.verify(smtp).send(null, "owner@example.invalid", "Suspended app$1",
-                "A$B: 151/150, 12001/12000 (7 days), #42", null);
+                "A$B: 151/150, 12001/12000 (7 days), #42, 72h until 2026-01-23T10:05:00Z", null);
         order.verify(mapper).finishNotice(8L, 1, MailStatus.SENT);
     }
 
@@ -58,11 +73,13 @@ class BanReplaySuspensionServiceTest {
         when(smtp.available()).thenReturn(true);
         when(config.text("banReplaySuspension", "emailSubject")).thenReturn("Suspended {{appId}}");
         when(config.text("banReplaySuspension", "emailBody"))
-                .thenReturn("{{recipientName}}: {{replayBatches}}/{{batchLimit}}, {{replayLogs}}/{{logLimit}} ({{windowDays}} days), #{{applicationId}}");
+                .thenReturn("{{recipientName}}: {{replayBatches}}/{{batchLimit}}, {{replayLogs}}/{{logLimit}} ({{windowDays}} days), #{{applicationId}}, {{banDuration}} until {{unbanAt}}");
     }
 
     private Notice notice(int attempt) {
         return new Notice(8L, 42L, "app$1", "owner@example.invalid", "A$B",
-                OffsetDateTime.parse("2026-01-20T10:05:00Z"), 151L, 12_001L, 150L, 12_000L, attempt);
+                OffsetDateTime.parse("2026-01-20T10:05:00Z"),
+                OffsetDateTime.parse("2026-01-23T10:05:00Z"),
+                259_200_000L, 151L, 12_001L, 150L, 12_000L, attempt);
     }
 }

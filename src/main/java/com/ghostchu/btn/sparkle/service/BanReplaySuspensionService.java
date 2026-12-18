@@ -17,6 +17,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 
+import java.time.Duration;
 import java.time.LocalDate;
 import java.time.ZoneOffset;
 import java.util.Locale;
@@ -51,8 +52,9 @@ public class BanReplaySuspensionService {
             return;
         }
         var since = LocalDate.now(ZoneOffset.UTC).minusDays(BanSubmissionGuard.REPLAY_WINDOW_DAYS - 1);
+        long banDurationMs = config.longValue(SECTION, "banDurationMs");
         int suspended = mapper.suspendAndQueue(since, checkBatches, config.longValue(SECTION, "batchLimit"),
-                checkLogs, config.longValue(SECTION, "logLimit"), REASON, SCAN_LIMIT);
+                checkLogs, config.longValue(SECTION, "logLimit"), banDurationMs, REASON, SCAN_LIMIT);
         if (suspended == 0) {
             MonitoredTaskOutcome.skipped("No applications crossed a replay limit");
         } else {
@@ -90,16 +92,24 @@ public class BanReplaySuspensionService {
             mapper.finishNotice(notice.id(), notice.attempt(), MailStatus.SKIPPED);
             return;
         }
-        var variables = Map.of(
-                "recipientName", notice.nickname() == null || notice.nickname().isBlank() ? "BTN" : notice.nickname(),
-                "appId", notice.appId(),
-                "applicationId", Long.toString(notice.applicationId()),
-                "replayBatches", Long.toString(notice.replayBatches()),
-                "replayLogs", Long.toString(notice.replayLogs()),
-                "batchLimit", Long.toString(notice.batchLimit()),
-                "logLimit", Long.toString(notice.logLimit()),
-                "windowDays", Integer.toString(BanSubmissionGuard.REPLAY_WINDOW_DAYS),
-                "suspendedAt", notice.suspendedAt().withOffsetSameInstant(ZoneOffset.UTC).toString()
+        String banDuration = notice.banDurationMs() == null
+                ? ""
+                : Duration.ofMillis(notice.banDurationMs()).toString().substring(2).toLowerCase(Locale.ROOT);
+        String unbanAt = notice.unbanAt() == null
+                ? ""
+                : notice.unbanAt().toInstant().toString();
+        var variables = Map.ofEntries(
+                Map.entry("recipientName", notice.nickname() == null || notice.nickname().isBlank() ? "BTN" : notice.nickname()),
+                Map.entry("appId", notice.appId()),
+                Map.entry("applicationId", Long.toString(notice.applicationId())),
+                Map.entry("replayBatches", Long.toString(notice.replayBatches())),
+                Map.entry("replayLogs", Long.toString(notice.replayLogs())),
+                Map.entry("batchLimit", Long.toString(notice.batchLimit())),
+                Map.entry("logLimit", Long.toString(notice.logLimit())),
+                Map.entry("windowDays", Integer.toString(BanSubmissionGuard.REPLAY_WINDOW_DAYS)),
+                Map.entry("banDuration", banDuration),
+                Map.entry("suspendedAt", notice.suspendedAt().withOffsetSameInstant(ZoneOffset.UTC).toString()),
+                Map.entry("unbanAt", unbanAt)
         );
         try {
             smtp.send(null, recipient, PlainTextMailTemplate.render(subject, variables),

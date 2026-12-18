@@ -38,12 +38,15 @@ class BtnConfigValidatorTest {
         String checkLogs = BtnConfigCatalog.key(section, "logDetectionEnabled");
         String batchLimit = BtnConfigCatalog.key(section, "batchLimit");
         String logLimit = BtnConfigCatalog.key(section, "logLimit");
+        String banDuration = BtnConfigCatalog.key(section, "banDurationMs");
         String subject = BtnConfigCatalog.key(section, "emailSubject");
         var values = Map.of(checkBatches, "true", checkLogs, "false", batchLimit, "175", logLimit, "12500",
-                subject, "Application {{appId}} suspended");
+                banDuration, "259200000", subject, "Application {{appId}} suspended");
         assertEquals(values, BtnConfigValidator.validate(values, defaults()));
         assertThrows(BusinessException.class, () -> BtnConfigValidator.validate(Map.of(subject, "line 1\nline 2"), defaults()));
         assertThrows(BusinessException.class, () -> BtnConfigValidator.validate(Map.of(logLimit, "0"), defaults()));
+        assertThrows(BusinessException.class, () -> BtnConfigValidator.validate(Map.of(banDuration, "0"), defaults()));
+        assertThrows(BusinessException.class, () -> BtnConfigValidator.validate(Map.of(banDuration, "-1"), defaults()));
     }
 
     @Test

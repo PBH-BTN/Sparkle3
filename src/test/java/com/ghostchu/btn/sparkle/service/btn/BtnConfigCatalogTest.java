@@ -20,10 +20,11 @@ class BtnConfigCatalogTest {
                 .filter(key -> key.startsWith("sparkle.ping."))
                 .collect(java.util.stream.Collectors.toSet());
 
-        assertEquals(70, keys.size());
+        assertEquals(71, keys.size());
         assertEquals("86400000", BtnConfigCatalog.definition("sparkle.ping.heartbeat.volume-risk-lookback-ms").defaultValue());
         assertEquals("false", BtnConfigCatalog.definition("sparkle.ping.heartbeat.volume-risk-auto-ban-enabled").defaultValue());
-        assertEquals("86400000", BtnConfigCatalog.definition("sparkle.ping.heartbeat.volume-risk-ban-duration-ms").defaultValue());
+        assertEquals("259200000", BtnConfigCatalog.definition("sparkle.ping.heartbeat.volume-risk-ban-duration-ms").defaultValue());
+        assertEquals("259200000", BtnConfigCatalog.definition("sparkle.ping.sync-banhistory.replay-suspension.ban-duration-ms").defaultValue());
         assertTrue(keys.contains("sparkle.ping.sync-banhistory.data-retention-cron"));
         assertTrue(keys.contains("sparkle.ping.reconfigure.random-initial-delay"));
         assertTrue(keys.contains("sparkle.ping.rule-ip-allowlist.pow-captcha"));

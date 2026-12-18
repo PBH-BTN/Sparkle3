@@ -28,15 +28,18 @@
             FOR KEY SHARE OF owner SKIP LOCKED
         ), suspended AS (
             UPDATE public.userapp app
-            SET banned_at = CURRENT_TIMESTAMP, banned_reason = #{reason}, unban_at = NULL
+            SET banned_at = CURRENT_TIMESTAMP,
+                unban_at = CURRENT_TIMESTAMP + #{banDurationMs} * INTERVAL '1 millisecond',
+                banned_reason = #{reason}
             FROM candidates candidate
             WHERE app.id = candidate.id
-            RETURNING app.id, app.owner, app.banned_at, candidate.batches, candidate.logs, candidate.last_replay_at
+            RETURNING app.id, app.owner, app.banned_at, app.unban_at, candidate.batches, candidate.logs, candidate.last_replay_at
         ), queued AS (
             INSERT INTO public.ban_replay_application_suspensions (
-                app_id, owner_id, suspended_at, last_replay_at, replay_batches, replay_logs, batch_limit, log_limit
+                app_id, owner_id, suspended_at, unban_at, ban_duration_ms, last_replay_at,
+                replay_batches, replay_logs, batch_limit, log_limit
             )
-            SELECT id, owner, banned_at, last_replay_at, batches, logs, #{batchLimit}, #{logLimit}
+            SELECT id, owner, banned_at, unban_at, #{banDurationMs}, last_replay_at, batches, logs, #{batchLimit}, #{logLimit}
             FROM suspended
             RETURNING id
         )
@@ -51,6 +54,8 @@
             <arg column="email" javaType="string"/>
             <arg column="nickname" javaType="string"/>
             <arg column="suspended_at" javaType="java.time.OffsetDateTime"/>
+            <arg column="unban_at" javaType="java.time.OffsetDateTime"/>
+            <arg column="ban_duration_ms" javaType="java.lang.Long"/>
             <arg column="replay_batches" javaType="_long"/>
             <arg column="replay_logs" javaType="_long"/>
             <arg column="batch_limit" javaType="_long"/>
@@ -73,7 +78,7 @@
             RETURNING notice.*
         )
         SELECT claimed.id, claimed.app_id AS application_id, app.app_id, owner.email, owner.nickname,
-            claimed.suspended_at, claimed.replay_batches, claimed.replay_logs,
+            claimed.suspended_at, claimed.unban_at, claimed.ban_duration_ms, claimed.replay_batches, claimed.replay_logs,
             claimed.batch_limit, claimed.log_limit, claimed.mail_attempts
         FROM claimed
         LEFT JOIN public.userapp app
