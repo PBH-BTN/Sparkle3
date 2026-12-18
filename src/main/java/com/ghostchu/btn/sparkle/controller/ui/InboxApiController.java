@@ -122,6 +122,16 @@ public class InboxApiController {
         messageService.markAllRead(currentUserId(principal));
     }
 
+    @AuditWrite(module = ACCOUNT, operation = DELETE, target = Target.MESSAGE)
+    @DeleteMapping("/read")
+    @Operation(summary = "Clear read inbox messages",
+        description = "Removes all read messages from the current recipient's inbox across all pages. Unread and sent messages are preserved.")
+    @ApiResponse(responseCode = "200", description = "Read messages cleared, including when none matched.",
+        content = @Content)
+    public void clearRead(@AuthenticationPrincipal SparkleUserDetails principal) {
+        messageService.clearRead(currentUserId(principal));
+    }
+
     @AuditWrite(module = ACCOUNT, operation = DELETE, target = Target.MESSAGE, targetVariable = "id")
     @DeleteMapping("/{id}")
     @Operation(summary = "Delete inbox entry",

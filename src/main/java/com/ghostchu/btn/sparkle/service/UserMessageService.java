@@ -346,6 +346,17 @@ public class UserMessageService {
         );
     }
 
+    public void clearRead(long userId) {
+        messageMapper.update(null,
+                new LambdaUpdateWrapper<UserMessage>()
+                        .set(UserMessage::getDeletedAt, OffsetDateTime.now())
+                        .eq(UserMessage::getRecipientUserId, userId)
+                        .eq(UserMessage::getInboxVisible, true)
+                        .isNotNull(UserMessage::getReadAt)
+                        .isNull(UserMessage::getDeletedAt)
+        );
+    }
+
     public void delete(long userId, long messageId) {
         messageMapper.update(null,
                 new LambdaUpdateWrapper<UserMessage>()

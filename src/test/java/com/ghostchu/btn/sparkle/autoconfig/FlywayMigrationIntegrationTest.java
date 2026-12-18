@@ -15,6 +15,7 @@ import com.ghostchu.btn.sparkle.controller.admin.AdminUserController;
 import com.ghostchu.btn.sparkle.controller.handler.GlobalExceptionHandler;
 import com.ghostchu.btn.sparkle.controller.ping.dto.BtnBan;
 import com.ghostchu.btn.sparkle.controller.ui.HomepageIpFlagController;
+import com.ghostchu.btn.sparkle.controller.ui.InboxApiController;
 import com.ghostchu.btn.sparkle.controller.ui.dto.UserApiTokenModels.CreateApiTokenRequest;
 import com.ghostchu.btn.sparkle.converter.InetAddressTypeHandler;
 import com.ghostchu.btn.sparkle.entity.User;
@@ -659,6 +660,49 @@ class FlywayMigrationIntegrationTest {
         risk.record(List.of(new BtnAppGeoIpRiskService.Receipt(21, time.minusDays(4), us)));
         risk.cleanup();
         assertEquals(5, jdbc.queryForObject("SELECT count(*) FROM btn_app_geoip_observations", Integer.class));
+    }
+
+    @Test
+    void clearReadMessagesOnlyRemovesVisibleReadMailForTheCurrentRecipient() throws Exception {
+        configureFlyway().dataSource(url, username, password).load().migrate();
+        var dataSource = new DriverManagerDataSource(url, username, password);
+        var jdbc = new JdbcTemplate(dataSource);
+        jdbc.update("""
+                INSERT INTO "user" (id, email, nickname, avatar, register_at, last_login_at)
+                VALUES (10, 'a@example.invalid', 'A', '', now(), now()),
+                       (11, 'b@example.invalid', 'B', '', now(), now())
+                """);
+        jdbc.update("""
+                INSERT INTO user_messages (dispatch_id, sender_kind, sender_display_name, sender_user_id,
+                    recipient_user_id, subject, content, read_at, inbox_visible, deleted_at)
+                VALUES (gen_random_uuid(), 'SYSTEM', 'BTN', NULL, 10, 'alert', 'test', now(), true, NULL),
+                       (gen_random_uuid(), 'USER', 'B', 11, 10, 'received', 'test', now(), true, NULL),
+                       (gen_random_uuid(), 'USER', 'B', 11, 10, 'unread', 'test', NULL, true, NULL),
+                       (gen_random_uuid(), 'USER', 'A', 10, 11, 'sent', 'test', now(), true, NULL),
+                       (gen_random_uuid(), 'SYSTEM', 'BTN', NULL, 10, 'hidden', 'test', now(), false, NULL),
+                       (gen_random_uuid(), 'SYSTEM', 'BTN', NULL, 10, 'old', 'test', now(), true, '2025-01-01Z')
+                """);
+        var messages = messageService(dataSource, mock(IUserService.class), mock(NotificationPreferenceService.class));
+        var mvc = MockMvcBuilders.standaloneSetup(new InboxApiController(messages))
+                .setCustomArgumentResolvers(new AuthenticationPrincipalArgumentResolver()).build();
+        String path = "/api/ui/messages/read";
+        mvc.perform(delete(path)).andExpect(status().isUnauthorized());
+        var caller = new SparkleUserDetails(new User().setId(10L), null);
+        SecurityContextHolder.getContext().setAuthentication(
+                UsernamePasswordAuthenticationToken.authenticated(caller, null, caller.getAuthorities()));
+        try {
+            mvc.perform(delete(path)).andExpect(status().isOk());
+            mvc.perform(delete(path)).andExpect(status().isOk());
+        } finally {
+            SecurityContextHolder.clearContext();
+        }
+        assertEquals(List.of("hidden", "sent", "unread"), jdbc.queryForList(
+                "SELECT subject FROM user_messages WHERE deleted_at IS NULL ORDER BY subject", String.class));
+        assertEquals(1, messages.unreadCount(10L));
+        assertEquals(3, jdbc.queryForObject(
+                "SELECT count(*) FROM user_messages WHERE deleted_at IS NOT NULL", Integer.class));
+        assertTrue(jdbc.queryForObject(
+                "SELECT deleted_at = '2025-01-01Z' FROM user_messages WHERE subject = 'old'", Boolean.class));
     }
 
     private UserMessageService messageService(DriverManagerDataSource dataSource, IUserService users,
