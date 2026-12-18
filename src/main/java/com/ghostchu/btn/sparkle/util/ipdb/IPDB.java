@@ -207,6 +207,133 @@ public final class IPDB implements AutoCloseable {
         }
     }
 
+    public record WorldCityEntry(long id, String name, String countryIso) {
+    }
+
+    public void collectGeoCnCatalogValues(Set<String> isps, Set<String> netTypes) throws IOException {
+        if (geoCN2 != null) {
+            try {
+                geoCN2.collectCatalogValues(isps, netTypes);
+                return;
+            } catch (IllegalStateException exception) {
+                log.debug("GeoCN database uses revision 1, falling back to legacy reader");
+            }
+        }
+        if (geoCN1 != null) {
+            geoCN1.collectCatalogValues(isps, netTypes);
+        }
+    }
+
+    @SuppressWarnings("unchecked")
+    public void collectWorldCityCatalog(
+            Map<String, String> countryNames,
+            Map<Long, WorldCityEntry> cities
+    ) throws IOException {
+        if (mmdbCityFile == null || !mmdbCityFile.exists()) {
+            return;
+        }
+        try (Reader reader = new Reader(
+                mmdbCityFile,
+                Reader.FileMode.MEMORY_MAPPED,
+                NoCache.getInstance()
+        )) {
+            var networks = reader.networks(Map.class);
+            while (networks.hasNext()) {
+                var record = networks.next();
+                Map<String, Object> data = record.getData();
+                if (data == null) {
+                    continue;
+                }
+                Map<String, Object> country = asMap(data.get("country"));
+                if (country.isEmpty()) {
+                    country = asMap(data.get("registered_country"));
+                }
+                String countryIso = stringValue(country.get("iso_code"));
+                if (countryIso != null && !countryIso.isBlank()) {
+                    String normalizedIso = countryIso.trim().toUpperCase(Locale.ROOT);
+                    if (!countryNames.containsKey(normalizedIso)) {
+                        String countryName = pickLocalizedName(country.get("names"));
+                        if (countryName != null) {
+                            countryNames.put(normalizedIso, countryName);
+                        }
+                    }
+                    Map<String, Object> city = asMap(data.get("city"));
+                    Long geoNameId = longValue(city.get("geoname_id"));
+                    if (geoNameId != null && geoNameId > 0L && !cities.containsKey(geoNameId)) {
+                        String cityName = pickLocalizedName(city.get("names"));
+                        if (cityName != null) {
+                            cities.put(geoNameId, new WorldCityEntry(geoNameId, cityName, normalizedIso));
+                        }
+                    }
+                }
+            }
+        } catch (InvalidNetworkException exception) {
+            throw new IOException("Unable to enumerate GeoIP city catalog", exception);
+        }
+    }
+
+    @SuppressWarnings("unchecked")
+    public void collectAsnCatalog(Map<Long, String> asnOrganizations) throws IOException {
+        if (mmdbASNFile == null || !mmdbASNFile.exists()) {
+            return;
+        }
+        try (Reader reader = new Reader(
+                mmdbASNFile,
+                Reader.FileMode.MEMORY_MAPPED,
+                NoCache.getInstance()
+        )) {
+            var networks = reader.networks(Map.class);
+            while (networks.hasNext()) {
+                var record = networks.next();
+                Map<String, Object> data = record.getData();
+                if (data == null) {
+                    continue;
+                }
+                Long asn = longValue(data.get("autonomous_system_number"));
+                String org = stringValue(data.get("autonomous_system_organization"));
+                if (asn != null && asn > 0L && org != null && !org.isBlank()) {
+                    asnOrganizations.putIfAbsent(asn, org.trim());
+                }
+            }
+        } catch (InvalidNetworkException exception) {
+            throw new IOException("Unable to enumerate GeoIP ASN catalog", exception);
+        }
+    }
+
+    private String pickLocalizedName(Object value) {
+        if (!(value instanceof Map<?, ?> names)) {
+            return null;
+        }
+        for (String key : List.of("zh-CN", "en")) {
+            Object candidate = names.get(key);
+            String text = stringValue(candidate);
+            if (text != null && !text.isBlank()) {
+                return text.trim();
+            }
+        }
+        for (Object candidate : names.values()) {
+            String text = stringValue(candidate);
+            if (text != null && !text.isBlank()) {
+                return text.trim();
+            }
+        }
+        return null;
+    }
+
+    private Long longValue(Object value) {
+        if (value instanceof Number number) {
+            return number.longValue();
+        }
+        if (value == null) {
+            return null;
+        }
+        try {
+            return Long.parseLong(String.valueOf(value).trim());
+        } catch (NumberFormatException ignored) {
+            return null;
+        }
+    }
+
     private Map<String, Object> asMap(Object value) {
         if (!(value instanceof Map<?, ?> map)) {
             return Map.of();
@@ -263,6 +390,7 @@ public final class IPDB implements AutoCloseable {
 //            Location location = cityResponse.location();
             cityData.setName(city.getName());
             cityData.setIso(city.getGeoNameId());
+            cityData.setMaxmindGeoNameId(city.getGeoNameId());
             if (!cityResponse.getSubdivisions().isEmpty()) {
                 cityData.setSubdivisionIso(cityResponse.getSubdivisions().getFirst().getIsoCode());
             }

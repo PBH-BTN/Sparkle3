@@ -211,9 +211,8 @@ class OpenApiDocumentTest {
     void documentsPeerSearchModesGeoIpAndLosslessNumbers() {
         var schemas = document.path("components").path("schemas");
         var geo = schemaByName(schemas, "GeoIpFilter").path("properties");
-        assertThat(geo.propertyNames()).containsExactlyInAnyOrder("countryIso", "countryName", "cityIso",
-                "cityName", "cnProvince", "cnCity", "cnDistricts", "asNumber", "asOrganization",
-                "asIpAddress", "asNetworkAddress", "asNetworkPrefixLength", "isp", "netType");
+        assertThat(geo.propertyNames()).containsExactlyInAnyOrder(
+                "countryIso", "cityIso", "asNumber", "isp", "netType");
         for (String name : List.of("BanHistoryQueryDto", "SwarmTrackerQueryDto", "ClientDiscoveryQueryDto")) {
             var fields = schemaByName(schemas, name).path("properties");
             for (String mode : List.of("peerIdMatchMode", "peerClientNameMatchMode")) {

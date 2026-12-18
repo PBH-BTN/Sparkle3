@@ -7,17 +7,8 @@ import io.swagger.v3.oas.annotations.media.Schema;
         additionalProperties = Schema.AdditionalPropertiesValue.FALSE)
 public record GeoIpFilter(
         @Schema(description = "Two-letter country code, case-insensitive exact match.") String countryIso,
-        @Schema(description = "Country name.") String countryName,
-        @Schema(description = "Exact numeric city identifier.") String cityIso,
-        @Schema(description = "City name.") String cityName,
-        @Schema(description = "Province or region.") String cnProvince,
-        @Schema(description = "Local city name.") String cnCity,
-        @Schema(description = "District name.") String cnDistricts,
+        @Schema(description = "Exact numeric city or China administrative division identifier. For China divisions, selecting a province or prefecture matches all descendant divisions.") String cityIso,
         @Schema(description = "Exact autonomous system number, with an optional AS prefix.") String asNumber,
-        @Schema(description = "Autonomous system organization.") String asOrganization,
-        @Schema(description = "Exact IP address reported by the autonomous system lookup.") String asIpAddress,
-        @Schema(description = "Exact network address reported by the autonomous system lookup.") String asNetworkAddress,
-        @Schema(description = "Exact network prefix length from 0 to 128.") String asNetworkPrefixLength,
         @Schema(description = "Internet service provider.") String isp,
         @Schema(description = "Network classification.") String netType
 ) {

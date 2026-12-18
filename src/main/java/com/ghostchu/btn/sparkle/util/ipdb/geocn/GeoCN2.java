@@ -112,6 +112,34 @@ public class GeoCN2 implements AutoCloseable {
         }
     }
 
+    public void collectCatalogValues(Set<String> isps, Set<String> netTypes) throws IOException {
+        try {
+            var networks = reader.networks(Map.class);
+            while (networks.hasNext()) {
+                var record = networks.next();
+                Map<?, ?> dataMap = record.getData();
+                if (dataMap == null) {
+                    continue;
+                }
+                if (!dataMap.containsKey("division_code") && dataMap.containsKey("province")) {
+                    throw new IllegalStateException(
+                            "This is a GeoCN (revision 1) but parsing with GeoCN Reader (revision 2)"
+                    );
+                }
+                Object ispObj = dataMap.get("isp");
+                if (ispObj instanceof String isp && !isp.isBlank()) {
+                    isps.add(isp.trim());
+                }
+                Object typeObj = dataMap.get("type");
+                if (typeObj instanceof String type && !type.isBlank()) {
+                    netTypes.add(type.trim());
+                }
+            }
+        } catch (InvalidNetworkException exception) {
+            throw new IOException("Unable to enumerate GeoCN catalog values", exception);
+        }
+    }
+
     private Set<String> names(String value) {
         return value == null || value.isBlank() ? Set.of() : Set.of(value);
     }

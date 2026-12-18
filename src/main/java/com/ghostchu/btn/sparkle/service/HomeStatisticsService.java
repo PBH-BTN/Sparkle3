@@ -15,6 +15,7 @@ import com.ghostchu.btn.sparkle.service.dto.DashboardGeoIpDailyCountDto;
 import com.ghostchu.btn.sparkle.service.dto.DashboardUserAgentCountDto;
 import lombok.extern.slf4j.Slf4j;
 import org.jetbrains.annotations.NotNull;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.data.redis.core.RedisTemplate;
 import org.springframework.http.HttpStatus;
@@ -65,6 +66,7 @@ public class HomeStatisticsService {
     private final HomeStatisticsMapper mapper;
     private final RedisTemplate<String, String> redisTemplate;
     private final ObjectMapper objectMapper;
+    private final GeoIpCatalogService geoIpCatalogService;
     private final ConcurrentMap<String, Object> cacheLocks = new ConcurrentHashMap<>();
     private final ConcurrentMap<String, LocalCacheEntry> localCache = new ConcurrentHashMap<>();
     private volatile Boolean aggregateAccessible;
@@ -75,9 +77,20 @@ public class HomeStatisticsService {
             @Qualifier("stringStringRedisTemplate") RedisTemplate<String, String> redisTemplate,
             ObjectMapper objectMapper
     ) {
+        this(mapper, redisTemplate, objectMapper, null);
+    }
+
+    @Autowired
+    public HomeStatisticsService(
+            HomeStatisticsMapper mapper,
+            @Qualifier("stringStringRedisTemplate") RedisTemplate<String, String> redisTemplate,
+            ObjectMapper objectMapper,
+            GeoIpCatalogService geoIpCatalogService
+    ) {
         this.mapper = mapper;
         this.redisTemplate = redisTemplate;
         this.objectMapper = objectMapper;
+        this.geoIpCatalogService = geoIpCatalogService;
     }
 
     public @NotNull HomeNetworkStatisticsResponse getNetworkStatistics(
@@ -347,7 +360,9 @@ public class HomeStatisticsService {
         for (DashboardGeoIpDailyCountDto row : rows) {
             DashboardDailyCountDto city = new DashboardDailyCountDto();
             city.setBucket(row.getBucket());
-            city.setName(row.getCity());
+            city.setName(geoIpCatalogService == null
+                    ? row.getCity()
+                    : geoIpCatalogService.resolveDashboardCityLabel(row.getCity()));
             city.setValue(row.getValue());
             cities.add(city);
 

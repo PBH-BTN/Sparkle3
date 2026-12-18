@@ -59,6 +59,10 @@ public class BanHistoryResponseDto {
     private Map<String, Object> structuredData;
     
     public BanHistoryResponseDto(BanHistory entity, boolean stringifyLongs) {
+        this(entity, stringifyLongs, null);
+    }
+
+    public BanHistoryResponseDto(BanHistory entity, boolean stringifyLongs, IPGeoData hydratedGeoip) {
         this.id = entity.getId();
         this.populateTime = entity.getPopulateTime();
         this.torrentId = stringifyLongs && entity.getTorrentId() != null ? entity.getTorrentId().toString() : entity.getTorrentId();
@@ -69,7 +73,7 @@ public class BanHistoryResponseDto {
         this.peerClientName = entity.getPeerClientName();
         this.peerProgress = entity.getPeerProgress();
         this.peerFlags = entity.getPeerFlags();
-        this.peerGeoip = entity.getPeerGeoip();
+        this.peerGeoip = hydratedGeoip;
         this.reporterProgress = entity.getReporterProgress();
         this.toPeerTraffic = stringifyLongs && entity.getToPeerTraffic() != null ? entity.getToPeerTraffic().toString() : entity.getToPeerTraffic();
         this.fromPeerTraffic = stringifyLongs && entity.getFromPeerTraffic() != null ? entity.getFromPeerTraffic().toString() : entity.getFromPeerTraffic();

@@ -6,6 +6,7 @@ import com.ghostchu.btn.sparkle.controller.ui.banhistory.dto.BanHistoryQueryDto;
 import com.ghostchu.btn.sparkle.controller.ui.banhistory.dto.BanHistoryResponseDto;
 import com.ghostchu.btn.sparkle.entity.BanHistory;
 import com.ghostchu.btn.sparkle.service.IBanHistoryService;
+import com.ghostchu.btn.sparkle.service.PeerGeoIpHydrationService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.media.Content;
 import io.swagger.v3.oas.annotations.media.ExampleObject;
@@ -33,6 +34,9 @@ public class BanHistoryApiController {
 
     @Autowired
     private IBanHistoryService banHistoryService;
+
+    @Autowired(required = false)
+    private PeerGeoIpHydrationService geoIpHydrationService;
 
     /**
      * Query ban history with filters and pagination
@@ -65,7 +69,11 @@ public class BanHistoryApiController {
         IPage<BanHistory> page = result.page();
         
         List<BanHistoryResponseDto> records = page.getRecords().stream()
-                .map(record -> new BanHistoryResponseDto(record, queryDto.isStringifyLongs()))
+                .map(record -> new BanHistoryResponseDto(
+                        record,
+                        queryDto.isStringifyLongs(),
+                        geoIpHydrationService == null ? null : geoIpHydrationService.hydrate(record.getPeerGeoip(), record.getPeerIp())
+                ))
                 .toList();
         
         return new BanHistoryPageResponse(

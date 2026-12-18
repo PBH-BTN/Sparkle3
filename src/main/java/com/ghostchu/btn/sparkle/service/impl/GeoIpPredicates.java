@@ -4,18 +4,20 @@ import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.fasterxml.jackson.databind.node.JsonNodeFactory;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.ghostchu.btn.sparkle.controller.ui.dto.GeoIpFilter;
-import com.google.common.net.InetAddresses;
+import com.ghostchu.btn.sparkle.service.GeoIpCatalogService;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.server.ResponseStatusException;
 
+import java.util.List;
 import java.util.Locale;
+import java.util.stream.Collectors;
 
-/** Fixed paths mirror the fields persisted from IPGeoData. Only the values come from the request. */
+/**
+ * Fixed JSONB predicates for compact {@code StoredPeerGeoIp} rows with backward compatibility
+ * for legacy nested {@code IPGeoData} rows. Only the bound values come from the request.
+ */
 final class GeoIpPredicates {
-    private enum Kind { TEXT, ISO, CITY_ID, ASN, ADDRESS, PREFIX_LENGTH }
-
     private final QueryWrapper<?> query;
-    private final ObjectNode exact = JsonNodeFactory.instance.objectNode();
 
     private GeoIpPredicates(QueryWrapper<?> query) {
         this.query = query;
@@ -24,56 +26,94 @@ final class GeoIpPredicates {
     static void apply(QueryWrapper<?> query, GeoIpFilter filter) {
         if (filter == null) return;
         var geo = new GeoIpPredicates(query);
-        geo.field("country,iso", filter.countryIso(), Kind.ISO);
-        geo.field("country,name", filter.countryName(), Kind.TEXT);
-        geo.field("city,iso", filter.cityIso(), Kind.CITY_ID);
-        geo.field("city,name", filter.cityName(), Kind.TEXT);
-        geo.field("city,cnProvince", filter.cnProvince(), Kind.TEXT);
-        geo.field("city,cnCity", filter.cnCity(), Kind.TEXT);
-        geo.field("city,cnDistricts", filter.cnDistricts(), Kind.TEXT);
-        geo.field("as,number", filter.asNumber(), Kind.ASN);
-        geo.field("as,organization", filter.asOrganization(), Kind.TEXT);
-        geo.field("as,ipAddress", filter.asIpAddress(), Kind.ADDRESS);
-        geo.field("as,network,ipAddress", filter.asNetworkAddress(), Kind.ADDRESS);
-        geo.field("as,network,prefixLength", filter.asNetworkPrefixLength(), Kind.PREFIX_LENGTH);
-        geo.field("network,isp", filter.isp(), Kind.TEXT);
-        geo.field("network,netType", filter.netType(), Kind.TEXT);
-        // A single containment predicate can use the existing JSONB GIN indexes.
-        if (!geo.exact.isEmpty()) query.apply("peer_geoip @> {0}::jsonb", geo.exact.toString());
+        String normalizedCountry = geo.country(filter.countryIso());
+        geo.city(filter.cityIso(), normalizedCountry);
+        geo.asn(filter.asNumber());
+        geo.networkText("network,isp", filter.isp());
+        geo.networkText("network,netType", filter.netType());
     }
 
-    private void field(String path, String raw, Kind kind) {
-        if (raw == null || raw.isBlank()) return;
-        String value = raw.strip();
-        if (value.length() > 255 || value.indexOf(0) >= 0) throw invalid();
+    private String country(String raw) {
+        String value = normalize(raw);
+        if (value == null) return null;
+        if ("N/A".equalsIgnoreCase(value)) {
+            query.apply("COALESCE(CASE WHEN jsonb_typeof(peer_geoip -> 'country') = 'object' "
+                    + "THEN peer_geoip #>> '{country,iso}' ELSE peer_geoip ->> 'country' END, '') = ''");
+            return null;
+        }
+        if (!value.matches("[a-zA-Z]{2}")) throw invalid();
+        String iso = value.toUpperCase(Locale.ROOT);
+        ObjectNode compact = JsonNodeFactory.instance.objectNode().put("country", iso);
+        ObjectNode legacy = JsonNodeFactory.instance.objectNode();
+        legacy.putObject("country").put("iso", iso);
+        query.apply("(peer_geoip @> {0}::jsonb OR peer_geoip @> {1}::jsonb)", compact.toString(), legacy.toString());
+        return iso;
+    }
+
+    private void city(String raw, String countryIso) {
+        String value = normalize(raw);
+        if (value == null) return;
+        if ("N/A".equalsIgnoreCase(value)) {
+            query.apply("COALESCE(CASE WHEN jsonb_typeof(peer_geoip -> 'city') = 'object' "
+                    + "THEN peer_geoip #>> '{city,iso}' ELSE peer_geoip ->> 'city' END, '') = ''");
+            return;
+        }
+        if (!value.matches("[0-9]{1,10}")) throw invalid();
+        long number = Long.parseLong(value);
+        if (number <= 0L || number > 4_294_967_295L) throw invalid();
+
+        if (countryIso == null || "CN".equals(countryIso)) {
+            List<Long> expanded = GeoIpCatalogService.expandStaticCnDivisionCodes(number);
+            if (expanded.size() > 1) {
+                String csv = expanded.stream().map(Object::toString).collect(Collectors.joining(","));
+                query.apply("COALESCE(CASE WHEN jsonb_typeof(peer_geoip -> 'city') = 'object' "
+                        + "THEN peer_geoip #>> '{city,iso}' ELSE peer_geoip ->> 'city' END, '') "
+                        + "= ANY(string_to_array({0}, ','))", csv);
+                return;
+            }
+        }
+
+        ObjectNode compact = JsonNodeFactory.instance.objectNode().put("city", number);
+        ObjectNode legacy = JsonNodeFactory.instance.objectNode();
+        legacy.putObject("city").put("iso", number);
+        query.apply("(peer_geoip @> {0}::jsonb OR peer_geoip @> {1}::jsonb)", compact.toString(), legacy.toString());
+    }
+
+    private void asn(String raw) {
+        String value = normalize(raw);
+        if (value == null) return;
+        if ("N/A".equalsIgnoreCase(value)) {
+            query.apply("COALESCE(CASE WHEN jsonb_typeof(peer_geoip -> 'as') = 'object' "
+                    + "THEN peer_geoip #>> '{as,number}' ELSE peer_geoip ->> 'as' END, '') = ''");
+            return;
+        }
+        if (value.regionMatches(true, 0, "AS", 0, 2)) value = value.substring(2);
+        if (!value.matches("[0-9]{1,10}")) throw invalid();
+        long number = Long.parseLong(value);
+        if (number > 4_294_967_295L) throw invalid();
+
+        ObjectNode compact = JsonNodeFactory.instance.objectNode().put("as", number);
+        ObjectNode legacy = JsonNodeFactory.instance.objectNode();
+        legacy.putObject("as").put("number", number);
+        query.apply("(peer_geoip @> {0}::jsonb OR peer_geoip @> {1}::jsonb)", compact.toString(), legacy.toString());
+    }
+
+    private void networkText(String path, String raw) {
+        String value = normalize(raw);
+        if (value == null) return;
         String expression = "(peer_geoip #>> '{" + path + "}')";
         if ("N/A".equalsIgnoreCase(value)) {
             query.apply("COALESCE(" + expression + ", '') = ''");
             return;
         }
-        switch (kind) {
-            case TEXT -> query.apply(expression + " ILIKE {0} ESCAPE '!'", "%" + PeerRecordFilters.escape(value) + "%");
-            case ADDRESS -> {
-                if (value.contains("%") || !InetAddresses.isInetAddress(value)) throw invalid();
-                // inet compares equivalent IPv6 spellings. Invalid historical values must not abort the page.
-                query.apply("CASE WHEN pg_input_is_valid(" + expression + ", 'inet') THEN "
-                        + expression + "::inet END = {0}::inet", value);
-            }
-            case ISO -> {
-                if (!value.matches("[a-zA-Z]{2}")) throw invalid();
-                exact.putObject("country").put("iso", value.toUpperCase(Locale.ROOT));
-            }
-            case ASN, CITY_ID, PREFIX_LENGTH -> {
-                if (kind == Kind.ASN && value.regionMatches(true, 0, "AS", 0, 2)) value = value.substring(2);
-                if (!value.matches("[0-9]{1,10}")) throw invalid();
-                long number = Long.parseLong(value);
-                if (number > (kind == Kind.PREFIX_LENGTH ? 128 : 4_294_967_295L)) throw invalid();
-                String[] keys = path.split(",");
-                ObjectNode parent = exact;
-                for (int i = 0; i < keys.length - 1; i++) parent = parent.withObjectProperty(keys[i]);
-                parent.put(keys[keys.length - 1], number);
-            }
-        }
+        query.apply(expression + " ILIKE {0} ESCAPE '!'", "%" + PeerRecordFilters.escape(value) + "%");
+    }
+
+    private static String normalize(String raw) {
+        if (raw == null || raw.isBlank()) return null;
+        String value = raw.strip();
+        if (value.length() > 255 || value.indexOf(0) >= 0) throw invalid();
+        return value;
     }
 
     private static ResponseStatusException invalid() {

@@ -6,7 +6,7 @@ import com.baomidou.mybatisplus.annotation.TableId;
 import com.baomidou.mybatisplus.annotation.TableName;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import com.ghostchu.btn.sparkle.converter.JsonbTypeHandler;
-import com.ghostchu.btn.sparkle.util.ipdb.IPGeoData;
+import com.ghostchu.btn.sparkle.util.ipdb.StoredPeerGeoIp;
 import lombok.Getter;
 import lombok.Setter;
 import lombok.ToString;
@@ -87,5 +87,5 @@ public class SwarmTracker implements Serializable {
     private double userProgress;
 
     @TableField(value = "peer_geoip", typeHandler = JsonbTypeHandler.class)
-    private IPGeoData peerGeoip;
+    private StoredPeerGeoIp peerGeoip;
 }

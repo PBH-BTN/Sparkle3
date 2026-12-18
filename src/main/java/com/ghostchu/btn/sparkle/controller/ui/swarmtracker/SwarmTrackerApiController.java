@@ -8,6 +8,7 @@ import com.ghostchu.btn.sparkle.controller.ui.swarmtracker.dto.SwarmTrackerQuery
 import com.ghostchu.btn.sparkle.entity.SwarmTracker;
 import com.ghostchu.btn.sparkle.service.ISwarmTrackerService;
 import com.ghostchu.btn.sparkle.service.ITorrentService;
+import com.ghostchu.btn.sparkle.service.PeerGeoIpHydrationService;
 import com.ghostchu.btn.sparkle.util.InfoHashUtil;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.media.Content;
@@ -39,6 +40,9 @@ public class SwarmTrackerApiController {
 
     @Autowired
     private ITorrentService torrentService;
+
+    @Autowired(required = false)
+    private PeerGeoIpHydrationService geoIpHydrationService;
 
     /**
      * Query swarm tracker with filters and pagination
@@ -92,7 +96,11 @@ public class SwarmTrackerApiController {
         IPage<SwarmTracker> page = swarmTrackerService.querySwarmTracker(queryDto, torrentId, pageObj);
 
         List<SwarmTrackerDto> records = page.getRecords().stream()
-                .map(record -> new SwarmTrackerDto(record, queryDto.isStringifyLongs()))
+                .map(record -> new SwarmTrackerDto(
+                        record,
+                        queryDto.isStringifyLongs(),
+                        geoIpHydrationService == null ? null : geoIpHydrationService.hydrate(record.getPeerGeoip(), record.getPeerIp())
+                ))
                 .toList();
 
         return new SwarmTrackerPageResponse(

@@ -48,11 +48,15 @@ public class SwarmTrackerDto implements Serializable {
     private Double userProgress;
 
     public SwarmTrackerDto(SwarmTracker swarmTracker, boolean stringifyLongs) {
+        this(swarmTracker, stringifyLongs, null);
+    }
+
+    public SwarmTrackerDto(SwarmTracker swarmTracker, boolean stringifyLongs, IPGeoData hydratedGeoip) {
         this.id = swarmTracker.getId();
         this.torrentId = stringifyLongs && swarmTracker.getTorrentId() != null ? swarmTracker.getTorrentId().toString() : swarmTracker.getTorrentId();
         this.peerIp = swarmTracker.getPeerIp() != null ? swarmTracker.getPeerIp().getHostAddress() : null;
         this.peerPort = swarmTracker.getPeerPort();
-        this.peerGeoip = swarmTracker.getPeerGeoip();
+        this.peerGeoip = hydratedGeoip;
         this.peerId = swarmTracker.getPeerId();
         this.peerClientName = swarmTracker.getPeerClientName();
         this.peerProgress = swarmTracker.getPeerProgress();

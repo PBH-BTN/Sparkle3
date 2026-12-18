@@ -20,7 +20,7 @@ class SubmissionMapperTest {
         assertEquals("SELECT id FROM userapp WHERE owner = ?", owned.getSql().trim());
         var resultMap = configuration.getResultMap(SubmissionMapper.class.getName() + ".submissionRecord");
         assertTrue(resultMap.getResultMappings().stream().anyMatch(mapping ->
-                mapping.getProperty().equals("peerGeoip") && mapping.getJavaType().getSimpleName().equals("IPGeoData")));
+                mapping.getProperty().equals("storedPeerGeoip") && mapping.getJavaType().getSimpleName().equals("StoredPeerGeoIp")));
         assertTrue(resultMap.getResultMappings().stream().anyMatch(mapping ->
                 mapping.getProperty().equals("structuredData") && mapping.getJavaType().equals(Map.class)));
         var statement = configuration.getMappedStatement(SubmissionMapper.class.getName() + ".query");

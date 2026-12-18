@@ -13,7 +13,7 @@
         </choose>
     </sql>
     <resultMap id="submissionRecord" type="com.ghostchu.btn.sparkle.controller.ui.dto.SubmissionModels$SubmissionRecord" autoMapping="true">
-        <result column="peer_geoip" property="peerGeoip" javaType="com.ghostchu.btn.sparkle.util.ipdb.IPGeoData" typeHandler="com.ghostchu.btn.sparkle.converter.JsonbTypeHandler"/>
+        <result column="peer_geoip" property="storedPeerGeoip" javaType="com.ghostchu.btn.sparkle.util.ipdb.StoredPeerGeoIp" typeHandler="com.ghostchu.btn.sparkle.converter.JsonbTypeHandler"/>
         <result column="structured_data" property="structuredData" javaType="java.util.Map" typeHandler="com.ghostchu.btn.sparkle.converter.JsonbTypeHandler"/>
     </resultMap>
     <select id="query" resultMap="submissionRecord">

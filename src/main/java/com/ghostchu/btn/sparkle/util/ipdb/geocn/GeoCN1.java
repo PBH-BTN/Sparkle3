@@ -103,6 +103,27 @@ public class GeoCN1 implements AutoCloseable {
         }
     }
 
+    public void collectCatalogValues(Set<String> isps, Set<String> netTypes) throws IOException {
+        try {
+            var networks = reader.networks(CNLookupResult.class);
+            while (networks.hasNext()) {
+                var record = networks.next();
+                var data = record.getData();
+                if (data == null) {
+                    continue;
+                }
+                if (data.getIsp() != null && !data.getIsp().isBlank()) {
+                    isps.add(data.getIsp().trim());
+                }
+                if (data.getNet() != null && !data.getNet().isBlank()) {
+                    netTypes.add(data.getNet().trim());
+                }
+            }
+        } catch (InvalidNetworkException exception) {
+            throw new IOException("Unable to enumerate GeoCN catalog values", exception);
+        }
+    }
+
     private Set<String> names(String value) {
         return value == null || value.isBlank() ? Set.of() : Set.of(value);
     }

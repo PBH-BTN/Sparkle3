@@ -36,6 +36,7 @@ import com.ghostchu.btn.sparkle.service.dto.PeerTrafficSummaryResultDto;
 import com.ghostchu.btn.sparkle.service.dto.UniversalCountDto;
 import com.ghostchu.btn.sparkle.service.dto.PeerConcurrency;
 import com.ghostchu.btn.sparkle.util.ipdb.IPDBManager;
+import com.ghostchu.btn.sparkle.util.ipdb.StoredPeerGeoIp;
 import lombok.extern.slf4j.Slf4j;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
@@ -283,7 +284,7 @@ public class SwarmTrackerServiceImpl extends ServiceImpl<SwarmTrackerMapper, Swa
                     .setFlags(swarm.getPeerLastFlags())
                     .setFirstTimeSeen(swarm.getFirstTimeSeen().toLocalDateTime().atOffset(ZoneOffset.UTC))
                     .setLastTimeSeen(lastSeenTime)
-                    .setPeerGeoip(geoIPManager.queryIPDB(peerIp).geoData().get());
+                    .setPeerGeoip(StoredPeerGeoIp.from(geoIPManager.queryIPDB(peerIp).geoData().get()));
             // Preserve flags and dates from all accepted observations before keeping the latest swarm row.
             if (observations != null) {
                 observations.add(tracker);

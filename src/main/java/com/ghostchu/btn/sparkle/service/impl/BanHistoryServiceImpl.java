@@ -23,6 +23,7 @@ import com.ghostchu.btn.sparkle.service.btn.BtnRuntimeConfigService;
 import com.ghostchu.btn.sparkle.service.dto.PeerTrafficSummaryResultDto;
 import com.ghostchu.btn.sparkle.service.dto.UniversalCountDto;
 import com.ghostchu.btn.sparkle.util.ipdb.IPDBManager;
+import com.ghostchu.btn.sparkle.util.ipdb.StoredPeerGeoIp;
 import com.ghostchu.btn.sparkle.service.moderation.BanStructuredData;
 import lombok.SneakyThrows;
 import lombok.extern.slf4j.Slf4j;
@@ -143,7 +144,7 @@ public class BanHistoryServiceImpl extends ServiceImpl<BanHistoryMapper, BanHist
                     .setModuleName(btnBan.getModule())
                     .setRule(btnBan.getRule())
                     .setDescription(btnBan.getDescription())
-                    .setPeerGeoip(geoIPManager.queryIPDB(inet).geoData().get())
+                    .setPeerGeoip(StoredPeerGeoIp.from(geoIPManager.queryIPDB(inet).geoData().get()))
                     .setStructuredData(structuredDataMap));
         }
         var settings = banSubmissionGuard.settings();

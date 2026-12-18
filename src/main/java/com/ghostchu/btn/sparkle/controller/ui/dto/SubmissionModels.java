@@ -1,6 +1,8 @@
 package com.ghostchu.btn.sparkle.controller.ui.dto;
 
+import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.ghostchu.btn.sparkle.util.ipdb.IPGeoData;
+import com.ghostchu.btn.sparkle.util.ipdb.StoredPeerGeoIp;
 import io.swagger.v3.oas.annotations.media.Schema;
 import lombok.Data;
 import java.time.OffsetDateTime;
@@ -64,6 +66,8 @@ public final class SubmissionModels {
         @Schema(description = "Geolocation associated with the peer address. Null when unavailable.",
                 types = {"object", "null"}, schemaResolution = Schema.SchemaResolution.INLINE)
         private IPGeoData peerGeoip;
+        @JsonIgnore
+        private StoredPeerGeoIp storedPeerGeoip;
         @Schema(description = "Rule that matched a banned peer.", nullable = true)
         private String rule;
         @Schema(description = "Human-readable reason supplied with the ban.", nullable = true)

@@ -5,7 +5,7 @@ import com.baomidou.mybatisplus.annotation.TableField;
 import com.baomidou.mybatisplus.annotation.TableId;
 import com.baomidou.mybatisplus.annotation.TableName;
 import com.ghostchu.btn.sparkle.converter.JsonbTypeHandler;
-import com.ghostchu.btn.sparkle.util.ipdb.IPGeoData;
+import com.ghostchu.btn.sparkle.util.ipdb.StoredPeerGeoIp;
 import lombok.Getter;
 import lombok.Setter;
 import lombok.ToString;
@@ -69,7 +69,7 @@ public class BanHistory implements Serializable {
     private String peerFlags;
 
     @TableField(value = "peer_geoip", typeHandler = JsonbTypeHandler.class)
-    private IPGeoData peerGeoip;
+    private StoredPeerGeoIp peerGeoip;
 
     @TableField("reporter_progress")
     private Double reporterProgress;

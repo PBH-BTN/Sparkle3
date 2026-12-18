@@ -185,14 +185,14 @@ class PeerRecordSearchPostgresIntegrationTest {
                     INSERT INTO ban_history VALUES
                         (1, '2026-02-07 00:00Z', '-qB1-', '{
                             "country":{"iso":"CN","name":"China"},
-                            "city":{"iso":1795270,"name":"Shijiazhuang","cnProvince":"河北省",
-                                    "cnCity":"石家庄市","cnDistricts":"桥西区"},
+                            "city":{"iso":410522,"name":"河南省 安阳市 安阳县","cnProvince":"河南省",
+                                    "cnCity":"安阳市","cnDistricts":"安阳县"},
                             "as":{"number":1234,"organization":"Example AS","ipAddress":"2001:db8:0:0:0:0:0:1",
                                   "network":{"ipAddress":"2001:db8:0:0:0:0:0:0","prefixLength":32}},
                             "network":{"isp":"Example Telecom","netType":"Broadband"}
                         }'),
-                        (2, '2026-02-06 00:00Z', '-qB2-', '{"country":{"iso":"CN"},"as":{"number":12345}}'),
-                        (3, '2026-02-05 00:00Z', '-qB3-', '{"as":{"number":null},"network":{"isp":""}}'),
+                        (2, '2026-02-06 00:00Z', '-qB2-', '{"country":"CN","city":410522,"as":1234,"network":{"isp":"Example Telecom","netType":"Broadband"}}'),
+                        (3, '2026-02-05 00:00Z', '-qB3-', '{"as":null,"network":{"isp":""}}'),
                         (4, '2026-02-04 00:00Z', '-qB4-', NULL),
                         (5, '2026-02-03 00:00Z', '-UT5-', '{}');
                     CREATE TEMP TABLE swarm_tracker AS
@@ -202,24 +202,21 @@ class PeerRecordSearchPostgresIntegrationTest {
             var swarm = session.getMapper(SwarmTrackerMapper.class);
             var now = OffsetDateTime.parse("2026-02-08T00:00Z");
             var allFields = """
-                    {"geoIp":{"countryIso":"cn","countryName":"HIN","cityIso":"1795270","cityName":"JIA",
-                              "cnProvince":"河","cnCity":"家庄","cnDistricts":"桥西","asNumber":"1234",
-                              "asOrganization":"ple as","asIpAddress":"2001:db8::1","asNetworkAddress":"2001:db8::",
-                              "asNetworkPrefixLength":"32","isp":"tele","netType":"BAND"}}
+                    {"geoIp":{"countryIso":"cn","cityIso":"4105","asNumber":"1234","isp":"tele","netType":"BAND"}}
                     """;
             var banFilter = objectMapper.readValue(allFields, BanHistoryQueryDto.class);
             var swarmFilter = objectMapper.readValue(allFields, SwarmTrackerQueryDto.class);
-            assertPage(bans, BanHistoryServiceImpl.buildQuery(banFilter, now), BanHistory::getId, 1L);
-            assertPage(swarm, SwarmTrackerServiceImpl.buildQuery(swarmFilter, null), SwarmTracker::getId, 1L);
+            assertPage(bans, BanHistoryServiceImpl.buildQuery(banFilter, now), BanHistory::getId, 1L, 2L);
+            assertPage(swarm, SwarmTrackerServiceImpl.buildQuery(swarmFilter, null), SwarmTracker::getId, 1L, 2L);
 
             var exactNumber = objectMapper.readValue("""
-                    {"geoIp":{"countryIso":"cn","asNumber":"1234"}}
+                    {"geoIp":{"countryIso":"cn","cityIso":"410522","asNumber":"1234"}}
                     """, BanHistoryQueryDto.class);
-            assertPage(bans, BanHistoryServiceImpl.buildQuery(exactNumber, now), BanHistory::getId, 1L);
-            var wrongAddress = objectMapper.readValue("""
-                    {"geoIp":{"countryIso":"cn","asIpAddress":"2001:db8::2"}}
+            assertPage(bans, BanHistoryServiceImpl.buildQuery(exactNumber, now), BanHistory::getId, 1L, 2L);
+            var wrongAsn = objectMapper.readValue("""
+                    {"geoIp":{"countryIso":"cn","asNumber":"9999"}}
                     """, SwarmTrackerQueryDto.class);
-            assertPage(swarm, SwarmTrackerServiceImpl.buildQuery(wrongAddress, null), SwarmTracker::getId);
+            assertPage(swarm, SwarmTrackerServiceImpl.buildQuery(wrongAsn, null), SwarmTracker::getId);
 
             var missing = """
                     {"peerId":"-qB","geoIp":{"asNumber":"N/A","isp":"N/A"}}

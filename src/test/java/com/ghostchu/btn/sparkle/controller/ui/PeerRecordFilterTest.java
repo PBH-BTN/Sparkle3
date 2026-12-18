@@ -117,16 +117,16 @@ class PeerRecordFilterTest {
                 """).andExpect(status().isOk());
         assertThat(page.searchCount()).isFalse();
         search(dataset, """
-                {"geoIp":{"countryIso":"cn","asNumber":"AS64512","isp":"te_le%"}}
+                {"geoIp":{"countryIso":"cn","cityIso":"4105","asNumber":"AS64512","isp":"te_le%","netType":"宽带"}}
                 """).andExpect(status().isOk());
         assertThat(page.searchCount()).isTrue();
-        assertThat(query.getSqlSegment()).contains("peer_geoip @>", "network,isp");
-        assertThat(query.getParamNameValuePairs().values()).contains("%te!_le!%%");
+        assertThat(query.getSqlSegment()).contains("peer_geoip @>", "string_to_array", "network,isp", "network,netType");
+        assertThat(query.getParamNameValuePairs().values()).contains("%te!_le!%%", "%宽带%");
         search(dataset, """
                 {"geoIp":{"unsupported":"value"}}
                 """).andExpect(status().isBadRequest()).andExpect(jsonPath("$.message").value("peer_filter_invalid"));
         for (var invalid : new String[]{"\"countryIso\":\"CHN\"", "\"asNumber\":\"4294967296\"",
-                "\"asIpAddress\":\"bad\"", "\"asNetworkPrefixLength\":\"129\""}) {
+                "\"cityIso\":\"0\"", "\"cityIso\":\"abc\""}) {
             search(dataset, "{\"geoIp\":{" + invalid + "}}").andExpect(status().isBadRequest())
                     .andExpect(jsonPath("$.message").value("peer_filter_geo_invalid"));
         }

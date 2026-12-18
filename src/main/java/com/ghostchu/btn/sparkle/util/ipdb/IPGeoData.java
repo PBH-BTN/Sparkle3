@@ -58,6 +58,21 @@ public final class IPGeoData {
         @Nullable
         private String subdivisionIso;
 
+        @com.fasterxml.jackson.annotation.JsonIgnore
+        @Nullable
+        private Long maxmindGeoNameId;
+
+        public CityData(
+                @Nullable String name,
+                @Nullable Long iso,
+                @Nullable String cnProvince,
+                @Nullable String cnCity,
+                @Nullable String cnDistricts,
+                @Nullable String subdivisionIso
+        ) {
+            this(name, iso, cnProvince, cnCity, cnDistricts, subdivisionIso, null);
+        }
+
         public CityData merge(CityData other, boolean overwrite) {
             if (other.name != null) {
                 this.name = this.name == null ? other.name : (overwrite ? other.name : this.name);
