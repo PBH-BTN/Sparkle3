@@ -9,6 +9,8 @@ import com.ghostchu.btn.sparkle.service.points.PointToggleService;
 import com.ghostchu.btn.sparkle.service.points.PointsService;
 import com.ghostchu.btn.sparkle.util.LazyLoad;
 import com.ghostchu.btn.sparkle.util.ipdb.IPDBManager;
+import com.ghostchu.btn.sparkle.util.ipdb.IPGeoData;
+import com.ghostchu.btn.sparkle.util.ipdb.StoredPeerGeoIp;
 import org.junit.jupiter.api.Test;
 import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -27,6 +29,22 @@ class UserappsHeartbeatServiceImplTest {
     private final PlatformTransactionManager transactions = mock(PlatformTransactionManager.class);
     private final SimpleTransactionStatus transaction = new SimpleTransactionStatus();
     private final InetAddress ip = InetAddress.ofLiteral("192.0.2.1");
+
+    @Test
+    void writesTheSameCompactGeoIpAsSwarm() {
+        var service = service();
+        var geo = mock(IPDBManager.class);
+        var full = new IPGeoData(new IPGeoData.CityData("Example", null, null, null, null, null, 123L),
+                new IPGeoData.CountryData("United States", "US"),
+                new IPGeoData.ASData(64500L, "Example", ip.getHostAddress(), null),
+                new IPGeoData.NetworkData("Example ISP", null));
+        when(geo.queryIPDB(ip)).thenReturn(new IPDBManager.IPDBResponse(new LazyLoad<>(() -> full)));
+        ReflectionTestUtils.setField(service, "geoIPManager", geo);
+
+        service.onHeartBeat(10, 20, ip);
+
+        verify(mapper).upsert(argThat(row -> StoredPeerGeoIp.from(full).equals(row.getGeoip())));
+    }
 
     @Test
     void eachHeartbeatWritesAndSettlesItsOwnTransaction() {

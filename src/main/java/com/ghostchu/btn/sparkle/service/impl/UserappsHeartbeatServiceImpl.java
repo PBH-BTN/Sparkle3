@@ -17,6 +17,7 @@ import com.ghostchu.btn.sparkle.service.tasks.MonitoredScheduledTask;
 import com.ghostchu.btn.sparkle.service.tasks.MonitoredTaskOutcome;
 import com.ghostchu.btn.sparkle.service.tasks.TaskGroup;
 import com.ghostchu.btn.sparkle.util.ipdb.IPDBManager;
+import com.ghostchu.btn.sparkle.util.ipdb.StoredPeerGeoIp;
 import lombok.extern.slf4j.Slf4j;
 import org.jetbrains.annotations.NotNull;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -107,7 +108,7 @@ public class UserappsHeartbeatServiceImpl
                 .setId(id.getMostSignificantBits() ^ id.getLeastSignificantBits())
                 .setUserappId(userAppId)
                 .setIp(ip)
-                .setGeoip(geoData)
+                .setGeoip(StoredPeerGeoIp.from(geoData))
                 .setFirstSeenAt(occurredAt)
                 .setLastSeenAt(occurredAt);
 

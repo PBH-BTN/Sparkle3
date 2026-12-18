@@ -12,6 +12,7 @@ import com.ghostchu.btn.sparkle.mapper.UserAppsHeartbeatMapper;
 import com.ghostchu.btn.sparkle.service.tasks.TaskStatusService;
 import com.ghostchu.btn.sparkle.util.IPAddressUtil;
 import com.ghostchu.btn.sparkle.util.ipdb.IPGeoData;
+import com.ghostchu.btn.sparkle.util.ipdb.StoredPeerGeoIp;
 import org.junit.jupiter.api.Test;
 import org.springframework.data.redis.core.RedisTemplate;
 import org.springframework.data.redis.core.ValueOperations;
@@ -42,6 +43,7 @@ class GeoIpPermissiveServiceTest {
                 null,
                 null,
                 null,
+                null,
                 mock(TaskStatusService.class)
         );
         GeoIpPermissiveService.GeoLocationSnapshot guangzhou = new GeoIpPermissiveService.GeoLocationSnapshot(
@@ -65,6 +67,7 @@ class GeoIpPermissiveServiceTest {
     @Test
     void rendersPrivacySafePerLineCommentsForEachAddress() {
         GeoIpPermissiveService service = new GeoIpPermissiveService(
+                null,
                 null,
                 null,
                 null,
@@ -104,8 +107,14 @@ class GeoIpPermissiveServiceTest {
         ValueOperations<String, String> values = mock(ValueOperations.class);
         when(redis.opsForValue()).thenReturn(values);
 
+        var catalog = mock(GeoIpCatalogService.class);
+        var division = mock(GeoIpCatalogService.CnDivision.class);
+        when(division.province()).thenReturn("广东省");
+        when(division.city()).thenReturn("广州市");
+        when(catalog.lookupCnDivision(4401L)).thenReturn(division);
         GeoIpPermissiveService service = new GeoIpPermissiveService(
                 null,
+                catalog,
                 heartbeatMapper,
                 moduleConfig,
                 redis,
@@ -144,13 +153,14 @@ class GeoIpPermissiveServiceTest {
 
         when(heartbeatMapper.selectActiveHeartbeatsBatch(any(), any(), isNull(), anyInt())).thenReturn(List.of(
                 new UserappsHeartbeat().setId(-100L).setUserappId(10L)
-                        .setIp(InetAddress.ofLiteral("192.0.2.10")).setGeoip(gzGeo).setLastSeenAt(OffsetDateTime.now()),
+                        .setIp(InetAddress.ofLiteral("192.0.2.10")).setGeoip(StoredPeerGeoIp.from(gzGeo)).setLastSeenAt(OffsetDateTime.now()),
                 new UserappsHeartbeat().setId(-50L).setUserappId(11L)
-                        .setIp(InetAddress.ofLiteral("192.0.2.10")).setGeoip(gzGeo).setLastSeenAt(OffsetDateTime.now()),
+                        .setIp(InetAddress.ofLiteral("192.0.2.10")).setGeoip(StoredPeerGeoIp.from(gzGeo)).setLastSeenAt(OffsetDateTime.now()),
                 new UserappsHeartbeat().setId(10L).setUserappId(12L)
-                        .setIp(InetAddress.ofLiteral("2001:db8::1")).setGeoip(szGeo).setLastSeenAt(OffsetDateTime.now()),
+                        .setIp(InetAddress.ofLiteral("2001:db8::1")).setGeoip(StoredPeerGeoIp.from(szGeo))
+                        .setLegacyCity(szGeo.getCity()).setLastSeenAt(OffsetDateTime.now()),
                 new UserappsHeartbeat().setId(20L).setUserappId(13L)
-                        .setIp(InetAddress.ofLiteral("198.51.100.5")).setGeoip(jpGeo).setLastSeenAt(OffsetDateTime.now())
+                        .setIp(InetAddress.ofLiteral("198.51.100.5")).setGeoip(StoredPeerGeoIp.from(jpGeo)).setLastSeenAt(OffsetDateTime.now())
         ));
 
         service.generateScheduled();
@@ -174,6 +184,7 @@ class GeoIpPermissiveServiceTest {
         when(moduleConfig.isEnabled(GeoIpPermissiveService.MODULE_ID)).thenReturn(false);
 
         GeoIpPermissiveService service = new GeoIpPermissiveService(
+                null,
                 null,
                 mock(UserAppsHeartbeatMapper.class),
                 moduleConfig,

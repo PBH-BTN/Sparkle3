@@ -444,7 +444,15 @@
                 COALESCE(
                     NULLIF(uh.geoip #>> '{city,cnCity}', ''),
                     NULLIF(uh.geoip #>> '{city,name}', ''),
+                    CASE WHEN jsonb_typeof(uh.geoip -> 'city') = 'number'
+                              AND jsonb_typeof(uh.geoip -> 'country') = 'string'
+                         THEN '__geo__:' || (uh.geoip ->> 'country') || ':' ||
+                              CASE WHEN uh.geoip ->> 'country' = 'CN' THEN LEFT(uh.geoip ->> 'city', 4)
+                                   ELSE uh.geoip ->> 'city' END
+                    END,
                     NULLIF(uh.geoip #>> '{country,name}', ''),
+                    CASE WHEN jsonb_typeof(uh.geoip -> 'country') = 'string'
+                         THEN '__geo_country__:' || (uh.geoip ->> 'country') END,
                     'Unknown'
                 ) AS name,
                 COUNT(*)::bigint AS value

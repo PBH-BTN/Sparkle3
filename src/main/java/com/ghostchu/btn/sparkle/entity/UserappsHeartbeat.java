@@ -6,6 +6,7 @@ import com.baomidou.mybatisplus.annotation.TableId;
 import com.baomidou.mybatisplus.annotation.TableName;
 import com.ghostchu.btn.sparkle.converter.JsonbTypeHandler;
 import com.ghostchu.btn.sparkle.util.ipdb.IPGeoData;
+import com.ghostchu.btn.sparkle.util.ipdb.StoredPeerGeoIp;
 import lombok.Getter;
 import lombok.Setter;
 import lombok.ToString;
@@ -50,6 +51,10 @@ public class UserappsHeartbeat implements Serializable {
     private OffsetDateTime lastSeenAt;
 
     @TableField(value = "geoip", typeHandler = JsonbTypeHandler.class)
-    private IPGeoData geoip;
+    private StoredPeerGeoIp geoip;
+
+    // Older rows can have region names but no city code. Only the permissive list needs these names.
+    @TableField(exist = false)
+    private IPGeoData.CityData legacyCity;
 
 }

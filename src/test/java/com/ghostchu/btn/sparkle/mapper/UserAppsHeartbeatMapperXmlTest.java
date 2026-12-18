@@ -3,6 +3,7 @@ package com.ghostchu.btn.sparkle.mapper;
 import com.ghostchu.btn.sparkle.converter.InetAddressTypeHandler;
 import com.ghostchu.btn.sparkle.converter.JsonbTypeHandler;
 import com.ghostchu.btn.sparkle.entity.UserappsHeartbeat;
+import com.ghostchu.btn.sparkle.util.ipdb.StoredPeerGeoIp;
 import org.apache.ibatis.builder.xml.XMLMapperBuilder;
 import org.apache.ibatis.session.Configuration;
 import org.apache.ibatis.session.SqlSessionFactoryBuilder;
@@ -10,16 +11,73 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 
 import java.io.InputStream;
+import java.net.InetAddress;
 import java.sql.DriverManager;
 import java.time.OffsetDateTime;
+import java.util.Set;
+import java.util.stream.Collectors;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class UserAppsHeartbeatMapperXmlTest {
+
+    @Test
+    @EnabledIfEnvironmentVariable(named = "SPARKLE_FLYWAY_TEST_URL", matches = ".*/[^/?]*test[^/?]*(\\?.*)?")
+    void compactUpsertReplacesLegacyGeoIpAndSupportsCompanionStatistics() throws Exception {
+        var config = configuration();
+        String home = "mapper/HomeStatisticsMapper.xml";
+        try (var input = getClass().getResourceAsStream("/" + home)) {
+            new XMLMapperBuilder(input, config, home, config.getSqlFragments()).parse();
+        }
+        try (var connection = DriverManager.getConnection(System.getenv("SPARKLE_FLYWAY_TEST_URL"),
+                System.getenv("SPARKLE_FLYWAY_TEST_USER"), System.getenv("SPARKLE_FLYWAY_TEST_PASSWORD"))) {
+            connection.setAutoCommit(false);
+            try (var sql = connection.createStatement()) {
+                sql.execute("""
+                        CREATE TEMP TABLE userapps_heartbeat (id bigint, userapp_id bigint, ip inet,
+                            first_seen_at timestamptz, last_seen_at timestamptz, geoip jsonb, UNIQUE(userapp_id, ip));
+                        CREATE TEMP TABLE userapp (id bigint, owner bigint, banned_at timestamptz,
+                            unban_at timestamptz, delete_at timestamptz);
+                        CREATE TEMP TABLE "user" (id bigint, banned_at timestamptz, unban_at timestamptz);
+                        INSERT INTO "user" (id) VALUES (1);
+                        INSERT INTO userapp (id, owner) VALUES (10, 1);
+                        INSERT INTO userapps_heartbeat VALUES
+                            (1,10,'192.0.2.1',now(),now(),'{"country":{"iso":"US","name":"USA"}}'),
+                            (2,10,'192.0.2.2',now(),now(),'{"country":{"iso":"JP","name":"Japan"}}'),
+                            (3,10,'192.0.2.3',now(),now(),'{"country":"CN","city":440106}');
+                        """);
+            }
+            try (var session = new SqlSessionFactoryBuilder().build(config).openSession(connection)) {
+                var mapper = session.getMapper(UserAppsHeartbeatMapper.class);
+                var stored = new StoredPeerGeoIp(64500L, null, "US", new StoredPeerGeoIp.NetworkData("Example", null));
+                var now = OffsetDateTime.now();
+                var row = new UserappsHeartbeat().setId(4L).setUserappId(10L).setIp(InetAddress.ofLiteral("192.0.2.1"))
+                        .setFirstSeenAt(now).setLastSeenAt(now).setGeoip(stored);
+                mapper.upsert(row);
+                mapper.upsert(row.setGeoip(null));
+                try (var sql = connection.createStatement(); var rs = sql.executeQuery("""
+                        SELECT geoip->>'country', geoip->'as' = '64500'::jsonb, geoip #>> '{network,isp}'
+                        FROM userapps_heartbeat WHERE id=1
+                        """)) {
+                    assertTrue(rs.next());
+                    assertEquals("US", rs.getString(1));
+                    assertTrue(rs.getBoolean(2));
+                    assertEquals("Example", rs.getString(3));
+                }
+                var active = mapper.selectActiveHeartbeatsBatch(now.minusHours(1), now.plusHours(1), null, 1);
+                assertEquals(stored, active.getFirst().getGeoip());
+                assertNull(active.getFirst().getLegacyCity());
+                var cities = session.getMapper(HomeStatisticsMapper.class).selectCompanionGeoIpDistribution(50);
+                assertEquals(Set.of("Japan", "__geo_country__:US", "__geo__:CN:4401"),
+                        cities.stream().map(item -> item.getName()).collect(Collectors.toSet()));
+            }
+        }
+    }
 
     @Test
     void upsertResolvesGeoipTypeHandler() throws Exception {
@@ -180,9 +238,9 @@ class UserAppsHeartbeatMapperXmlTest {
                 assertEquals(1, firstBatch.size());
                 assertEquals(-500L, firstBatch.getFirst().getId());
                 assertEquals("192.0.2.10", firstBatch.getFirst().getIp().getHostAddress());
-                assertEquals("CN", firstBatch.getFirst().getGeoip().getCountry().getIso());
-                assertEquals("广东省", firstBatch.getFirst().getGeoip().getCity().getCnProvince());
-                assertEquals("广州市", firstBatch.getFirst().getGeoip().getCity().getCnCity());
+                assertEquals("CN", firstBatch.getFirst().getGeoip().getCountry());
+                assertEquals("广东省", firstBatch.getFirst().getLegacyCity().getCnProvince());
+                assertEquals("广州市", firstBatch.getFirst().getLegacyCity().getCnCity());
 
                 var secondBatch = mapper.selectActiveHeartbeatsBatch(start, end, firstBatch.getLast().getId(), 1);
                 assertEquals(1, secondBatch.size());

@@ -18,8 +18,7 @@ import java.io.Serializable;
 import java.util.Locale;
 
 /**
- * Compact database persistence representation for {@code peer_geoip} in
- * {@code swarm_tracker} and {@code ban_history}.
+ * Compact GeoIP storage for swarm, ban history and application heartbeat records.
  *
  * <p>Serialization always writes the compact layout:
  * {@code {"as": 4837, "city": 410522, "country": "CN", "network": {"isp": "联通", "netType": "宽带"}}}.

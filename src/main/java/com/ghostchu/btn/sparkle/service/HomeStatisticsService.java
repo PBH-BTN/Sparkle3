@@ -271,8 +271,7 @@ public class HomeStatisticsService {
             Future<DistributionChart> ipVersions = executor.submit(() ->
                     timedQuery("companion IP versions", this::companionIpVersions));
             Future<DistributionChart> geoIp = executor.submit(() ->
-                    timedQuery("companion GeoIP", () ->
-                            distribution(mapper.selectCompanionGeoIpDistribution(TOP_DIMENSIONS))));
+                    timedQuery("companion GeoIP", this::companionGeoIp));
 
             HomeCompanionStatisticsResponse response = new HomeCompanionStatisticsResponse(
                     await(versions),
@@ -320,6 +319,22 @@ public class HomeStatisticsService {
 
     private DistributionChart companionIpVersions() {
         return distribution(mapper.selectCompanionIpVersions());
+    }
+
+    private DistributionChart companionGeoIp() {
+        var rows = mapper.selectCompanionGeoIpDistribution(TOP_DIMENSIONS);
+        if (rows.isEmpty() || geoIpCatalogService == null) {
+            return distribution(rows);
+        }
+        // Legacy names and compact codes can resolve to the same label during the transition.
+        Map<String, Long> grouped = new HashMap<>();
+        long remaining = rows.getFirst().getTotal();
+        for (var row : rows) {
+            String label = geoIpCatalogService.resolveDashboardCityLabel(row.getName());
+            grouped.merge(label, row.getValue(), Long::sum);
+            remaining -= row.getValue();
+        }
+        return distributionFromMap(grouped, TOP_DIMENSIONS, remaining);
     }
 
     private DistributionChart distribution(List<DashboardDimensionCountDto> rows) {
@@ -389,12 +404,16 @@ public class HomeStatisticsService {
     }
 
     private DistributionChart distributionFromMap(Map<String, Long> grouped, int limit) {
+        return distributionFromMap(grouped, limit, 0);
+    }
+
+    private DistributionChart distributionFromMap(Map<String, Long> grouped, int limit, long omitted) {
         List<Map.Entry<String, Long>> entries = grouped.entrySet().stream()
                 .sorted(Map.Entry.<String, Long>comparingByValue().reversed()
                         .thenComparing(Map.Entry.comparingByKey()))
                 .toList();
         List<ChartDatum> data = new ArrayList<>();
-        long total = 0;
+        long total = omitted;
         long shown = 0;
         int count = 0;
         for (Map.Entry<String, Long> entry : entries) {

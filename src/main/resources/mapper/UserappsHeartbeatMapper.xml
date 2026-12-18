@@ -57,10 +57,12 @@
         <result property="firstSeenAt" column="first_seen_at"/>
         <result property="lastSeenAt" column="last_seen_at"/>
         <result property="geoip" column="geoip" typeHandler="com.ghostchu.btn.sparkle.converter.JsonbTypeHandler"/>
+        <result property="legacyCity" column="legacy_city" typeHandler="com.ghostchu.btn.sparkle.converter.JsonbTypeHandler"/>
     </resultMap>
 
     <select id="selectActiveHeartbeatsBatch" resultMap="ActiveHeartbeatResultMap">
-        SELECT h.id, h.userapp_id, h.ip, h.first_seen_at, h.last_seen_at, h.geoip
+        SELECT h.id, h.userapp_id, h.ip, h.first_seen_at, h.last_seen_at, h.geoip,
+               CASE WHEN jsonb_typeof(h.geoip -> 'city') = 'object' THEN h.geoip -> 'city' END AS legacy_city
         FROM userapps_heartbeat h
         JOIN userapp a ON a.id = h.userapp_id
         JOIN "user" u ON u.id = a.owner

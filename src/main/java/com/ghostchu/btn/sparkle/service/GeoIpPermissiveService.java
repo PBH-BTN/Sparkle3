@@ -73,6 +73,7 @@ public class GeoIpPermissiveService
     );
 
     private final IPDBManager ipdbManager;
+    private final GeoIpCatalogService geoIpCatalog;
     private final UserAppsHeartbeatMapper heartbeatMapper;
     private final AnalyseModuleConfigService moduleConfigService;
     private final RedisTemplate<String, String> redisTemplate;
@@ -83,12 +84,14 @@ public class GeoIpPermissiveService
 
     public GeoIpPermissiveService(
             IPDBManager ipdbManager,
+            GeoIpCatalogService geoIpCatalog,
             UserAppsHeartbeatMapper heartbeatMapper,
             AnalyseModuleConfigService moduleConfigService,
             @Qualifier("stringStringRedisTemplate") RedisTemplate<String, String> redisTemplate,
             TaskStatusService taskStatusService
     ) {
         this.ipdbManager = ipdbManager;
+        this.geoIpCatalog = geoIpCatalog;
         this.heartbeatMapper = heartbeatMapper;
         this.moduleConfigService = moduleConfigService;
         this.redisTemplate = redisTemplate;
@@ -407,7 +410,7 @@ public class GeoIpPermissiveService
         String cacheKey = parsed.toCompressedString();
         GeoLocationSnapshot location = locationCache.computeIfAbsent(
                 cacheKey,
-                ignored -> resolveLocation(rawIp, heartbeat.getGeoip(), entries)
+                ignored -> resolveLocation(heartbeat, entries)
         );
         if (location == null || location.countryIso() == null) {
             return;
@@ -422,33 +425,39 @@ public class GeoIpPermissiveService
         }
     }
 
-    @Nullable GeoLocationSnapshot resolveLocation(
-            InetAddress ip,
-            @Nullable IPGeoData storedGeo,
+    private @Nullable GeoLocationSnapshot resolveLocation(
+            UserappsHeartbeat heartbeat,
             List<GeoIpPermissiveEntry> entries
     ) {
-        IPGeoData effectiveGeo = storedGeo;
-        if ((effectiveGeo == null || effectiveGeo.getCountry() == null || effectiveGeo.getCountry().getIso() == null)
-                && ipdbManager != null) {
+        InetAddress ip = heartbeat.getIp();
+        var stored = heartbeat.getGeoip();
+        String countryIso = stored == null ? null : stored.getCountry();
+        IPGeoData.CityData city = heartbeat.getLegacyCity();
+        if (countryIso == null && ipdbManager != null) {
             var response = ipdbManager.queryIPDB(ip);
-            if (response != null && response.geoData() != null) {
-                effectiveGeo = response.geoData().get();
+            var live = response == null || response.geoData() == null ? null : response.geoData().get();
+            if (live != null && live.getCountry() != null) {
+                countryIso = live.getCountry().getIso();
+                city = live.getCity();
             }
         }
-        String countryIso = effectiveGeo != null && effectiveGeo.getCountry() != null
-                ? effectiveGeo.getCountry().getIso()
-                : null;
         if (countryIso == null || countryIso.isBlank()) {
             return null;
         }
         String normalizedCountry = countryIso.trim().toUpperCase(Locale.ROOT);
         Set<String> provinceNames = new LinkedHashSet<>();
         Set<String> cityNames = new LinkedHashSet<>();
-        if (effectiveGeo.getCity() != null) {
-            addIfPresent(provinceNames, effectiveGeo.getCity().getCnProvince());
-            addIfPresent(provinceNames, effectiveGeo.getCity().getSubdivisionIso());
-            addIfPresent(cityNames, effectiveGeo.getCity().getCnCity());
-            addIfPresent(cityNames, effectiveGeo.getCity().getName());
+        if (city != null) {
+            addIfPresent(provinceNames, city.getCnProvince());
+            addIfPresent(provinceNames, city.getSubdivisionIso());
+            addIfPresent(cityNames, city.getCnCity());
+            addIfPresent(cityNames, city.getName());
+        } else if (stored != null && stored.getCity() != null && "CN".equals(normalizedCountry)) {
+            var division = geoIpCatalog.lookupCnDivision(stored.getCity());
+            if (division != null) {
+                addIfPresent(provinceNames, division.province());
+                addIfPresent(cityNames, division.city());
+            }
         }
 
         boolean needsDetailedLookup = entries.stream()
@@ -457,6 +466,12 @@ public class GeoIpPermissiveService
                         && (!isChineseRegion(normalizedCountry) || provinceNames.isEmpty() || cityNames.isEmpty()));
         if (needsDetailedLookup) {
             enrichFromWorldCityDatabase(ip, provinceNames, cityNames);
+            if (cityNames.isEmpty() && stored != null && stored.getCity() != null && !"CN".equals(normalizedCountry)) {
+                var worldCity = geoIpCatalog.lookupWorldCity(stored.getCity());
+                if (worldCity != null && normalizedCountry.equalsIgnoreCase(worldCity.countryIso())) {
+                    addIfPresent(cityNames, worldCity.name());
+                }
+            }
         }
         return new GeoLocationSnapshot(
                 normalizedCountry,

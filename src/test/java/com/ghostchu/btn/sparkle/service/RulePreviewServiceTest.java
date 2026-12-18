@@ -37,6 +37,7 @@ class RulePreviewServiceTest {
                         null,
                         null,
                         null,
+                        null,
                         mock(TaskStatusService.class)
                 );
         ProxyFactory permissiveProxyFactory = new ProxyFactory(permissiveTarget);
