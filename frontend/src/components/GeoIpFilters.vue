@@ -12,27 +12,47 @@ import type {
 } from '@/api/types'
 import { geoIpFilters } from '@/utils/peerRecords'
 
-let cachedOptionsPromise: Promise<GeoIpFilterOptions> | null = null
-let cachedDefaultAsnsPromise: Promise<GeoIpAsnOption[]> | null = null
+let cachedReadyOptions: GeoIpFilterOptions | null = null
+let cachedDefaultAsns: GeoIpAsnOption[] | null = null
+let inflightOptions: Promise<GeoIpFilterOptions> | null = null
+let inflightDefaultAsns: Promise<GeoIpAsnOption[]> | null = null
 
-function loadSharedOptions() {
-  if (!cachedOptionsPromise) {
-    cachedOptionsPromise = uiApi.geoIpOptions().catch((error) => {
-      cachedOptionsPromise = null
-      throw error
-    })
+async function fetchOptions(): Promise<GeoIpFilterOptions> {
+  if (cachedReadyOptions) {
+    return cachedReadyOptions
   }
-  return cachedOptionsPromise
+  if (!inflightOptions) {
+    inflightOptions = uiApi.geoIpOptions()
+      .then((data) => {
+        if (data.ready) {
+          cachedReadyOptions = data
+        }
+        return data
+      })
+      .finally(() => {
+        inflightOptions = null
+      })
+  }
+  return inflightOptions
 }
 
-function loadDefaultAsns() {
-  if (!cachedDefaultAsnsPromise) {
-    cachedDefaultAsnsPromise = uiApi.searchGeoIpAsns('', 50).catch((error) => {
-      cachedDefaultAsnsPromise = null
-      throw error
-    })
+async function fetchDefaultAsns(isCatalogReady: boolean): Promise<GeoIpAsnOption[]> {
+  if (cachedDefaultAsns) {
+    return cachedDefaultAsns
   }
-  return cachedDefaultAsnsPromise
+  if (!inflightDefaultAsns) {
+    inflightDefaultAsns = uiApi.searchGeoIpAsns('', 50)
+      .then((data) => {
+        if (data.length > 0 || isCatalogReady) {
+          cachedDefaultAsns = data
+        }
+        return data
+      })
+      .finally(() => {
+        inflightDefaultAsns = null
+      })
+  }
+  return inflightDefaultAsns
 }
 
 function toCascaderOptions(nodes: GeoIpCnDivisionNode[]): CascaderOption[] {
@@ -48,15 +68,18 @@ const filters = defineModel<GeoIpFilter>({ required: true })
 const count = computed(() => Object.keys(geoIpFilters(filters.value) ?? {}).length)
 
 const options = ref<GeoIpFilterOptions>({
+  ready: false,
   countries: [],
   cnDivisions: [],
   isps: [],
   netTypes: [],
 })
 const optionsLoading = ref(false)
+const catalogReady = computed(() => options.value.ready)
 
 const asnOptions = ref<GeoIpAsnOption[]>([])
 const asnLoading = ref(false)
+const asnHasQuery = ref(false)
 
 const worldCityOptions = ref<GeoIpWorldCityOption[]>([])
 const worldCityLoading = ref(false)
@@ -67,6 +90,9 @@ const ispLoading = ref(false)
 let asnTimer: ReturnType<typeof setTimeout> | null = null
 let cityTimer: ReturnType<typeof setTimeout> | null = null
 let ispTimer: ReturnType<typeof setTimeout> | null = null
+let pollTimer: ReturnType<typeof setTimeout> | null = null
+let pollAttempts = 0
+let unmounted = false
 
 const normalizedCountry = computed(() => filters.value.countryIso?.trim().toUpperCase() || '')
 const useCnDivisionPicker = computed(() => !normalizedCountry.value || normalizedCountry.value === 'CN')
@@ -84,20 +110,49 @@ const mergedIspOptions = computed(() => {
   return result
 })
 
-onMounted(async () => {
-  optionsLoading.value = true
+async function refreshCatalog(showSpinner = false) {
+  if (unmounted) return
+  if (showSpinner) {
+    optionsLoading.value = true
+  }
   try {
-    const [loadedOptions, defaultAsns] = await Promise.all([
-      loadSharedOptions(),
-      loadDefaultAsns(),
-    ])
+    const loadedOptions = await fetchOptions()
+    if (unmounted) return
     options.value = loadedOptions
-    asnOptions.value = defaultAsns
+
+    if (!asnHasQuery.value && (!cachedDefaultAsns || asnOptions.value.length === 0)) {
+      const defaultAsns = await fetchDefaultAsns(loadedOptions.ready)
+      if (!unmounted && !asnHasQuery.value) {
+        asnOptions.value = defaultAsns
+      }
+    }
+
+    if (!loadedOptions.ready && pollAttempts < 30 && !unmounted) {
+      pollAttempts += 1
+      if (pollTimer) clearTimeout(pollTimer)
+      pollTimer = setTimeout(() => {
+        void refreshCatalog(false)
+      }, 2000)
+    }
   } catch {
     // Allow free-text fallback even if catalog options fail to load.
   } finally {
-    optionsLoading.value = false
+    if (showSpinner) {
+      optionsLoading.value = false
+    }
   }
+}
+
+function onDetailsToggle(event: Event) {
+  const details = event.target as HTMLDetailsElement | null
+  if (details?.open && !catalogReady.value) {
+    pollAttempts = 0
+    void refreshCatalog(false)
+  }
+}
+
+onMounted(() => {
+  void refreshCatalog(true)
 })
 
 watch(normalizedCountry, (next, prev) => {
@@ -117,10 +172,12 @@ watch(normalizedCountry, (next, prev) => {
 
 function onAsnSearch(value: string) {
   if (asnTimer) clearTimeout(asnTimer)
+  const trimmed = value.trim()
+  asnHasQuery.value = Boolean(trimmed)
   asnTimer = setTimeout(async () => {
     asnLoading.value = true
     try {
-      asnOptions.value = await uiApi.searchGeoIpAsns(value.trim(), 50)
+      asnOptions.value = await uiApi.searchGeoIpAsns(trimmed, 50)
     } catch {
       // Keep existing options on transient error.
     } finally {
@@ -169,14 +226,16 @@ function onIspSearch(value: string) {
 }
 
 onBeforeUnmount(() => {
+  unmounted = true
   if (asnTimer) clearTimeout(asnTimer)
   if (cityTimer) clearTimeout(cityTimer)
   if (ispTimer) clearTimeout(ispTimer)
+  if (pollTimer) clearTimeout(pollTimer)
 })
 </script>
 
 <template>
-  <details class="geo-filters">
+  <details class="geo-filters" @toggle="onDetailsToggle">
     <summary>
       <span>{{ t('geoFilters.title') }}</span>
       <a-tag v-if="count" color="arcoblue" size="small">{{ count }}</a-tag>
@@ -187,7 +246,7 @@ onBeforeUnmount(() => {
         <a-select
           v-model="filters.countryIso"
           :placeholder="t('geoFilters.countryPlaceholder')"
-          :loading="optionsLoading"
+          :loading="optionsLoading || (!catalogReady && !options.countries.length)"
           allow-search
           allow-create
           allow-clear
@@ -239,7 +298,7 @@ onBeforeUnmount(() => {
         <a-select
           v-model="filters.asNumber"
           :placeholder="t('geoFilters.asPlaceholder')"
-          :loading="asnLoading"
+          :loading="asnLoading || (!catalogReady && !asnOptions.length)"
           :filter-option="false"
           allow-search
           allow-create
@@ -260,7 +319,7 @@ onBeforeUnmount(() => {
         <a-select
           v-model="filters.isp"
           :placeholder="t('geoFilters.ispPlaceholder')"
-          :loading="optionsLoading || ispLoading"
+          :loading="optionsLoading || ispLoading || (!catalogReady && !mergedIspOptions.length)"
           allow-search
           allow-create
           allow-clear
@@ -280,7 +339,7 @@ onBeforeUnmount(() => {
         <a-select
           v-model="filters.netType"
           :placeholder="t('geoFilters.netTypePlaceholder')"
-          :loading="optionsLoading"
+          :loading="optionsLoading || (!catalogReady && !options.netTypes.length)"
           allow-search
           allow-create
           allow-clear

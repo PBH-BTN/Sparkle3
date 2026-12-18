@@ -626,6 +626,7 @@ export interface GeoIpWorldCityOption {
 }
 
 export interface GeoIpFilterOptions {
+  ready: boolean
   countries: GeoIpCountryOption[]
   cnDivisions: GeoIpCnDivisionNode[]
   isps: string[]
