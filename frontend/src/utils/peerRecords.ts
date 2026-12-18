@@ -1,4 +1,4 @@
-import type { BanHistoryRecord, GeoIpField, GeoIpFilter, PeerTextMatchMode } from '@/api/types'
+import type { BanHistoryRecord, GeoIpField, GeoIpFilter, GeoIpFilterField, PeerTextMatchMode } from '@/api/types'
 import type { FieldRule } from '@arco-design/web-vue'
 
 export function integerFilterRule(message: string): FieldRule<string> {
@@ -67,9 +67,13 @@ export function geoIpDetails(data: BanHistoryRecord['peerGeoip']) {
 
 export const geoIpFields = Object.keys(geoIpDetails(null)) as GeoIpField[]
 
+export const geoIpFilterFields: GeoIpFilterField[] = [
+  'countryIso', 'cityIso', 'asNumber', 'isp', 'netType',
+]
+
 export function geoIpFilters(draft: GeoIpFilter) {
   const filters: GeoIpFilter = {}
-  for (const key of geoIpFields) {
+  for (const key of geoIpFilterFields) {
     const value = draft[key]?.trim()
     if (value) filters[key] = value
   }

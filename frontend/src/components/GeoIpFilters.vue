@@ -1,15 +1,178 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import type { GeoIpField, GeoIpFilter } from '@/api/types'
-import { geoIpFields, geoIpFilters } from '@/utils/peerRecords'
+import type { CascaderOption } from '@arco-design/web-vue'
+import { uiApi } from '@/api'
+import type {
+  GeoIpAsnOption,
+  GeoIpCnDivisionNode,
+  GeoIpFilter,
+  GeoIpFilterOptions,
+  GeoIpWorldCityOption,
+} from '@/api/types'
+import { geoIpFilters } from '@/utils/peerRecords'
+
+let cachedOptionsPromise: Promise<GeoIpFilterOptions> | null = null
+let cachedDefaultAsnsPromise: Promise<GeoIpAsnOption[]> | null = null
+
+function loadSharedOptions() {
+  if (!cachedOptionsPromise) {
+    cachedOptionsPromise = uiApi.geoIpOptions().catch((error) => {
+      cachedOptionsPromise = null
+      throw error
+    })
+  }
+  return cachedOptionsPromise
+}
+
+function loadDefaultAsns() {
+  if (!cachedDefaultAsnsPromise) {
+    cachedDefaultAsnsPromise = uiApi.searchGeoIpAsns('', 50).catch((error) => {
+      cachedDefaultAsnsPromise = null
+      throw error
+    })
+  }
+  return cachedDefaultAsnsPromise
+}
+
+function toCascaderOptions(nodes: GeoIpCnDivisionNode[]): CascaderOption[] {
+  return nodes.map((node) => ({
+    value: String(node.code),
+    label: node.name,
+    children: node.children.length ? toCascaderOptions(node.children) : undefined,
+  }))
+}
 
 const { t } = useI18n()
 const filters = defineModel<GeoIpFilter>({ required: true })
 const count = computed(() => Object.keys(geoIpFilters(filters.value) ?? {}).length)
-const exact = new Set<GeoIpField>([
-  'countryIso', 'cityIso', 'asNumber', 'asIpAddress', 'asNetworkAddress', 'asNetworkPrefixLength',
-])
+
+const options = ref<GeoIpFilterOptions>({
+  countries: [],
+  cnDivisions: [],
+  isps: [],
+  netTypes: [],
+})
+const optionsLoading = ref(false)
+
+const asnOptions = ref<GeoIpAsnOption[]>([])
+const asnLoading = ref(false)
+
+const worldCityOptions = ref<GeoIpWorldCityOption[]>([])
+const worldCityLoading = ref(false)
+
+const remoteIsps = ref<string[]>([])
+const ispLoading = ref(false)
+
+let asnTimer: ReturnType<typeof setTimeout> | null = null
+let cityTimer: ReturnType<typeof setTimeout> | null = null
+let ispTimer: ReturnType<typeof setTimeout> | null = null
+
+const normalizedCountry = computed(() => filters.value.countryIso?.trim().toUpperCase() || '')
+const useCnDivisionPicker = computed(() => !normalizedCountry.value || normalizedCountry.value === 'CN')
+const cnCascaderOptions = computed<CascaderOption[]>(() => toCascaderOptions(options.value.cnDivisions))
+
+const mergedIspOptions = computed(() => {
+  const seen = new Set<string>()
+  const result: string[] = []
+  for (const item of [...options.value.isps, ...remoteIsps.value]) {
+    if (item && !seen.has(item)) {
+      seen.add(item)
+      result.push(item)
+    }
+  }
+  return result
+})
+
+onMounted(async () => {
+  optionsLoading.value = true
+  try {
+    const [loadedOptions, defaultAsns] = await Promise.all([
+      loadSharedOptions(),
+      loadDefaultAsns(),
+    ])
+    options.value = loadedOptions
+    asnOptions.value = defaultAsns
+  } catch {
+    // Allow free-text fallback even if catalog options fail to load.
+  } finally {
+    optionsLoading.value = false
+  }
+})
+
+watch(normalizedCountry, (next, prev) => {
+  if (prev !== undefined && next !== prev) {
+    const prevWasCn = !prev || prev === 'CN'
+    const nextIsCn = !next || next === 'CN'
+    if (prevWasCn !== nextIsCn || (!nextIsCn && prev !== next)) {
+      filters.value.cityIso = undefined
+    }
+    if (next && next !== 'CN' && next !== 'N/A') {
+      fetchWorldCities(next, '')
+    } else {
+      worldCityOptions.value = []
+    }
+  }
+})
+
+function onAsnSearch(value: string) {
+  if (asnTimer) clearTimeout(asnTimer)
+  asnTimer = setTimeout(async () => {
+    asnLoading.value = true
+    try {
+      asnOptions.value = await uiApi.searchGeoIpAsns(value.trim(), 50)
+    } catch {
+      // Keep existing options on transient error.
+    } finally {
+      asnLoading.value = false
+    }
+  }, 200)
+}
+
+function fetchWorldCities(country: string, query: string) {
+  if (cityTimer) clearTimeout(cityTimer)
+  cityTimer = setTimeout(async () => {
+    worldCityLoading.value = true
+    try {
+      worldCityOptions.value = await uiApi.searchGeoIpCities(country, query.trim(), 50)
+    } catch {
+      // Keep existing options on transient error.
+    } finally {
+      worldCityLoading.value = false
+    }
+  }, 200)
+}
+
+function onWorldCitySearch(value: string) {
+  const country = normalizedCountry.value
+  if (!country || country === 'CN' || country === 'N/A') return
+  fetchWorldCities(country, value)
+}
+
+function onIspSearch(value: string) {
+  if (ispTimer) clearTimeout(ispTimer)
+  const trimmed = value.trim()
+  if (!trimmed) {
+    remoteIsps.value = []
+    return
+  }
+  ispTimer = setTimeout(async () => {
+    ispLoading.value = true
+    try {
+      remoteIsps.value = await uiApi.searchGeoIpIsps(trimmed, 50)
+    } catch {
+      // Keep prefilled options on transient error.
+    } finally {
+      ispLoading.value = false
+    }
+  }, 200)
+}
+
+onBeforeUnmount(() => {
+  if (asnTimer) clearTimeout(asnTimer)
+  if (cityTimer) clearTimeout(cityTimer)
+  if (ispTimer) clearTimeout(ispTimer)
+})
 </script>
 
 <template>
@@ -20,13 +183,116 @@ const exact = new Set<GeoIpField>([
     </summary>
     <p class="muted">{{ t('geoFilters.hint') }}</p>
     <div class="geo-fields">
-      <a-form-item v-for="field in geoIpFields" :key="field" :label="t('geoFilters.' + field)">
-        <a-input
-          v-model="filters[field]"
-          :placeholder="t(exact.has(field) ? 'geoFilters.exact' : 'peerFilters.contains')"
-          :input-attrs="{ 'aria-label': t('geoFilters.' + field) }"
+      <a-form-item :label="t('geoFilters.countryIso')">
+        <a-select
+          v-model="filters.countryIso"
+          :placeholder="t('geoFilters.countryPlaceholder')"
+          :loading="optionsLoading"
+          allow-search
+          allow-create
           allow-clear
+        >
+          <a-option
+            v-for="country in options.countries"
+            :key="country.iso"
+            :value="country.iso"
+            :label="`${country.iso} - ${country.name}`"
+          />
+          <a-option value="N/A" :label="t('common.notAvailable')" />
+        </a-select>
+      </a-form-item>
+
+      <a-form-item :label="t('geoFilters.region')">
+        <a-cascader
+          v-if="useCnDivisionPicker"
+          v-model="filters.cityIso"
+          :options="cnCascaderOptions"
+          :placeholder="t('geoFilters.regionPlaceholder')"
+          :loading="optionsLoading"
+          check-strictly
+          allow-search
+          allow-clear
+          expand-trigger="hover"
         />
+        <a-select
+          v-else
+          v-model="filters.cityIso"
+          :placeholder="t('geoFilters.cityPlaceholder')"
+          :loading="worldCityLoading"
+          :filter-option="false"
+          allow-search
+          allow-create
+          allow-clear
+          @search="onWorldCitySearch"
+        >
+          <a-option
+            v-for="city in worldCityOptions"
+            :key="city.id"
+            :value="String(city.id)"
+            :label="city.name"
+          />
+          <a-option value="N/A" :label="t('common.notAvailable')" />
+        </a-select>
+      </a-form-item>
+
+      <a-form-item :label="t('geoFilters.asNumber')">
+        <a-select
+          v-model="filters.asNumber"
+          :placeholder="t('geoFilters.asPlaceholder')"
+          :loading="asnLoading"
+          :filter-option="false"
+          allow-search
+          allow-create
+          allow-clear
+          @search="onAsnSearch"
+        >
+          <a-option
+            v-for="asn in asnOptions"
+            :key="asn.number"
+            :value="String(asn.number)"
+            :label="`AS${asn.number} - ${asn.organization}`"
+          />
+          <a-option value="N/A" :label="t('common.notAvailable')" />
+        </a-select>
+      </a-form-item>
+
+      <a-form-item :label="t('geoFilters.isp')">
+        <a-select
+          v-model="filters.isp"
+          :placeholder="t('geoFilters.ispPlaceholder')"
+          :loading="optionsLoading || ispLoading"
+          allow-search
+          allow-create
+          allow-clear
+          @search="onIspSearch"
+        >
+          <a-option
+            v-for="isp in mergedIspOptions"
+            :key="isp"
+            :value="isp"
+            :label="isp"
+          />
+          <a-option value="N/A" :label="t('common.notAvailable')" />
+        </a-select>
+      </a-form-item>
+
+      <a-form-item :label="t('geoFilters.netType')">
+        <a-select
+          v-model="filters.netType"
+          :placeholder="t('geoFilters.netTypePlaceholder')"
+          :loading="optionsLoading"
+          allow-search
+          allow-create
+          allow-clear
+        >
+          <a-option
+            v-for="netType in options.netTypes"
+            :key="netType"
+            :value="netType"
+            :label="netType"
+          />
+          <a-option value="N/A" :label="t('common.notAvailable')" />
+        </a-select>
       </a-form-item>
     </div>
   </details>
@@ -52,7 +318,7 @@ p {
 }
 .geo-fields {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 210px), 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr));
   column-gap: 16px;
 }
 </style>

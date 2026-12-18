@@ -597,7 +597,40 @@ export type GeoIpField = 'countryIso' | 'countryName' | 'cityIso' | 'cityName'
   | 'cnProvince' | 'cnCity' | 'cnDistricts' | 'asNumber' | 'asOrganization'
   | 'asIpAddress' | 'asNetworkAddress' | 'asNetworkPrefixLength' | 'isp' | 'netType'
 
-export type GeoIpFilter = Partial<Record<GeoIpField, string>>
+export type GeoIpFilterField = 'countryIso' | 'cityIso' | 'asNumber' | 'isp' | 'netType'
+
+export type GeoIpFilter = Partial<Record<GeoIpFilterField, string>>
+
+export interface GeoIpCountryOption {
+  iso: string
+  name: string
+}
+
+export interface GeoIpCnDivisionNode {
+  code: number
+  name: string
+  fullName: string
+  pinyin: string
+  children: GeoIpCnDivisionNode[]
+}
+
+export interface GeoIpAsnOption {
+  number: number
+  organization: string
+}
+
+export interface GeoIpWorldCityOption {
+  id: number
+  name: string
+  countryIso: string
+}
+
+export interface GeoIpFilterOptions {
+  countries: GeoIpCountryOption[]
+  cnDivisions: GeoIpCnDivisionNode[]
+  isps: string[]
+  netTypes: string[]
+}
 
 export interface BanHistoryRecord {
   id: number

@@ -22,6 +22,9 @@ import type {
   GithubCommunityStatus,
   CommunityGroup,
   FeatureAvailability,
+  GeoIpAsnOption,
+  GeoIpFilterOptions,
+  GeoIpWorldCityOption,
   HomeCompanionStatisticsResponse,
   HomeNetworkStatisticsResponse,
   HomeStats,
@@ -87,6 +90,13 @@ export const uiApi = {
   revokeApiToken: (id: string) =>
     request<void>(`/api/ui/api-tokens/${encodeURIComponent(id)}`, { method: 'DELETE' }, { notifyOnError: false }),
   features: () => request<FeatureAvailability>('/api/ui/features'),
+  geoIpOptions: () => request<GeoIpFilterOptions>('/api/ui/geoip/options', {}, { notifyOnError: false }),
+  searchGeoIpAsns: (q = '', limit = 50) =>
+    request<GeoIpAsnOption[]>(`/api/ui/geoip/asns?${new URLSearchParams({ q, limit: String(limit) })}`, {}, { notifyOnError: false }),
+  searchGeoIpCities: (country = '', q = '', limit = 50) =>
+    request<GeoIpWorldCityOption[]>(`/api/ui/geoip/cities?${new URLSearchParams({ country, q, limit: String(limit) })}`, {}, { notifyOnError: false }),
+  searchGeoIpIsps: (q = '', limit = 50) =>
+    request<string[]>(`/api/ui/geoip/isps?${new URLSearchParams({ q, limit: String(limit) })}`, {}, { notifyOnError: false }),
   home: () => request<HomeStats>('/api/ui/home'),
   homeIpFlags: (from: string, to: string) =>
     request<DailyIpFlags[]>(`/api/ui/home/ip-flags?${new URLSearchParams({ from, to })}`, {
