@@ -35,7 +35,7 @@ const riskModulesRef = ref<InstanceType<typeof AnalyseModuleCards> | null>(null)
 
 const replayEmailVariables = [
   'recipientName', 'appId', 'applicationId', 'replayBatches', 'replayLogs',
-  'batchLimit', 'logLimit', 'windowDays', 'suspendedAt',
+  'batchLimit', 'logLimit', 'windowDays', 'banDuration', 'suspendedAt', 'unbanAt',
 ].map((name) => ({ name, token: '{{' + name + '}}' }))
 
 const heartbeatNoticeVariables = [
@@ -47,6 +47,7 @@ const durationFields = new Set([
   'sparkle.ping.reconfigure.random-initial-delay',
   'sparkle.ping.sync-banhistory.interval',
   'sparkle.ping.sync-banhistory.random-initial-delay',
+  'sparkle.ping.sync-banhistory.replay-suspension.ban-duration-ms',
   'sparkle.ping.sync-swarm.interval',
   'sparkle.ping.sync-swarm.random-initial-delay',
   'sparkle.ping.sync-swarm.data-retention-time',
