@@ -20,6 +20,18 @@ class AdminBtnConfigGroupsTest {
     }
 
     @Test
+    void userIpWarningFieldsBelongToReportingRiskGroup() {
+        assertFalse(AdminBtnConfigGroups.GROUPS.contains("ip-warning"));
+        var userIpWarningDefinitions = BtnConfigCatalog.definitions().stream()
+                .filter(definition -> "userIpWarning".equals(definition.section()))
+                .toList();
+        assertFalse(userIpWarningDefinitions.isEmpty());
+        for (var definition : userIpWarningDefinitions) {
+            assertEquals("reporting-risk", AdminBtnConfigGroups.groupOf(definition), definition.key());
+        }
+    }
+
+    @Test
     void scopedEditorCannotWriteAnotherFormsFields() {
         var database = mock(DatabaseConfigService.class);
         var service = new AdminBtnConfigService(database,

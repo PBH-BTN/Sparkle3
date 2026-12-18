@@ -5,7 +5,7 @@ import java.util.List;
 /** Every legacy BTN field has exactly one admin editor. Configuration keys stay unchanged. */
 public final class AdminBtnConfigGroups {
     public static final List<String> GROUPS = List.of("communication", "reporting", "rule-delivery",
-            "reporting-risk", "query", "ranking", "ip-warning", "measure", "security",
+            "reporting-risk", "query", "ranking", "measure", "security",
             "auto-accounts", "retention", "maintenance", "points-timezone", "mail-identities", "cache");
 
     private AdminBtnConfigGroups() {
@@ -28,7 +28,7 @@ public final class AdminBtnConfigGroups {
             case "ruleIpDenylist", "ruleIpAllowlist", "ruleIpPermissivelist", "rulePeerIdentity" -> "rule-delivery";
             case "queryIp", "queryIpStatistics" -> "query";
             case "rankingWeights" -> "ranking";
-            case "userIpWarning" -> "ip-warning";
+            case "userIpWarning" -> "reporting-risk";
             case "measure", "measurePrefix" -> "measure";
             case "security", "captchaPow" -> "security";
             case "userappAutoAccount" -> "auto-accounts";

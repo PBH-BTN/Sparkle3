@@ -77,7 +77,7 @@ public class AdminBtnConfigController {
     @GetMapping("/groups/{group}")
     public BtnConfigView getGroup(
             @Parameter(description = "BTN configuration group. Supported IDs are communication, reporting, rule-delivery, "
-                    + "reporting-risk, query, ranking, ip-warning, measure, security, auto-accounts, "
+                    + "reporting-risk, query, ranking, measure, security, auto-accounts, "
                     + "retention, maintenance, points-timezone, mail-identities, cache.", required = true)
             @PathVariable String group
     ) throws BusinessException {
@@ -102,7 +102,7 @@ public class AdminBtnConfigController {
     @PutMapping("/groups/{group}")
     public BtnConfigView updateGroup(
             @Parameter(description = "BTN configuration group. Supported IDs are communication, reporting, rule-delivery, "
-                    + "reporting-risk, query, ranking, ip-warning, measure, security, auto-accounts, "
+                    + "reporting-risk, query, ranking, measure, security, auto-accounts, "
                     + "retention, maintenance, points-timezone, mail-identities, cache.", required = true)
             @PathVariable String group,
             @io.swagger.v3.oas.annotations.parameters.RequestBody(
