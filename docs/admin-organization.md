@@ -47,15 +47,15 @@ BTN 行为配置、客户端特征收集、用户应用、版本提醒和用户�
 | `content-moderation` | 内容 → 词语过滤，地址不变 |
 | `ai-moderation` | 内容 → AI 审核设置；评论策略到内容 → `comment-policy`，审核队列和重试到 `moderation-queue` |
 | `ip-query-comments` | 内容 → 评论管理，地址不变 |
-| `btn` | 兼容跳转到 `btn/communication`；全部字段分配到下述 15 个表单 |
-| `modules` | BTN → 自动分析；业务参数留在本页，计划和任务启停跳转任务中心 |
+| `btn` | 兼容跳转到 `btn/communication`；全部字段分配到下述 14 个表单 |
+| `modules` | BTN → 自动分析；业务参数留在本页（BTN Bypass 冲突预警与 BTN 应用归属地风控归入 BTN → 上报风控设置），计划和任务启停跳转任务中心 |
 | `rules` | BTN → 规则管理，保留手动规则和管理员专属 GeoIP 页签 |
 | `exports` | 全局 → 导出设置，地址不变 |
 | `database-config` | 站长 → 高级配置，已知配置优先跳转业务编辑器 |
 | `user-contact-emails` | 站长 → 用户邮件审计，地址不变 |
 | `storage` | 站长 → 数据与存储，数据库维护；生涯去重保留期在 BTN → 上报数据保留 |
 
-额外兼容入口：`/admin/afdian` → `/admin/membership-providers`；`/admin/geoip-city-blacklist` → `/admin/rules?tab=geoip`。
+额外兼容入口：`/admin/afdian` → `/admin/membership-providers`；`/admin/geoip-city-blacklist` → `/admin/rules?tab=geoip`；`/admin/btn/ip-warning` → `/admin/btn/reporting-risk`。
 
 ## 原运行设置
 
@@ -80,13 +80,12 @@ BTN 行为配置、客户端特征收集、用户应用、版本提醒和用户�
 | `communication` | BTN：协议、重新配置与服务路由 |
 | `reporting` | BTN：封禁、种群和心跳上报 |
 | `rule-delivery` | BTN：规则下发接口与拉取参数 |
-| `reporting-risk` | BTN：重复封禁、重传停用、上报量阈值与停用邮件模板 |
+| `reporting-risk` | BTN：重复封禁、重传停用、上报量阈值、停用邮件模板、用户 IP 告警，以及 BTN Bypass 冲突预警与 BTN 应用归属地风控业务设置 |
 | `query` | BTN：IP 查询、评论计数、限流与查询窗口 |
 | `ranking` | BTN：排行榜计算权重 |
 | `security` | BTN：PoW 与上传安全 |
 | `points-timezone` | 全局：积分时区 |
 | `auto-accounts` | BTN：自动账户 |
-| `ip-warning` | BTN：用户 IP 告警 |
 | `measure` | BTN：网络测量状态。当前版本无测量任务，历史地址展示状态说明。 |
 | `mail-identities` | BTN：系统与用户邮件发件身份 |
 | `retention` | BTN：封禁记录全局 TimescaleDB 保留策略、封禁/种群自定义 AND/OR 条件保留规则、种群与心跳保留、清理计划与分段删除参数 |
