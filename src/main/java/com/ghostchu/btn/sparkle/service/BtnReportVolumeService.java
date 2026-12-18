@@ -4,6 +4,7 @@ import com.ghostchu.btn.sparkle.constants.NotificationCategory;
 import com.ghostchu.btn.sparkle.entity.User;
 import com.ghostchu.btn.sparkle.entity.Userapp;
 import com.ghostchu.btn.sparkle.exception.BusinessException;
+import com.ghostchu.btn.sparkle.mapper.UserAppsHeartbeatMapper;
 import com.ghostchu.btn.sparkle.security.AdminPolicy;
 import com.ghostchu.btn.sparkle.service.btn.BtnRuntimeConfigService;
 import com.ghostchu.btn.sparkle.service.tasks.MonitoredScheduledTask;
@@ -25,6 +26,9 @@ import org.springframework.transaction.support.TransactionTemplate;
 
 import java.time.Duration;
 import java.time.Instant;
+import java.time.OffsetDateTime;
+import java.time.ZoneOffset;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -37,6 +41,21 @@ public class BtnReportVolumeService {
     private static final int QUEUE_LIMIT = 100_000;
     private static final int DELIVERY_DELAY = 5_000;
     private static final int DELIVERY_BATCH_SIZE = 100;
+    private static final int HEARTBEAT_SCAN_DELAY = 300_000;
+    private static final int SCAN_BATCH_SIZE = 500;
+    private static final DefaultRedisScript<Long> QUEUE_HEARTBEATS = new DefaultRedisScript<>("""
+            local queued = 0
+            for i = 2, #KEYS do
+                if redis.call('EXISTS', KEYS[i]) == 0 then
+                    if redis.call('XLEN', KEYS[1]) >= tonumber(ARGV[4]) then return -1 end
+                    redis.call('XADD', KEYS[1], '*', 'application', ARGV[2*i+1], 'count', ARGV[2*i+2],
+                            'window', ARGV[1], 'threshold', ARGV[2], 'observed_at', ARGV[3], 'metric', 'unique_ips')
+                    redis.call('PSETEX', KEYS[i], ARGV[1], '1')
+                    queued = queued + 1
+                end
+            end
+            return queued
+            """, Long.class);
     private static final DefaultRedisScript<Long> COUNT_REPORT = counterScript();
     private static final DefaultRedisScript<Long> TRIM_DELIVERED = new DefaultRedisScript<>(
             "return redis.call('XTRIM', KEYS[1], 'MINID', ARGV[1]) + redis.call('XDEL', KEYS[1], ARGV[1])",
@@ -49,12 +68,14 @@ public class BtnReportVolumeService {
     private final UserMessageService messages;
     private final JdbcTemplate jdbc;
     private final TransactionTemplate transactions;
+    private final UserAppsHeartbeatMapper heartbeats;
     private final AtomicLong nextWarning = new AtomicLong();
 
     public BtnReportVolumeService(BtnRuntimeConfigService config,
                                   @Qualifier("stringStringRedisTemplate") RedisTemplate<String, String> redis,
                                   IUserappService apps, IUserService users, UserMessageService messages,
-                                  JdbcTemplate jdbc, PlatformTransactionManager transactionManager) {
+                                  JdbcTemplate jdbc, PlatformTransactionManager transactionManager,
+                                  UserAppsHeartbeatMapper heartbeats) {
         this.config = config;
         this.redis = redis;
         this.apps = apps;
@@ -62,6 +83,7 @@ public class BtnReportVolumeService {
         this.messages = messages;
         this.jdbc = jdbc;
         this.transactions = new TransactionTemplate(transactionManager);
+        this.heartbeats = heartbeats;
     }
 
     private static DefaultRedisScript<Long> counterScript() {
@@ -72,7 +94,7 @@ public class BtnReportVolumeService {
     }
 
     public void record(Module module, long appId, int rows) {
-        if (rows <= 0 || !config.booleanValue(module.section, "volumeRiskEnabled")
+        if (module == Module.HEARTBEAT || rows <= 0 || !config.booleanValue(module.section, "volumeRiskEnabled")
                 || config.text(module.section, "volumeRiskRecipientUids").isBlank()) {
             return;
         }
@@ -88,6 +110,55 @@ public class BtnReportVolumeService {
             }
         } catch (RuntimeException exception) {
             warn(exception.getClass().getSimpleName());
+        }
+    }
+
+    @Scheduled(fixedDelay = HEARTBEAT_SCAN_DELAY, initialDelay = HEARTBEAT_SCAN_DELAY)
+    @MonitoredScheduledTask(id = "btn-heartbeat-ip-scan", group = TaskGroup.MAINTENANCE,
+            nameKey = "admin.tasks.items.btn-heartbeat-ip-scan.name",
+            descriptionKey = "admin.tasks.items.btn-heartbeat-ip-scan.description",
+            scheduleType = TaskScheduleType.FIXED_DELAY, intervalMillis = HEARTBEAT_SCAN_DELAY,
+            initialDelayMillis = HEARTBEAT_SCAN_DELAY)
+    public void scanHeartbeatIps() {
+        Module module = Module.HEARTBEAT;
+        if (!config.booleanValue(module.section, "volumeRiskEnabled")
+                || config.text(module.section, "volumeRiskRecipientUids").isBlank()) {
+            MonitoredTaskOutcome.skipped("Heartbeat IP alerts disabled or no recipients configured");
+            return;
+        }
+        long window = config.reportingWindowMillis(module.section);
+        long threshold = config.longValue(module.section, "volumeRiskThreshold");
+        OffsetDateTime end = OffsetDateTime.now(ZoneOffset.UTC);
+        OffsetDateTime start = end.minus(Duration.ofMillis(window));
+        Long afterAppId = null;
+        boolean queued = false;
+        while (true) {
+            var batch = heartbeats.selectExcessiveHeartbeatIps(start, end, threshold, afterAppId, SCAN_BATCH_SIZE);
+            if (batch.isEmpty()) {
+                break;
+            }
+            var keys = new ArrayList<String>();
+            keys.add(module.stream());
+            var args = new ArrayList<>(List.of(Long.toString(window), Long.toString(threshold),
+                    Long.toString(end.toInstant().toEpochMilli()), Integer.toString(QUEUE_LIMIT)));
+            for (var row : batch) {
+                keys.add(module.prefix() + ":ips:" + row.appId() + ":" + window + ":" + threshold + ":cooldown");
+                args.add(Long.toString(row.appId()));
+                args.add(Long.toString(row.ipCount()));
+            }
+            Long result = redis.execute(QUEUE_HEARTBEATS, keys, args.toArray());
+            if (result == null || result < 0) {
+                MonitoredTaskOutcome.failure("Unable to queue heartbeat IP alerts");
+                return;
+            }
+            queued |= result > 0;
+            if (batch.size() < SCAN_BATCH_SIZE) {
+                break;
+            }
+            afterAppId = batch.getLast().appId();
+        }
+        if (!queued) {
+            MonitoredTaskOutcome.skipped("No new heartbeat IP alerts");
         }
     }
 
@@ -142,8 +213,11 @@ public class BtnReportVolumeService {
             return cursor;
         }
         var recipients = recipients(module);
-        if (!recipients.isEmpty()) {
-            var alerts = records.stream().map(record -> Alert.from(record.getValue())).toList();
+        // Advance past queued request-count alerts from older heartbeat producers without sending them.
+        var alerts = records.stream().map(record -> record.getValue())
+                .filter(fields -> module != Module.HEARTBEAT || "unique_ips".equals(fields.get("metric")))
+                .map(Alert::from).toList();
+        if (!recipients.isEmpty() && !alerts.isEmpty()) {
             var applications = apps.listByIds(alerts.stream().map(Alert::appId).distinct().toList()).stream()
                     .filter(app -> app.getDeleteAt() == null && !app.isSuspended())
                     .collect(Collectors.toMap(Userapp::getId, app -> app));
@@ -174,19 +248,26 @@ public class BtnReportVolumeService {
     }
 
     private void send(Module module, Userapp app, Alert alert, long recipient) {
-        String content = """
+        boolean heartbeat = module == Module.HEARTBEAT;
+        String summary = heartbeat ? """
+                此 BTN 应用在汇报窗口内的心跳来源 IP 数超过设定阈值。每个 IP 只计一次。
+                This BTN application exceeded the threshold for unique heartbeat IPs within one reporting window.
+                """ : """
                 此 BTN 应用在一个汇报窗口内的条目数超过设定阈值。请核查上报频率和数据量。
                 This BTN application exceeded the configured entry count within one reporting window. Review its reporting frequency and volume.
+                """;
+        String countLabel = heartbeat ? "唯一 IP 数 / Unique IPs" : "窗口内条目数（至少）/ Entries within window (at least)";
+        String content = summary + """
 
                 上报模块 / Reporting module：%s
                 AppId：%s
                 应用主键 ID / Application record ID：%d
                 用户 UID / User UID：%d
-                窗口内条目数（至少）/ Entries within window (at least)：%d
+                %s：%d
                 阈值 / Threshold：%d
                 汇报窗口 / Reporting window：%s
                 发现时间 / Detected at：%s
-                """.formatted(module.label, app.getAppId(), app.getId(), app.getOwner(), alert.count(),
+                """.formatted(module.label, app.getAppId(), app.getId(), app.getOwner(), countLabel, alert.count(),
                 alert.threshold(), Duration.ofMillis(alert.window()), Instant.ofEpochMilli(alert.observedAt()));
         try {
             if (!messages.publishSystemToUser(recipient, NotificationCategory.ACCOUNT_SECURITY,

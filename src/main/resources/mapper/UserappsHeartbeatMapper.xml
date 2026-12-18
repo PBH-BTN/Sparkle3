@@ -12,6 +12,21 @@
         LIMIT 1
     </select>
 
+    <select id="selectExcessiveHeartbeatIps"
+            resultType="com.ghostchu.btn.sparkle.mapper.UserAppsHeartbeatMapper$HeartbeatIpCount">
+        <!-- The unique (userapp_id, ip) index guarantees one row per address. -->
+        SELECT userapp_id AS app_id, COUNT(*) AS ip_count
+        FROM userapps_heartbeat
+        WHERE last_seen_at BETWEEN #{startAt} AND #{endAt}
+        <if test="afterAppId != null">
+          AND userapp_id &gt; #{afterAppId}
+        </if>
+        GROUP BY userapp_id
+        HAVING COUNT(*) &gt; #{threshold}
+        ORDER BY userapp_id
+        LIMIT #{limit}
+    </select>
+
     <sql id="matchingHeartbeats">
         FROM userapps_heartbeat h
         JOIN userapp a ON a.id = h.userapp_id

@@ -71,7 +71,8 @@ class PingSuspendedApplicationTest {
         var volume = mock(BtnReportVolumeService.class);
         var heartbeatService = mock(IUserappsHeartbeatService.class);
         setField(heartbeat, "heartbeatService", heartbeatService);
-        for (var controller : List.of(heartbeat, bans, swarm)) {
+        setField(heartbeat, "configService", settings);
+        for (var controller : List.of(bans, swarm)) {
             setField(controller, "configService", settings);
             setField(controller, "reportVolume", volume);
         }

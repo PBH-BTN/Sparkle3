@@ -29,6 +29,7 @@ import com.ghostchu.btn.sparkle.mapper.SupporterRoleMapper;
 import com.ghostchu.btn.sparkle.mapper.UserAccountDeletionRequestMapper;
 import com.ghostchu.btn.sparkle.mapper.UserApiTokenMapper;
 import com.ghostchu.btn.sparkle.mapper.UserMapper;
+import com.ghostchu.btn.sparkle.mapper.UserAppsHeartbeatMapper;
 import com.ghostchu.btn.sparkle.mapper.UserMessageMapper;
 import com.ghostchu.btn.sparkle.mapper.UserappMapper;
 import com.ghostchu.btn.sparkle.service.AdminSuspensionService;
@@ -97,6 +98,7 @@ import java.time.LocalDate;
 import java.time.ZoneOffset;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.Callable;
 import java.util.concurrent.Executors;
@@ -670,7 +672,7 @@ class FlywayMigrationIntegrationTest {
 
     @Test
     @EnabledIfEnvironmentVariable(named = "SPARKLE_BTN_VOLUME_TEST_REDIS_PORT", matches = "[0-9]+")
-    void btnReportVolumeCountsByModuleAndCheckpointsInboxDelivery() {
+    void btnReportVolumeCountsByModuleAndCheckpointsInboxDelivery() throws Exception {
         configureFlyway().dataSource(url, username, password).load().migrate();
         var redisConfig = new RedisStandaloneConfiguration("127.0.0.1",
                 Integer.parseInt(System.getenv("SPARKLE_BTN_VOLUME_TEST_REDIS_PORT")));
@@ -711,19 +713,47 @@ class FlywayMigrationIntegrationTest {
             when(preferences.preference(10L, NotificationCategory.ACCOUNT_SECURITY)).thenReturn(enabled);
             when(preferences.preference(11L, NotificationCategory.ACCOUNT_SECURITY))
                     .thenThrow(new IllegalStateException("Simulated delivery failure")).thenReturn(enabled);
+            var configuration = new Configuration(new Environment("heartbeat-alerts",
+                    new SpringManagedTransactionFactory(), dataSource));
+            configuration.getTypeHandlerRegistry().register(InetAddressTypeHandler.class);
+            String resource = "mapper/UserappsHeartbeatMapper.xml";
+            try (var input = getClass().getResourceAsStream("/" + resource)) {
+                new XMLMapperBuilder(input, configuration, resource, configuration.getSqlFragments()).parse();
+            }
+            var session = new SqlSessionTemplate(new SqlSessionFactoryBuilder().build(configuration));
             var risk = new BtnReportVolumeService(btn, redis, apps, users, messageService(dataSource, users, preferences),
-                    jdbc, new DataSourceTransactionManager(dataSource));
+                    jdbc, new DataSourceTransactionManager(dataSource), session.getMapper(UserAppsHeartbeatMapper.class));
 
-            risk.record(Module.HEARTBEAT, 21, 2);
+            jdbc.update("""
+                    INSERT INTO userapps_heartbeat (userapp_id, ip, first_seen_at, last_seen_at) VALUES
+                    (21, '192.0.2.1', now() - interval '1 day', now()),
+                    (21, '192.0.2.2', now(), now()),
+                    (21, '192.0.2.3', now() - interval '2 minutes', now() - interval '2 minutes'),
+                    (22, '192.0.2.1', now(), now())
+                    """);
+            String stream = "sparkle:{btn-report-volume:heartbeat}:alerts";
+            redis.opsForStream().add(stream, Map.of("application", "21", "count", "31",
+                    "threshold", "30", "window", "60000", "observed_at", "1000"));
+            risk.scanHeartbeatIps();
+            assertEquals(1L, redis.opsForStream().size(stream));
             risk.record(Module.BAN_HISTORY, 21, 4);
             risk.record(Module.SWARM, 21, 100);
             risk.deliver();
             assertEquals(0, jdbc.queryForObject("SELECT count(*) FROM user_messages", Integer.class));
-            risk.record(Module.HEARTBEAT, 21, 1);
-            risk.record(Module.HEARTBEAT, 21, 1);
+            String checkpoint = jdbc.queryForObject(
+                    "SELECT stream_id FROM btn_report_volume_cursors WHERE module='heartbeat'", String.class);
+            jdbc.update("""
+                    INSERT INTO userapps_heartbeat (userapp_id, ip, first_seen_at, last_seen_at)
+                    VALUES (21, '2001:db8::1', now(), now())
+                    """);
+            risk.scanHeartbeatIps();
+            risk.scanHeartbeatIps();
+            assertEquals(1L, redis.opsForStream().size(stream));
             risk.deliver();
             assertEquals(0, jdbc.queryForObject("SELECT count(*) FROM user_messages", Integer.class));
-            assertEquals(0, jdbc.queryForObject("SELECT count(*) FROM btn_report_volume_cursors", Integer.class));
+            assertEquals(1L, redis.opsForStream().size(stream));
+            assertEquals(checkpoint, jdbc.queryForObject(
+                    "SELECT stream_id FROM btn_report_volume_cursors WHERE module='heartbeat'", String.class));
             risk.deliver();
             risk.record(Module.BAN_HISTORY, 21, 4);
             risk.deliver();
@@ -743,6 +773,7 @@ class FlywayMigrationIntegrationTest {
                     """, Long.class));
             var bodies = jdbc.queryForList("SELECT content FROM user_messages WHERE recipient_user_id=10 ORDER BY id", String.class);
             assertTrue(bodies.get(0).contains("Heartbeat") && bodies.get(0).contains("PT1M"));
+            assertTrue(bodies.get(0).contains("Unique IPs：3"));
             assertTrue(bodies.get(1).contains("Ban History") && bodies.get(1).contains("PT1M30S"));
             String swarmBody = jdbc.queryForObject("""
                     SELECT content FROM user_messages WHERE recipient_user_id=11 ORDER BY id DESC LIMIT 1
