@@ -210,6 +210,19 @@ public final class IPDB implements AutoCloseable {
     public record WorldCityEntry(long id, String name, String countryIso) {
     }
 
+    public String catalogFingerprint() {
+        return "city:" + fileFingerprint(mmdbCityFile)
+                + "|asn:" + fileFingerprint(mmdbASNFile)
+                + "|geocn:" + fileFingerprint(mmdbGeoCNFile);
+    }
+
+    private static String fileFingerprint(File file) {
+        if (file == null || !file.exists()) {
+            return "missing";
+        }
+        return file.length() + ":" + file.lastModified();
+    }
+
     public static final class GeoCnCatalogRow {
         private final String isp;
         private final String type;
@@ -351,6 +364,13 @@ public final class IPDB implements AutoCloseable {
     }
 
     public void collectAsnCatalog(Map<Long, String> asnOrganizations) throws IOException {
+        collectAsnCatalog(asnOrganizations, null);
+    }
+
+    public void collectAsnCatalog(
+            Map<Long, String> asnOrganizations,
+            Map<Long, Integer> asnNetworkCounts
+    ) throws IOException {
         if (mmdbASNFile == null || !mmdbASNFile.exists()) {
             log.warn("GeoIP ASN MMDB file does not exist: {}", mmdbASNFile);
             return;
@@ -369,6 +389,9 @@ public final class IPDB implements AutoCloseable {
                 if (row.number != null && row.number > 0L
                         && row.organization != null && !row.organization.isBlank()) {
                     asnOrganizations.putIfAbsent(row.number, row.organization.trim());
+                    if (asnNetworkCounts != null) {
+                        asnNetworkCounts.merge(row.number, 1, Integer::sum);
+                    }
                 }
             }
         } catch (InvalidNetworkException exception) {

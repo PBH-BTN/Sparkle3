@@ -40,16 +40,18 @@ public class GeoIpOptionsController {
     @GetMapping("/asns")
     @Operation(
             summary = "Search ASN options",
-            description = "Searches autonomous system numbers and organization names indexed from MaxMind GeoLite2-ASN."
+            description = "Searches autonomous system numbers and organization names indexed from MaxMind GeoLite2-ASN, ordered by network coverage."
     )
     @ApiResponse(responseCode = "200", description = "OK", useReturnTypeSchema = true)
     public List<GeoIpCatalogService.AsnOption> searchAsns(
             @Parameter(description = "Optional ASN number (with or without AS prefix) or organization substring.")
             @RequestParam(required = false) String q,
-            @Parameter(description = "Maximum number of results (1-100).")
-            @RequestParam(defaultValue = "50") int limit
+            @Parameter(description = "Zero-based pagination offset.")
+            @RequestParam(defaultValue = "0") int offset,
+            @Parameter(description = "Maximum number of results (1-500).")
+            @RequestParam(defaultValue = "200") int limit
     ) {
-        return catalogService.searchAsns(q, limit);
+        return catalogService.searchAsns(q, offset, limit);
     }
 
     @GetMapping("/cities")

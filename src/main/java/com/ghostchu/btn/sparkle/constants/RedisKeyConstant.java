@@ -55,7 +55,15 @@ public enum RedisKeyConstant {
     STATS_TORRENT_14DAYS("sparkle:stats:torrent:14days"),
     STATS_TORRENT_7DAYS("sparkle:stats:torrent:7days"),
     STATS_TORRENT_24HOURS("sparkle:stats:torrent:24hours"),
-    ADMIN_USER_IP_HEARTBEAT_WARNING_LIST("sparkle:admin:user:ip_heartbeat_warning_list");
+    ADMIN_USER_IP_HEARTBEAT_WARNING_LIST("sparkle:admin:user:ip_heartbeat_warning_list"),
+    GEOIP_CATALOG_FINGERPRINT("sparkle:geoip:catalog:v1:fingerprint"),
+    GEOIP_CATALOG_COUNTRIES("sparkle:geoip:catalog:v1:countries"),
+    GEOIP_CATALOG_ISPS("sparkle:geoip:catalog:v1:isps"),
+    GEOIP_CATALOG_NET_TYPES("sparkle:geoip:catalog:v1:net_types"),
+    GEOIP_CATALOG_ASN_ORG("sparkle:geoip:catalog:v1:asn_org"),
+    GEOIP_CATALOG_ASN_RANKED("sparkle:geoip:catalog:v1:asn_ranked"),
+    GEOIP_CATALOG_WORLD_CITY("sparkle:geoip:catalog:v1:world_city"),
+    GEOIP_CATALOG_WORLD_CITY_COUNTRY_PREFIX("sparkle:geoip:catalog:v1:world_cities:");
 
     private final String key;
 
