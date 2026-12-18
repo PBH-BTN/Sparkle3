@@ -206,9 +206,22 @@ sparkle:
       random-initial-delay: 600000
       interval: 10800000
     heartbeat:
+      volume-risk-lookback-ms: 86400000
       volume-risk-enabled: false
       volume-risk-threshold: 10
       volume-risk-recipient-uids: ""
+      volume-risk-auto-ban-enabled: false
+      volume-risk-ban-duration-ms: 86400000
+      volume-risk-ban-subject: "BTN 应用已暂停上报 / BTN submissions suspended"
+      volume-risk-ban-body: |-
+        你的 BTN 应用 {{appId}} 在最近 {{lookback}} 内有 {{ipCount}} 个不同的心跳来源 IP，超过了 {{threshold}} 个 IP 的限制。
+        该应用已暂停上报，将于 {{unbanAt}} 自动恢复。请检查是否有多台设备共用该应用的凭据。
+
+        Your BTN app {{appId}} sent heartbeats from {{ipCount}} unique IPs in the last {{lookback}}, exceeding the limit of {{threshold}}.
+        Submissions are paused until {{unbanAt}}. Check whether multiple devices share this app’s credentials.
+
+        心跳来源 IP（最多 30 个）/ Heartbeat IPs (up to 30)
+        {{ipList}}
       pow-captcha: true
       endpoint: "{rooturl}/ping/heartbeat"
       random-initial-delay: 3000

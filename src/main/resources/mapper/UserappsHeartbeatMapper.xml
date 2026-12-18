@@ -12,19 +12,66 @@
         LIMIT 1
     </select>
 
-    <select id="selectExcessiveHeartbeatIps"
+    <select id="scanExcessiveHeartbeatIps" affectData="true" flushCache="true" useCache="false"
             resultType="com.ghostchu.btn.sparkle.mapper.UserAppsHeartbeatMapper$HeartbeatIpCount">
         <!-- The unique (userapp_id, ip) index guarantees one row per address. -->
-        SELECT userapp_id AS app_id, COUNT(*) AS ip_count
-        FROM userapps_heartbeat
-        WHERE last_seen_at BETWEEN #{startAt} AND #{endAt}
-        <if test="afterAppId != null">
-          AND userapp_id &gt; #{afterAppId}
-        </if>
-        GROUP BY userapp_id
-        HAVING COUNT(*) &gt; #{threshold}
-        ORDER BY userapp_id
-        LIMIT #{limit}
+        WITH excessive AS (
+            SELECT userapp_id AS app_id, COUNT(*) AS ip_count, MAX(last_seen_at) AS latest
+            FROM userapps_heartbeat
+            WHERE last_seen_at BETWEEN #{startAt} AND #{endAt}
+            <if test="afterAppId != null">
+              AND userapp_id &gt; #{afterAppId}
+            </if>
+            GROUP BY userapp_id
+            HAVING COUNT(*) &gt; #{threshold}
+        ), candidates AS MATERIALIZED (
+            SELECT e.app_id, e.ip_count, a.app_id AS application, a.owner
+            FROM excessive e JOIN userapp a ON a.id = e.app_id
+            <if test="banDurationMs > 0">JOIN "user" u ON u.id = a.owner</if>
+            WHERE a.delete_at IS NULL AND (a.banned_at IS NULL OR a.unban_at &lt;= CURRENT_TIMESTAMP)
+            <if test="banDurationMs > 0">
+              AND NOT EXISTS (
+                  SELECT 1 FROM heartbeat_ip_suspensions prior
+                  WHERE prior.app_id = e.app_id AND prior.suspended_at &gt;= e.latest
+              )
+            </if>
+            ORDER BY e.app_id
+            LIMIT #{limit}
+            <if test="banDurationMs > 0">
+                FOR UPDATE OF a SKIP LOCKED
+                FOR KEY SHARE OF u SKIP LOCKED
+            </if>
+        )
+        <choose>
+            <when test="banDurationMs > 0">
+                , suspended AS (
+                    UPDATE userapp a
+                    SET banned_at = CURRENT_TIMESTAMP,
+                        unban_at = CURRENT_TIMESTAMP + #{banDurationMs} * INTERVAL '1 millisecond',
+                        banned_reason = '心跳来源 IP 数超限 / Heartbeat IP limit exceeded'
+                    FROM candidates c WHERE a.id = c.app_id
+                    RETURNING a.id, a.banned_at, a.unban_at, c.ip_count
+                ), recorded AS (
+                    INSERT INTO heartbeat_ip_suspensions (app_id, suspended_at, unban_at, lookback_ms, ip_count, ip_limit)
+                    SELECT id, banned_at, unban_at, #{lookbackMs}, ip_count, #{threshold} FROM suspended
+                    RETURNING app_id, ip_count, suspended_at, unban_at
+                )
+                SELECT r.app_id, r.ip_count, c.application, c.owner, r.suspended_at, r.unban_at,
+                       (SELECT string_agg(host(sample.ip), ', ' ORDER BY sample.ip)
+                        FROM (
+                            SELECT h.ip
+                            FROM userapps_heartbeat h
+                            WHERE h.userapp_id = r.app_id AND h.last_seen_at BETWEEN #{startAt} AND #{endAt}
+                            ORDER BY h.ip LIMIT 30
+                        ) sample) AS ip_list
+                FROM recorded r JOIN candidates c ON c.app_id = r.app_id ORDER BY r.app_id
+            </when>
+            <otherwise>
+                SELECT app_id, ip_count, application, owner, NULL::timestamptz AS suspended_at,
+                       NULL::timestamptz AS unban_at, NULL::text AS ip_list
+                FROM candidates ORDER BY app_id
+            </otherwise>
+        </choose>
     </select>
 
     <sql id="matchingHeartbeats">

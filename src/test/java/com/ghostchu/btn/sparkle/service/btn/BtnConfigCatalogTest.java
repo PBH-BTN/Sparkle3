@@ -20,7 +20,10 @@ class BtnConfigCatalogTest {
                 .filter(key -> key.startsWith("sparkle.ping."))
                 .collect(java.util.stream.Collectors.toSet());
 
-        assertEquals(65, keys.size());
+        assertEquals(70, keys.size());
+        assertEquals("86400000", BtnConfigCatalog.definition("sparkle.ping.heartbeat.volume-risk-lookback-ms").defaultValue());
+        assertEquals("false", BtnConfigCatalog.definition("sparkle.ping.heartbeat.volume-risk-auto-ban-enabled").defaultValue());
+        assertEquals("86400000", BtnConfigCatalog.definition("sparkle.ping.heartbeat.volume-risk-ban-duration-ms").defaultValue());
         assertTrue(keys.contains("sparkle.ping.sync-banhistory.data-retention-cron"));
         assertTrue(keys.contains("sparkle.ping.reconfigure.random-initial-delay"));
         assertTrue(keys.contains("sparkle.ping.rule-ip-allowlist.pow-captcha"));
@@ -47,7 +50,8 @@ class BtnConfigCatalogTest {
                 if (name.startsWith("sparkle.ping.")) {
                     yamlKeys.add(name);
                 }
-                if (name.startsWith("sparkle.ping.sync-banhistory.replay-suspension.")) {
+                if (name.startsWith("sparkle.ping.sync-banhistory.replay-suspension.")
+                        || name.startsWith("sparkle.ping.heartbeat.volume-risk-")) {
                     assertEquals(BtnConfigCatalog.definition(name).defaultValue(), String.valueOf(source.getProperty(name)));
                 }
             }

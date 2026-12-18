@@ -21,11 +21,13 @@ public interface UserAppsHeartbeatMapper extends BaseMapper<UserappsHeartbeat> {
 
     int upsert(UserappsHeartbeat userappsHeartbeat);
 
-    record HeartbeatIpCount(long appId, long ipCount) {}
+    record HeartbeatIpCount(long appId, long ipCount, String application, long owner,
+                            OffsetDateTime suspendedAt, OffsetDateTime unbanAt, String ipList) {}
 
-    List<HeartbeatIpCount> selectExcessiveHeartbeatIps(
+    List<HeartbeatIpCount> scanExcessiveHeartbeatIps(
             @Param("startAt") OffsetDateTime startAt, @Param("endAt") OffsetDateTime endAt,
-            @Param("threshold") long threshold, @Param("afterAppId") Long afterAppId, @Param("limit") int limit);
+            @Param("threshold") long threshold, @Param("afterAppId") Long afterAppId, @Param("limit") int limit,
+            @Param("lookbackMs") long lookbackMs, @Param("banDurationMs") long banDurationMs);
 
     User selectLatestUserInScope(@Param("peerIp") String peerIp, @Param("after") OffsetDateTime after);
 

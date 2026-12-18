@@ -350,7 +350,21 @@ public final class BtnConfigCatalog {
             Definition.cron("heartbeat", "cleanupCron", "0 0 0 * * *"),
             Definition.bool("heartbeat", "volumeRiskEnabled", false),
             Definition.integer("heartbeat", "volumeRiskThreshold", 10, 1, 10_000_000),
+            Definition.integer("heartbeat", "volumeRiskLookbackMs", 86_400_000, 1, 31_536_000_000L),
             Definition.list("heartbeat", "volumeRiskRecipientUids", ""),
+            Definition.bool("heartbeat", "volumeRiskAutoBanEnabled", false),
+            Definition.integer("heartbeat", "volumeRiskBanDurationMs", 86_400_000, 1, 31_536_000_000L),
+            Definition.freeText("heartbeat", "volumeRiskBanSubject", "BTN 应用已暂停上报 / BTN submissions suspended"),
+            Definition.freeText("heartbeat", "volumeRiskBanBody", """
+                    你的 BTN 应用 {{appId}} 在最近 {{lookback}} 内有 {{ipCount}} 个不同的心跳来源 IP，超过了 {{threshold}} 个 IP 的限制。
+                    该应用已暂停上报，将于 {{unbanAt}} 自动恢复。请检查是否有多台设备共用该应用的凭据。
+
+                    Your BTN app {{appId}} sent heartbeats from {{ipCount}} unique IPs in the last {{lookback}}, exceeding the limit of {{threshold}}.
+                    Submissions are paused until {{unbanAt}}. Check whether multiple devices share this app’s credentials.
+
+                    心跳来源 IP（最多 30 个）/ Heartbeat IPs (up to 30)
+                    {{ipList}}
+                    """.stripTrailing()),
 
 
             Definition.text("queryIp", "endpoint", "{rooturl}/ping/queryIp"),
