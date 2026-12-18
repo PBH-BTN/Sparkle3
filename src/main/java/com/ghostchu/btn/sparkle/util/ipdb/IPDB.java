@@ -175,7 +175,7 @@ public final class IPDB implements AutoCloseable {
                 var networks = reader.networks(Map.class);
                 while (networks.hasNext()) {
                     var record = networks.next();
-                    Map<String, Object> data = record.getData();
+                    Map<String, Object> data = record.data();
                     if (data == null) {
                         continue;
                     }
@@ -195,7 +195,7 @@ public final class IPDB implements AutoCloseable {
                             collectNames(asMap(data.get("city")).get("names"))
                     );
                     consumer.accept(new GeoNetworkRecord(
-                            record.getNetwork(),
+                            record.network(),
                             countryIso,
                             Set.copyOf(provinceNames),
                             Set.copyOf(cityNames)
@@ -240,7 +240,7 @@ public final class IPDB implements AutoCloseable {
             var networks = reader.networks(Map.class);
             while (networks.hasNext()) {
                 var record = networks.next();
-                Map<String, Object> data = record.getData();
+                Map<String, Object> data = record.data();
                 if (data == null) {
                     continue;
                 }
@@ -285,7 +285,7 @@ public final class IPDB implements AutoCloseable {
             var networks = reader.networks(Map.class);
             while (networks.hasNext()) {
                 var record = networks.next();
-                Map<String, Object> data = record.getData();
+                Map<String, Object> data = record.data();
                 if (data == null) {
                     continue;
                 }
@@ -441,8 +441,8 @@ public final class IPDB implements AutoCloseable {
             IPGeoData.ASData asData = new IPGeoData.ASData();
             AsnResponse asnResponse = mmdbASN.asn(address);
             IPGeoData.ASData.ASNetwork network = new IPGeoData.ASData.ASNetwork();
-            network.setPrefixLength(asnResponse.getNetwork().getPrefixLength());
-            network.setIpAddress(asnResponse.getNetwork().getNetworkAddress().getHostAddress());
+            network.setPrefixLength(asnResponse.network().prefixLength());
+            network.setIpAddress(asnResponse.network().networkAddress().getHostAddress());
             asData.setNumber(asnResponse.getAutonomousSystemNumber());
             asData.setOrganization(asnResponse.getAutonomousSystemOrganization());
             asData.setIpAddress(asnResponse.getIpAddress());

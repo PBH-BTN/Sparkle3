@@ -87,12 +87,12 @@ public class GeoCN1 implements AutoCloseable {
             var networks = reader.networks(CNLookupResult.class);
             while (networks.hasNext()) {
                 var record = networks.next();
-                var data = record.getData();
+                var data = record.data();
                 if (data == null) {
                     continue;
                 }
                 consumer.accept(new GeoNetworkRecord(
-                        record.getNetwork(),
+                        record.network(),
                         "CN",
                         names(data.getProvince()),
                         names(data.getCity())
@@ -108,7 +108,7 @@ public class GeoCN1 implements AutoCloseable {
             var networks = reader.networks(CNLookupResult.class);
             while (networks.hasNext()) {
                 var record = networks.next();
-                var data = record.getData();
+                var data = record.data();
                 if (data == null) {
                     continue;
                 }

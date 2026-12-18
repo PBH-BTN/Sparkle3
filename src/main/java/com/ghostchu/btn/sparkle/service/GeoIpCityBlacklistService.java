@@ -361,7 +361,7 @@ public class GeoIpCityBlacklistService
             if (!matches(entry, record)) {
                 continue;
             }
-            boolean isIpv4 = record.network().getNetworkAddress() instanceof Inet4Address;
+            boolean isIpv4 = record.network().networkAddress() instanceof Inet4Address;
             (isIpv4 ? ipv4 : ipv6)
                     .get(entry.getId())
                     .add(network);

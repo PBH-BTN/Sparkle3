@@ -35,8 +35,8 @@ public class GeoCN2 implements AutoCloseable {
     @Nullable
     public IPGeoData query(InetAddress address) throws IOException {
         var record = this.reader.getRecord(address, Map.class);
-        var network = record.getNetwork();
-        var dataMap = record.getData();
+        var network = record.network();
+        var dataMap = record.data();
         if (dataMap == null) return null;
         if (!dataMap.containsKey("division_code") && dataMap.containsKey("province")) {
             throw new IllegalStateException("This is a GeoCN (revision 1) but parsing with GeoCN Reader (revision 2)");
@@ -71,8 +71,8 @@ public class GeoCN2 implements AutoCloseable {
                 (String) dataMap.get("type")
         );
         var asNetworkData = new IPGeoData.ASData.ASNetwork(
-                network.getNetworkAddress().getHostAddress(),
-                network.getPrefixLength()
+                network.networkAddress().getHostAddress(),
+                network.prefixLength()
         );
         geoData.setNetwork(networkData);
         geoData.setAs(new IPGeoData.ASData(null, null, null, asNetworkData));
@@ -84,7 +84,7 @@ public class GeoCN2 implements AutoCloseable {
             var networks = reader.networks(Map.class);
             while (networks.hasNext()) {
                 var record = networks.next();
-                Map<?, ?> dataMap = record.getData();
+                Map<?, ?> dataMap = record.data();
                 if (dataMap == null) {
                     continue;
                 }
@@ -101,7 +101,7 @@ public class GeoCN2 implements AutoCloseable {
                 String province = divisionData.size() >= 1 ? divisionData.get(0) : null;
                 String city = divisionData.size() >= 2 ? divisionData.get(1) : null;
                 consumer.accept(new GeoNetworkRecord(
-                        record.getNetwork(),
+                        record.network(),
                         "CN",
                         names(province),
                         names(city)
@@ -117,7 +117,7 @@ public class GeoCN2 implements AutoCloseable {
             var networks = reader.networks(Map.class);
             while (networks.hasNext()) {
                 var record = networks.next();
-                Map<?, ?> dataMap = record.getData();
+                Map<?, ?> dataMap = record.data();
                 if (dataMap == null) {
                     continue;
                 }

@@ -150,13 +150,13 @@ class PeerRecordSearchPostgresIntegrationTest {
             var page1 = service.querySwarmTracker(xlQuery, null, new Page<>(1, 1));
             assertEquals(2L, page1.getTotal());
             assertEquals(List.of(2L), page1.getRecords().stream().map(SwarmTracker::getId).toList());
-            assertEquals("US", page1.getRecords().getFirst().getPeerGeoip().getCountry().getIso());
+            assertEquals("US", page1.getRecords().getFirst().getPeerGeoip().getCountry());
             assertEquals("192.0.2.2", page1.getRecords().getFirst().getPeerIp().getHostAddress());
 
             var page2 = service.querySwarmTracker(xlQuery, null, new Page<>(2, 1));
             assertEquals(2L, page2.getTotal());
             assertEquals(List.of(1L), page2.getRecords().stream().map(SwarmTracker::getId).toList());
-            assertEquals("CN", page2.getRecords().getFirst().getPeerGeoip().getCountry().getIso());
+            assertEquals("CN", page2.getRecords().getFirst().getPeerGeoip().getCountry());
 
             var literalWildcards = objectMapper.readValue("""
                     {"peerId":"A%B_\\\\!","peerIdMatchMode":"PREFIX"}
