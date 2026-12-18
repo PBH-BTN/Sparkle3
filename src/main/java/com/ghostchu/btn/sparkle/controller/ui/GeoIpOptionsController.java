@@ -29,6 +29,7 @@ public class GeoIpOptionsController {
     @ApiResponse(responseCode = "200", description = "OK", useReturnTypeSchema = true)
     public GeoIpOptionsModels.FilterOptionsResponse options() {
         return new GeoIpOptionsModels.FilterOptionsResponse(
+                catalogService.isReady(),
                 catalogService.getCountries(),
                 catalogService.getCnDivisionTree(),
                 catalogService.getPrefilledIsps(),

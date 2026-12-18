@@ -11,6 +11,8 @@ public final class GeoIpOptionsModels {
 
     @Schema(description = "Static and prefilled dropdown options for GeoIP filtering.")
     public record FilterOptionsResponse(
+            @Schema(description = "Whether background indexing of all GeoIP MMDB catalogs has completed.")
+            boolean ready,
             @Schema(description = "Available countries/regions from MaxMind GeoLite2.")
             List<GeoIpCatalogService.CountryOption> countries,
             @Schema(description = "Structured China administrative division tree (province -> city -> district).")

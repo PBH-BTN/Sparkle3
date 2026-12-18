@@ -105,13 +105,12 @@ public class GeoIpCatalogService {
             Map<Long, String> asnOrganizations,
             List<AsnOption> asnOptions,
             List<String> geoCnIsps,
-            List<String> geoCnNetTypes,
-            List<String> searchableIsps
+            List<String> geoCnNetTypes
     ) {
         static MmdbCatalogSnapshot empty() {
             return new MmdbCatalogSnapshot(
                     Map.of(), List.of(), Map.of(), Map.of(),
-                    Map.of(), List.of(), List.of(), List.of(), List.of()
+                    Map.of(), List.of(), List.of(), List.of()
             );
         }
     }
@@ -122,6 +121,7 @@ public class GeoIpCatalogService {
     private final List<CnDivisionNode> cnDivisionTree;
     private final Map<Long, List<Long>> cnDivisionDescendants;
     private volatile MmdbCatalogSnapshot mmdbCatalog = MmdbCatalogSnapshot.empty();
+    private volatile boolean ready = false;
 
     @Autowired
     public GeoIpCatalogService(IPDBManager ipdbManager, TaskStatusService tasks) {
@@ -150,6 +150,11 @@ public class GeoIpCatalogService {
         this.cnDivisionTree = SHARED_CN_INDEX.tree();
         this.cnDivisionDescendants = SHARED_CN_INDEX.descendants();
         this.mmdbCatalog = compileSnapshot(countryNames, worldCities, asnOrganizations, geoCnIsps, geoCnNetTypes);
+        this.ready = true;
+    }
+
+    public boolean isReady() {
+        return ready;
     }
 
     public static List<Long> expandStaticCnDivisionCodes(long code) {
@@ -161,30 +166,73 @@ public class GeoIpCatalogService {
         try {
             IPDB ipdb = ipdbManager == null ? null : ipdbManager.getIpdb();
             if (ipdb == null) {
+                log.warn("GeoIP database is not available; catalog index skipped");
                 execution.skipped("GeoIP database unavailable");
                 return;
             }
-            long startMs = System.currentTimeMillis();
+            long totalStartMs = System.currentTimeMillis();
             Map<String, String> countries = new HashMap<>();
             Map<Long, IPDB.WorldCityEntry> cities = new HashMap<>();
             Map<Long, String> asns = new HashMap<>();
             Set<String> isps = new TreeSet<>();
             Set<String> netTypes = new TreeSet<>();
+            Exception firstError = null;
 
-            ipdb.collectWorldCityCatalog(countries, cities);
-            ipdb.collectAsnCatalog(asns);
-            ipdb.collectGeoCnCatalogValues(isps, netTypes);
+            // 1. GeoCN first (smallest database; makes ISP & netType available within milliseconds)
+            try {
+                long stepStart = System.currentTimeMillis();
+                ipdb.collectGeoCnCatalogValues(isps, netTypes);
+                this.mmdbCatalog = compileSnapshot(countries, cities, asns, isps, netTypes);
+                log.info("GeoCN catalog indexed in {} ms: {} ISPs, {} netTypes",
+                        System.currentTimeMillis() - stepStart, isps.size(), netTypes.size());
+            } catch (Exception exception) {
+                log.error("Unable to index GeoCN catalog", exception);
+                firstError = exception;
+            }
 
-            this.mmdbCatalog = compileSnapshot(countries, cities, asns, isps, netTypes);
+            // 2. GeoLite2-ASN second (makes ASN and searchable ISP options available quickly)
+            try {
+                long stepStart = System.currentTimeMillis();
+                ipdb.collectAsnCatalog(asns);
+                this.mmdbCatalog = compileSnapshot(countries, cities, asns, isps, netTypes);
+                log.info("GeoLite2-ASN catalog indexed in {} ms: {} ASNs",
+                        System.currentTimeMillis() - stepStart, asns.size());
+            } catch (Exception exception) {
+                log.error("Unable to index GeoLite2-ASN catalog", exception);
+                if (firstError == null) {
+                    firstError = exception;
+                }
+            }
+
+            // 3. GeoLite2-City last (largest database; populates countries and world cities)
+            try {
+                long stepStart = System.currentTimeMillis();
+                ipdb.collectWorldCityCatalog(countries, cities);
+                this.mmdbCatalog = compileSnapshot(countries, cities, asns, isps, netTypes);
+                log.info("GeoLite2-City catalog indexed in {} ms: {} countries, {} world cities",
+                        System.currentTimeMillis() - stepStart, countries.size(), cities.size());
+            } catch (Exception exception) {
+                log.error("Unable to index GeoLite2-City catalog", exception);
+                if (firstError == null) {
+                    firstError = exception;
+                }
+            }
+
             log.info(
-                    "GeoIP catalog indexed in {} ms: {} countries, {} world cities, {} ASNs, {} GeoCN ISPs, {} netTypes",
-                    System.currentTimeMillis() - startMs,
+                    "GeoIP catalog finished in {} ms: {} countries, {} world cities, {} ASNs, {} GeoCN ISPs, {} netTypes",
+                    System.currentTimeMillis() - totalStartMs,
                     countries.size(), cities.size(), asns.size(), isps.size(), netTypes.size()
             );
-            execution.success();
+            if (firstError != null) {
+                execution.failure(firstError);
+            } else {
+                execution.success();
+            }
         } catch (Exception exception) {
             log.error("Unable to index GeoIP catalog", exception);
             execution.failure(exception);
+        } finally {
+            this.ready = true;
         }
     }
 
@@ -241,13 +289,6 @@ public class GeoIpCatalogService {
                 .sorted()
                 .toList();
 
-        Set<String> allIspSet = new LinkedHashSet<>(geoCnIsps);
-        asnMap.values().stream()
-                .filter(v -> v != null && !v.isBlank())
-                .map(String::trim)
-                .sorted(String.CASE_INSENSITIVE_ORDER)
-                .forEach(allIspSet::add);
-
         return new MmdbCatalogSnapshot(
                 Map.copyOf(countryNames),
                 countryOptions,
@@ -256,8 +297,7 @@ public class GeoIpCatalogService {
                 asnMap,
                 asnOptions,
                 geoCnIsps,
-                geoCnNetTypes,
-                List.copyOf(allIspSet)
+                geoCnNetTypes
         );
     }
 
@@ -398,21 +438,31 @@ public class GeoIpCatalogService {
 
     public List<String> searchIsps(@Nullable String rawQuery, int limit) {
         int safeLimit = Math.max(1, Math.min(limit, 100));
+        MmdbCatalogSnapshot snapshot = this.mmdbCatalog;
         if (rawQuery == null || rawQuery.isBlank()) {
-            List<String> geoCn = mmdbCatalog.geoCnIsps();
+            List<String> geoCn = snapshot.geoCnIsps();
             return geoCn.subList(0, Math.min(safeLimit, geoCn.size()));
         }
         String lower = rawQuery.trim().toLowerCase(Locale.ROOT);
-        List<String> result = new ArrayList<>(safeLimit);
-        for (String isp : mmdbCatalog.searchableIsps()) {
+        Set<String> seen = new LinkedHashSet<>(safeLimit);
+        for (String isp : snapshot.geoCnIsps()) {
             if (isp.toLowerCase(Locale.ROOT).contains(lower)) {
-                result.add(isp);
-                if (result.size() >= safeLimit) {
-                    break;
+                seen.add(isp);
+                if (seen.size() >= safeLimit) {
+                    return List.copyOf(seen);
                 }
             }
         }
-        return result;
+        for (AsnOption asn : snapshot.asnOptions()) {
+            String org = asn.organization();
+            if (org.toLowerCase(Locale.ROOT).contains(lower)) {
+                seen.add(org);
+                if (seen.size() >= safeLimit) {
+                    return List.copyOf(seen);
+                }
+            }
+        }
+        return List.copyOf(seen);
     }
 
     /**

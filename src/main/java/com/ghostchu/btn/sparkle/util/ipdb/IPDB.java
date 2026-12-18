@@ -210,26 +210,106 @@ public final class IPDB implements AutoCloseable {
     public record WorldCityEntry(long id, String name, String countryIso) {
     }
 
-    public void collectGeoCnCatalogValues(Set<String> isps, Set<String> netTypes) throws IOException {
-        if (geoCN2 != null) {
-            try {
-                geoCN2.collectCatalogValues(isps, netTypes);
-                return;
-            } catch (IllegalStateException exception) {
-                log.debug("GeoCN database uses revision 1, falling back to legacy reader");
-            }
-        }
-        if (geoCN1 != null) {
-            geoCN1.collectCatalogValues(isps, netTypes);
+    public static final class GeoCnCatalogRow {
+        private final String isp;
+        private final String type;
+        private final String net;
+
+        @MaxMindDbConstructor
+        public GeoCnCatalogRow(
+                @MaxMindDbParameter(name = "isp") String isp,
+                @MaxMindDbParameter(name = "type") String type,
+                @MaxMindDbParameter(name = "net") String net
+        ) {
+            this.isp = isp;
+            this.type = type;
+            this.net = net;
         }
     }
 
-    @SuppressWarnings("unchecked")
+    public static final class AsnCatalogRow {
+        private final Long number;
+        private final String organization;
+
+        @MaxMindDbConstructor
+        public AsnCatalogRow(
+                @MaxMindDbParameter(name = "autonomous_system_number") Long number,
+                @MaxMindDbParameter(name = "autonomous_system_organization") String organization
+        ) {
+            this.number = number;
+            this.organization = organization;
+        }
+    }
+
+    public static final class NamedGeoCatalogRow {
+        private final String isoCode;
+        private final Long geoNameId;
+        private final Map<String, String> names;
+
+        @MaxMindDbConstructor
+        public NamedGeoCatalogRow(
+                @MaxMindDbParameter(name = "iso_code") String isoCode,
+                @MaxMindDbParameter(name = "geoname_id") Long geoNameId,
+                @MaxMindDbParameter(name = "names") Map<String, String> names
+        ) {
+            this.isoCode = isoCode;
+            this.geoNameId = geoNameId;
+            this.names = names;
+        }
+    }
+
+    public static final class WorldCityCatalogRow {
+        private final NamedGeoCatalogRow country;
+        private final NamedGeoCatalogRow registeredCountry;
+        private final NamedGeoCatalogRow city;
+
+        @MaxMindDbConstructor
+        public WorldCityCatalogRow(
+                @MaxMindDbParameter(name = "country") NamedGeoCatalogRow country,
+                @MaxMindDbParameter(name = "registered_country") NamedGeoCatalogRow registeredCountry,
+                @MaxMindDbParameter(name = "city") NamedGeoCatalogRow city
+        ) {
+            this.country = country;
+            this.registeredCountry = registeredCountry;
+            this.city = city;
+        }
+    }
+
+    public void collectGeoCnCatalogValues(Set<String> isps, Set<String> netTypes) throws IOException {
+        if (mmdbGeoCNFile == null || !mmdbGeoCNFile.exists()) {
+            log.warn("GeoCN MMDB file does not exist: {}", mmdbGeoCNFile);
+            return;
+        }
+        try (Reader reader = new Reader(
+                mmdbGeoCNFile,
+                Reader.FileMode.MEMORY_MAPPED,
+                NoCache.getInstance()
+        )) {
+            var networks = reader.networks(GeoCnCatalogRow.class);
+            while (networks.hasNext()) {
+                var row = networks.next().data();
+                if (row == null) {
+                    continue;
+                }
+                if (row.isp != null && !row.isp.isBlank()) {
+                    isps.add(row.isp.trim());
+                }
+                String netType = row.type != null && !row.type.isBlank() ? row.type : row.net;
+                if (netType != null && !netType.isBlank()) {
+                    netTypes.add(netType.trim());
+                }
+            }
+        } catch (InvalidNetworkException exception) {
+            throw new IOException("Unable to enumerate GeoCN catalog values", exception);
+        }
+    }
+
     public void collectWorldCityCatalog(
             Map<String, String> countryNames,
             Map<Long, WorldCityEntry> cities
     ) throws IOException {
         if (mmdbCityFile == null || !mmdbCityFile.exists()) {
+            log.warn("GeoIP City MMDB file does not exist: {}", mmdbCityFile);
             return;
         }
         try (Reader reader = new Reader(
@@ -237,33 +317,31 @@ public final class IPDB implements AutoCloseable {
                 Reader.FileMode.MEMORY_MAPPED,
                 NoCache.getInstance()
         )) {
-            var networks = reader.networks(Map.class);
+            var networks = reader.networks(WorldCityCatalogRow.class);
             while (networks.hasNext()) {
-                var record = networks.next();
-                Map<String, Object> data = record.data();
-                if (data == null) {
+                var row = networks.next().data();
+                if (row == null) {
                     continue;
                 }
-                Map<String, Object> country = asMap(data.get("country"));
-                if (country.isEmpty()) {
-                    country = asMap(data.get("registered_country"));
+                NamedGeoCatalogRow country = row.country != null && row.country.isoCode != null
+                        ? row.country
+                        : row.registeredCountry;
+                if (country == null || country.isoCode == null || country.isoCode.isBlank()) {
+                    continue;
                 }
-                String countryIso = stringValue(country.get("iso_code"));
-                if (countryIso != null && !countryIso.isBlank()) {
-                    String normalizedIso = countryIso.trim().toUpperCase(Locale.ROOT);
-                    if (!countryNames.containsKey(normalizedIso)) {
-                        String countryName = pickLocalizedName(country.get("names"));
-                        if (countryName != null) {
-                            countryNames.put(normalizedIso, countryName);
-                        }
+                String normalizedIso = country.isoCode.trim().toUpperCase(Locale.ROOT);
+                if (!countryNames.containsKey(normalizedIso)) {
+                    String countryName = pickLocalizedName(country.names);
+                    if (countryName != null) {
+                        countryNames.put(normalizedIso, countryName);
                     }
-                    Map<String, Object> city = asMap(data.get("city"));
-                    Long geoNameId = longValue(city.get("geoname_id"));
-                    if (geoNameId != null && geoNameId > 0L && !cities.containsKey(geoNameId)) {
-                        String cityName = pickLocalizedName(city.get("names"));
-                        if (cityName != null) {
-                            cities.put(geoNameId, new WorldCityEntry(geoNameId, cityName, normalizedIso));
-                        }
+                }
+                NamedGeoCatalogRow city = row.city;
+                if (city != null && city.geoNameId != null && city.geoNameId > 0L
+                        && !cities.containsKey(city.geoNameId)) {
+                    String cityName = pickLocalizedName(city.names);
+                    if (cityName != null) {
+                        cities.put(city.geoNameId, new WorldCityEntry(city.geoNameId, cityName, normalizedIso));
                     }
                 }
             }
@@ -272,9 +350,9 @@ public final class IPDB implements AutoCloseable {
         }
     }
 
-    @SuppressWarnings("unchecked")
     public void collectAsnCatalog(Map<Long, String> asnOrganizations) throws IOException {
         if (mmdbASNFile == null || !mmdbASNFile.exists()) {
+            log.warn("GeoIP ASN MMDB file does not exist: {}", mmdbASNFile);
             return;
         }
         try (Reader reader = new Reader(
@@ -282,17 +360,15 @@ public final class IPDB implements AutoCloseable {
                 Reader.FileMode.MEMORY_MAPPED,
                 NoCache.getInstance()
         )) {
-            var networks = reader.networks(Map.class);
+            var networks = reader.networks(AsnCatalogRow.class);
             while (networks.hasNext()) {
-                var record = networks.next();
-                Map<String, Object> data = record.data();
-                if (data == null) {
+                var row = networks.next().data();
+                if (row == null) {
                     continue;
                 }
-                Long asn = longValue(data.get("autonomous_system_number"));
-                String org = stringValue(data.get("autonomous_system_organization"));
-                if (asn != null && asn > 0L && org != null && !org.isBlank()) {
-                    asnOrganizations.putIfAbsent(asn, org.trim());
+                if (row.number != null && row.number > 0L
+                        && row.organization != null && !row.organization.isBlank()) {
+                    asnOrganizations.putIfAbsent(row.number, row.organization.trim());
                 }
             }
         } catch (InvalidNetworkException exception) {
@@ -636,7 +712,7 @@ public final class IPDB implements AutoCloseable {
 
 
     public static final class MaxMindNodeCache implements NodeCache {
-        private final static Cache<@NotNull CacheKey, @NotNull DecodedValue> cache = CacheBuilder.newBuilder()
+        private final Cache<@NotNull CacheKey, @NotNull DecodedValue> cache = CacheBuilder.newBuilder()
                 .maximumSize(2000)
                 .expireAfterAccess(Duration.ofHours(1))
                 .build();
