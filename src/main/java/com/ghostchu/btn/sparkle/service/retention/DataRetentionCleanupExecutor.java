@@ -301,7 +301,7 @@ public class DataRetentionCleanupExecutor {
         }
         StringBuilder sql = new StringBuilder("""
                 WITH expired AS (
-                    SELECT id FROM public.swarm_tracker
+                    SELECT ctid FROM public.swarm_tracker
                     WHERE last_time_seen >= ? AND last_time_seen < ? AND last_time_seen <= ?
                 """);
         List<Object> args = new ArrayList<>(predicate.parameters().size() + 4);
@@ -318,7 +318,7 @@ public class DataRetentionCleanupExecutor {
                 )
                 DELETE FROM public.swarm_tracker s
                 USING expired e
-                WHERE s.id = e.id
+                WHERE s.ctid = e.ctid
                 """);
         args.add(limit);
         return jdbc.update(sql.toString(), args.toArray());

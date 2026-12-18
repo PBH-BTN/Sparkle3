@@ -136,21 +136,19 @@ public class SwarmTrackerServiceImpl extends ServiceImpl<SwarmTrackerMapper, Swa
                     .filter(rule -> rule.retentionMs() > dataRetentionTime)
                     .map(RetentionRuleView::filterExpression)
                     .toList();
-            if (longerRules.isEmpty()) {
-                ctx.deleteUntilExhausted(limit -> baseMapper.deleteExpiredBatch(globalCutoff, limit));
-            } else {
-                var globalPredicate = RetentionFilterCompiler.compileWithExclusions(
-                        TargetType.SWARM_TRACKER,
-                        FilterNode.matchAll(),
-                        longerRules
-                );
-                if (!globalPredicate.matchNone()) {
-                    retentionCleanupExecutor.executeSwarmTrackerCleanup(
-                            globalCutoff,
-                            globalPredicate,
-                            ctx
+            var globalPredicate = longerRules.isEmpty()
+                    ? RetentionFilterCompiler.CompiledPredicate.all()
+                    : RetentionFilterCompiler.compileWithExclusions(
+                            TargetType.SWARM_TRACKER,
+                            FilterNode.matchAll(),
+                            longerRules
                     );
-                }
+            if (!globalPredicate.matchNone()) {
+                retentionCleanupExecutor.executeSwarmTrackerCleanup(
+                        globalCutoff,
+                        globalPredicate,
+                        ctx
+                );
             }
         });
         if (result.alreadyRunning()) {

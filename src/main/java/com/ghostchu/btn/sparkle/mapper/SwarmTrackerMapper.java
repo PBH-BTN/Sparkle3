@@ -28,10 +28,10 @@ import java.util.Set;
 public interface SwarmTrackerMapper extends BaseMapper<SwarmTracker> {
     @org.apache.ibatis.annotations.Delete("""
             WITH expired AS (
-                SELECT id FROM swarm_tracker WHERE last_time_seen <= #{cutoff}
+                SELECT ctid FROM swarm_tracker WHERE last_time_seen <= #{cutoff}
                 LIMIT #{limit} FOR UPDATE SKIP LOCKED
             )
-            DELETE FROM swarm_tracker s USING expired e WHERE s.id = e.id
+            DELETE FROM swarm_tracker s USING expired e WHERE s.ctid = e.ctid
             """)
     int deleteExpiredBatch(@Param("cutoff") java.time.OffsetDateTime cutoff, @Param("limit") int limit);
 

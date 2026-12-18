@@ -198,22 +198,20 @@
     </select>
     <delete id="deleteExpiredEvents">
         WITH expired AS (
-            SELECT user_id,kind,fingerprint FROM user_career_events
+            SELECT ctid FROM user_career_events
             WHERE last_seen &lt; #{cutoff}
-            ORDER BY last_seen
             LIMIT #{limit} FOR UPDATE SKIP LOCKED
         )
         DELETE FROM user_career_events AS e USING expired
-        WHERE e.user_id=expired.user_id AND e.kind=expired.kind AND e.fingerprint=expired.fingerprint
+        WHERE e.ctid = expired.ctid
     </delete>
     <delete id="deleteExpiredCheckpoints">
         WITH expired AS (
-            SELECT user_id,session_key FROM user_lifetime_traffic_checkpoint
+            SELECT ctid FROM user_lifetime_traffic_checkpoint
             WHERE last_seen &lt; #{cutoff}
-            ORDER BY last_seen
             LIMIT #{limit} FOR UPDATE SKIP LOCKED
         )
         DELETE FROM user_lifetime_traffic_checkpoint AS c USING expired
-        WHERE c.user_id=expired.user_id AND c.session_key=expired.session_key
+        WHERE c.ctid = expired.ctid
     </delete>
 </mapper>

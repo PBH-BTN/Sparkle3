@@ -124,10 +124,10 @@ public class MailAuditService {
         OffsetDateTime cutoff = cutoff();
         var result = batchDeleteExecutor.deleteAll("smtp-mail-audit-cleanup", limit -> jdbc.update("""
                 WITH expired AS (
-                    SELECT id FROM smtp_mail_audit WHERE sent_at < ?
-                    ORDER BY sent_at, id LIMIT ? FOR UPDATE SKIP LOCKED
+                    SELECT ctid FROM smtp_mail_audit WHERE sent_at < ?
+                    LIMIT ? FOR UPDATE SKIP LOCKED
                 )
-                DELETE FROM smtp_mail_audit audit USING expired WHERE audit.id = expired.id
+                DELETE FROM smtp_mail_audit audit USING expired WHERE audit.ctid = expired.ctid
                 """, cutoff, limit));
         if (result.alreadyRunning()) {
             MonitoredTaskOutcome.skipped("SMTP audit cleanup is already running");

@@ -256,13 +256,13 @@ public interface AdminStorageMapper {
 
     @Update("""
             WITH expired AS (
-                SELECT id, populate_time FROM public.ban_history
+                SELECT tableoid, ctid FROM public.ban_history
                 WHERE populate_time < #{cutoff}
                 LIMIT #{limit}
             )
             DELETE FROM public.ban_history h USING expired e
             WHERE h.populate_time < #{cutoff}
-              AND h.id = e.id AND h.populate_time = e.populate_time
+              AND h.tableoid = e.tableoid AND h.ctid = e.ctid
             """)
     int deleteBanHistoryBeforeBatch(@Param("cutoff") OffsetDateTime cutoff, @Param("limit") int limit);
 

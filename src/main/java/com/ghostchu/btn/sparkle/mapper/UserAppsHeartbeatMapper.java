@@ -37,10 +37,10 @@ public interface UserAppsHeartbeatMapper extends BaseMapper<UserappsHeartbeat> {
 
     @org.apache.ibatis.annotations.Delete("""
             WITH expired AS (
-                SELECT id FROM userapps_heartbeat WHERE last_seen_at <= #{cutoff}
-                ORDER BY id LIMIT #{limit} FOR UPDATE SKIP LOCKED
+                SELECT ctid FROM userapps_heartbeat WHERE last_seen_at <= #{cutoff}
+                LIMIT #{limit} FOR UPDATE SKIP LOCKED
             )
-            DELETE FROM userapps_heartbeat h USING expired e WHERE h.id = e.id
+            DELETE FROM userapps_heartbeat h USING expired e WHERE h.ctid = e.ctid
             """)
     int deleteExpiredBatch(@Param("cutoff") java.time.OffsetDateTime cutoff, @Param("limit") int limit);
 }

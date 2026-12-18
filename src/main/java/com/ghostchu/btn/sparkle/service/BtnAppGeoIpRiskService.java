@@ -263,22 +263,19 @@ public class BtnAppGeoIpRiskService {
         var result = batchDeleteExecutor.execute("btn-app-geoip-risk-cleanup", ctx -> {
             ctx.deleteUntilExhausted(limit -> jdbc.update("""
                     WITH expired AS (
-                        SELECT id FROM btn_app_geoip_observations WHERE observed_at < ?
-                        ORDER BY observed_at, id LIMIT ? FOR UPDATE SKIP LOCKED
+                        SELECT ctid FROM btn_app_geoip_observations WHERE observed_at < ?
+                        LIMIT ? FOR UPDATE SKIP LOCKED
                     )
-                    DELETE FROM btn_app_geoip_observations h USING expired e WHERE h.id = e.id
+                    DELETE FROM btn_app_geoip_observations h USING expired e WHERE h.ctid = e.ctid
                     """, observationCutoff, limit));
             ctx.deleteUntilExhausted(limit -> jdbc.update("""
                     WITH expired AS (
-                        SELECT application_id, recipient_id, address_family
+                        SELECT ctid
                         FROM btn_app_geoip_deliveries WHERE last_alert_at < ?
-                        ORDER BY last_alert_at, application_id, recipient_id, address_family
                         LIMIT ? FOR UPDATE SKIP LOCKED
                     )
                     DELETE FROM btn_app_geoip_deliveries d USING expired e
-                    WHERE d.application_id = e.application_id
-                      AND d.recipient_id = e.recipient_id
-                      AND d.address_family = e.address_family
+                    WHERE d.ctid = e.ctid
                     """, deliveryCutoff, limit));
         });
         if (result.alreadyRunning()) {
