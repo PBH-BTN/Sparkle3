@@ -229,8 +229,9 @@ runners.put("example-sync", exampleSyncService::runScheduled);
 
 心跳来源 IP 扫描使用模块 `btn-heartbeat-ip-scan`。计划默认启用，配置项为
 `sparkle.analyse.btn-heartbeat-ip-scan.enabled` 和 `sparkle.analyse.btn-heartbeat-ip-scan.schedule`，
-默认 Cron 为 `0 */5 * * * *`。未开启心跳上报量预警或未设置收件人时，扫描会跳过。
-预警开关、阈值和收件人仍在「BTN → 上报风控设置」管理。
+默认 Cron 为 `0 */5 * * * *`。自动封禁关闭且没有启用带收件人的预警时，扫描会跳过。
+查询时长、共用阈值、预警收件人、自动封禁及站内信模板均在「BTN → 上报风控设置」管理。
+手动执行与计划执行使用相同的判断和封禁规则。
 
 ## 4. 注册事件触发任务
 

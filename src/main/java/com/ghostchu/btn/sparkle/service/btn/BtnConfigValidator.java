@@ -1,6 +1,7 @@
 package com.ghostchu.btn.sparkle.service.btn;
 
 import com.ghostchu.btn.sparkle.service.AnalyseModuleConfigService;
+import com.ghostchu.btn.sparkle.service.mail.PlainTextMailTemplate;
 import com.ghostchu.btn.sparkle.exception.BusinessException;
 import org.springframework.http.HttpStatus;
 import org.springframework.scheduling.support.CronExpression;
@@ -225,6 +226,20 @@ public final class BtnConfigValidator {
             BtnConfigCatalog.Definition definition,
             String value
     ) throws BusinessException {
+        boolean banSubject = "volumeRiskBanSubject".equals(definition.field());
+        if (banSubject || "volumeRiskBanBody".equals(definition.field())) {
+            if (banSubject && (value.indexOf('\n') >= 0 || value.indexOf('\r') >= 0 || value.contains("{{ipList}}"))) {
+                throw invalid(definition, "use a single line and put the IP list in the message body");
+            }
+            // Bound the rendered notice before saving so an oversized template cannot block suspension.
+            String expanded = PlainTextMailTemplate.render(value, Map.of(
+                    "appId", "x".repeat(255), "ipList", "x".repeat(30 * 47), "ipCount", "0".repeat(19),
+                    "threshold", "0".repeat(8), "lookback", "x".repeat(24), "banDuration", "x".repeat(24),
+                    "suspendedAt", "x".repeat(32), "unbanAt", "x".repeat(32)));
+            if (expanded.contains("{{") || expanded.contains("}}") || expanded.length() > (banSubject ? 500 : 20_000)) {
+                throw invalid(definition, "unknown placeholder or message too long");
+            }
+        }
         if ("banReplaySuspension".equals(definition.section()) && "emailSubject".equals(definition.field())
                 && (value.length() > 255 || value.indexOf('\n') >= 0 || value.indexOf('\r') >= 0)) {
             throw invalid(definition, "email subject must be a single line of at most 255 characters");

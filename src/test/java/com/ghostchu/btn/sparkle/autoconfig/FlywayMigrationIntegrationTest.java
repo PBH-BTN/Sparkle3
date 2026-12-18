@@ -715,6 +715,97 @@ class FlywayMigrationIntegrationTest {
     }
 
     @Test
+    void heartbeatIpSuspensionNotifiesOwnerWithoutStaffAlertsAndIgnoresOldEvidence() throws Exception {
+        configureFlyway().dataSource(url, username, password).load().migrate();
+        var dataSource = new DriverManagerDataSource(url, username, password);
+        var jdbc = new JdbcTemplate(dataSource);
+        jdbc.update("""
+                INSERT INTO "user" (id, email, nickname, avatar, register_at, last_login_at)
+                VALUES (12, 'owner@example.invalid', 'Owner', '', now(), now())
+                """);
+        jdbc.update("""
+                INSERT INTO userapp (id, app_id, app_secret, created_at, owner, comment)
+                SELECT n, gen_random_uuid(), gen_random_uuid(), now(), 12, '' FROM generate_series(21,25) n
+                """);
+        jdbc.update("UPDATE userapp SET delete_at=now() WHERE id=23");
+        jdbc.update("UPDATE userapp SET banned_at=now(), banned_reason='staff' WHERE id=24");
+        jdbc.update("UPDATE userapp SET banned_at=now(), banned_reason='timed', unban_at=now()+interval '1 hour' WHERE id=25");
+        jdbc.update("""
+                INSERT INTO userapps_heartbeat (userapp_id, ip, first_seen_at, last_seen_at)
+                SELECT n, ip, now()-interval '2 days', now()-age
+                FROM generate_series(21,25) n CROSS JOIN (VALUES
+                    ('192.0.2.1'::inet, interval '1 minute'),
+                    ('192.0.2.2'::inet, interval '10 hours'),
+                    ('2001:db8::1'::inet, interval '23 hours')
+                ) ips(ip, age)
+                """);
+        jdbc.update("UPDATE userapps_heartbeat SET last_seen_at=now()-interval '25 hours' WHERE userapp_id=22 AND family(ip)=6");
+        var btn = mock(BtnRuntimeConfigService.class);
+        when(btn.longValue("heartbeat", "volumeRiskLookbackMs")).thenReturn(86_400_000L);
+        when(btn.longValue("heartbeat", "volumeRiskThreshold")).thenReturn(2L);
+        when(btn.booleanValue("heartbeat", "volumeRiskAutoBanEnabled")).thenReturn(true);
+        when(btn.longValue("heartbeat", "volumeRiskBanDurationMs")).thenReturn(3_600_000L);
+        when(btn.text("heartbeat", "volumeRiskBanSubject")).thenReturn("Suspended {{appId}}");
+        when(btn.text("heartbeat", "volumeRiskBanBody")).thenReturn(
+                "{{ipCount}}/{{threshold}} {{lookback}} {{banDuration}} {{ipList}} {{suspendedAt}} {{unbanAt}}");
+        var prefs = mock(NotificationPreferenceService.class);
+        when(prefs.preference(12L, NotificationCategory.ACCOUNT_SECURITY)).thenReturn(
+                new NotificationPreference(NotificationCategory.ACCOUNT_SECURITY, false, false, true),
+                new NotificationPreference(NotificationCategory.ACCOUNT_SECURITY, true, true, true));
+        var risk = new BtnReportVolumeService(btn, null, null, null, messageService(dataSource, null, prefs), jdbc,
+                new DataSourceTransactionManager(dataSource), heartbeatMapper(dataSource));
+        assertThrows(IllegalStateException.class, risk::scanHeartbeatIps);
+        assertTrue(jdbc.queryForObject("SELECT banned_at IS NULL FROM userapp WHERE id=21", Boolean.class));
+        assertEquals(0, jdbc.queryForObject("SELECT count(*) FROM heartbeat_ip_suspensions", Integer.class));
+        risk.scanHeartbeatIps();
+        risk.scanHeartbeatIps();
+        assertEquals(List.of(21L), jdbc.queryForList("SELECT app_id FROM heartbeat_ip_suspensions", Long.class));
+        String notice = jdbc.queryForObject("""
+                SELECT m.content FROM user_messages m JOIN userapp a ON a.owner=m.recipient_user_id
+                WHERE a.id=21 AND m.subject='Suspended ' || a.app_id AND m.inbox_visible AND NOT m.email_requested
+                  AND m.read_at IS NULL AND m.category='ACCOUNT_SECURITY'
+                """, String.class);
+        assertTrue(notice.startsWith("3/2 24h 1h 192.0.2.1, 192.0.2.2, 2001:db8::1 "));
+        assertFalse(notice.contains("{{"));
+        assertTrue(jdbc.queryForObject("""
+                SELECT banned_reason IS NOT NULL AND unban_at-banned_at=interval '1 hour'
+                FROM userapp WHERE id=21
+                """, Boolean.class));
+        assertEquals(List.of("staff", "timed"), jdbc.queryForList(
+                "SELECT banned_reason FROM userapp WHERE id IN (24,25) ORDER BY id", String.class));
+        assertEquals(0, jdbc.queryForObject("SELECT count(*) FROM userapp WHERE id IN (22,23) AND banned_at IS NOT NULL", Integer.class));
+        assertTrue(jdbc.queryForObject("SELECT banned_at IS NULL FROM \"user\" WHERE id=12", Boolean.class));
+        jdbc.update("UPDATE userapp SET banned_at=NULL, unban_at=NULL, banned_reason=NULL WHERE id=21");
+        risk.scanHeartbeatIps();
+        assertTrue(jdbc.queryForObject("SELECT banned_at IS NULL FROM userapp WHERE id=21", Boolean.class));
+        assertEquals(1, jdbc.queryForObject("SELECT count(*) FROM heartbeat_ip_suspensions", Integer.class));
+        assertEquals(1, jdbc.queryForObject("SELECT count(*) FROM user_messages", Integer.class));
+        jdbc.update("""
+                INSERT INTO userapps_heartbeat (userapp_id, ip, first_seen_at, last_seen_at)
+                SELECT 21, inet '198.51.100.0' + n, now(), now() FROM generate_series(1,31) n
+                """);
+        risk.scanHeartbeatIps();
+        String second = jdbc.queryForObject("SELECT content FROM user_messages ORDER BY id DESC LIMIT 1", String.class);
+        assertTrue(second.startsWith("34/2 24h 1h 192.0.2.1, 192.0.2.2, 198.51.100.1, "));
+        assertEquals(30, second.split(", ").length);
+        assertTrue(second.contains(", 198.51.100.28 "));
+        assertFalse(second.contains("198.51.100.29"));
+        assertEquals(2, jdbc.queryForObject("SELECT count(*) FROM user_messages", Integer.class));
+    }
+
+    private UserAppsHeartbeatMapper heartbeatMapper(DriverManagerDataSource dataSource) throws Exception {
+        var configuration = new Configuration(new Environment("heartbeat-alerts",
+                new SpringManagedTransactionFactory(), dataSource));
+        configuration.getTypeHandlerRegistry().register(InetAddressTypeHandler.class);
+        String resource = "mapper/UserappsHeartbeatMapper.xml";
+        try (var input = getClass().getResourceAsStream("/" + resource)) {
+            new XMLMapperBuilder(input, configuration, resource, configuration.getSqlFragments()).parse();
+        }
+        return new SqlSessionTemplate(new SqlSessionFactoryBuilder().build(configuration))
+                .getMapper(UserAppsHeartbeatMapper.class);
+    }
+
+    @Test
     @EnabledIfEnvironmentVariable(named = "SPARKLE_BTN_VOLUME_TEST_REDIS_PORT", matches = "[0-9]+")
     void btnReportVolumeCountsByModuleAndCheckpointsInboxDelivery() throws Exception {
         configureFlyway().dataSource(url, username, password).load().migrate();
@@ -749,6 +840,7 @@ class FlywayMigrationIntegrationTest {
             when(users.listByIds(List.of(10L))).thenReturn(List.of(
                     new User().setId(10L).setRoles(new String[]{"user", "admin"})));
             when(btn.longValue("heartbeat", "volumeRiskThreshold")).thenReturn(2L);
+            when(btn.longValue("heartbeat", "volumeRiskLookbackMs")).thenReturn(60_000L);
             when(btn.longValue("syncBanHistory", "volumeRiskThreshold")).thenReturn(7L);
             when(btn.reportingWindowMillis("heartbeat")).thenReturn(60_000L);
             when(btn.reportingWindowMillis("syncBanHistory")).thenReturn(90_000L);
@@ -757,22 +849,19 @@ class FlywayMigrationIntegrationTest {
             when(preferences.preference(10L, NotificationCategory.ACCOUNT_SECURITY)).thenReturn(enabled);
             when(preferences.preference(11L, NotificationCategory.ACCOUNT_SECURITY))
                     .thenThrow(new IllegalStateException("Simulated delivery failure")).thenReturn(enabled);
-            var configuration = new Configuration(new Environment("heartbeat-alerts",
-                    new SpringManagedTransactionFactory(), dataSource));
-            configuration.getTypeHandlerRegistry().register(InetAddressTypeHandler.class);
-            String resource = "mapper/UserappsHeartbeatMapper.xml";
-            try (var input = getClass().getResourceAsStream("/" + resource)) {
-                new XMLMapperBuilder(input, configuration, resource, configuration.getSqlFragments()).parse();
-            }
-            var session = new SqlSessionTemplate(new SqlSessionFactoryBuilder().build(configuration));
             var risk = new BtnReportVolumeService(btn, redis, apps, users, messageService(dataSource, users, preferences),
-                    jdbc, new DataSourceTransactionManager(dataSource), session.getMapper(UserAppsHeartbeatMapper.class));
+                    jdbc, new DataSourceTransactionManager(dataSource), heartbeatMapper(dataSource));
 
+            jdbc.update("""
+                    INSERT INTO userapp (id, app_id, app_secret, created_at, owner, comment)
+                    VALUES (21, 'counted-app', gen_random_uuid(), now(), 12, '')
+                    """);
             jdbc.update("""
                     INSERT INTO userapps_heartbeat (userapp_id, ip, first_seen_at, last_seen_at) VALUES
                     (21, '192.0.2.1', now() - interval '1 day', now()),
                     (21, '192.0.2.2', now(), now()),
                     (21, '192.0.2.3', now() - interval '2 minutes', now() - interval '2 minutes'),
+                    (21, '192.0.2.4', now() - interval '2 days', now() - interval '25 hours'),
                     (22, '192.0.2.1', now(), now())
                     """);
             String stream = "sparkle:{btn-report-volume:heartbeat}:alerts";
@@ -786,10 +875,7 @@ class FlywayMigrationIntegrationTest {
             assertEquals(0, jdbc.queryForObject("SELECT count(*) FROM user_messages", Integer.class));
             String checkpoint = jdbc.queryForObject(
                     "SELECT stream_id FROM btn_report_volume_cursors WHERE module='heartbeat'", String.class);
-            jdbc.update("""
-                    INSERT INTO userapps_heartbeat (userapp_id, ip, first_seen_at, last_seen_at)
-                    VALUES (21, '2001:db8::1', now(), now())
-                    """);
+            when(btn.longValue("heartbeat", "volumeRiskLookbackMs")).thenReturn(86_400_000L);
             risk.scanHeartbeatIps();
             risk.scanHeartbeatIps();
             assertEquals(1L, redis.opsForStream().size(stream));
@@ -816,8 +902,9 @@ class FlywayMigrationIntegrationTest {
                     ORDER BY recipient_user_id
                     """, Long.class));
             var bodies = jdbc.queryForList("SELECT content FROM user_messages WHERE recipient_user_id=10 ORDER BY id", String.class);
-            assertTrue(bodies.get(0).contains("Heartbeat") && bodies.get(0).contains("PT1M"));
+            assertTrue(bodies.get(0).contains("Heartbeat") && bodies.get(0).contains("PT24H"));
             assertTrue(bodies.get(0).contains("Unique IPs：3"));
+            assertTrue(jdbc.queryForObject("SELECT banned_at IS NULL FROM userapp WHERE id=21", Boolean.class));
             assertTrue(bodies.get(1).contains("Ban History") && bodies.get(1).contains("PT1M30S"));
             String swarmBody = jdbc.queryForObject("""
                     SELECT content FROM user_messages WHERE recipient_user_id=11 ORDER BY id DESC LIMIT 1
@@ -1891,11 +1978,15 @@ class FlywayMigrationIntegrationTest {
                 .locations("classpath:db/migration").validateOnMigrate(true).load();
         latest.migrate();
         latest.validate();
-        assertEquals("98", latest.info().current().getVersion().getVersion());
+        assertEquals("103", latest.info().current().getVersion().getVersion());
         try (var connection = connect(url, username, password);
              var statement = connection.createStatement()) {
             try (var result = statement.executeQuery("""
                     SELECT to_regclass('public.geoip_permissive_entries') IS NOT NULL
+                      AND to_regclass('public.heartbeat_ip_suspensions') IS NOT NULL
+                      AND (SELECT config_value FROM app_config_entries WHERE config_key = 'sparkle.ping.heartbeat.volume-risk-auto-ban-enabled') = 'false'
+                      AND (SELECT config_value FROM app_config_entries WHERE config_key = 'sparkle.ping.heartbeat.volume-risk-lookback-ms') = '86400000'
+                      AND (SELECT config_value FROM app_config_entries WHERE config_key = 'sparkle.ping.heartbeat.volume-risk-ban-duration-ms') = '86400000'
                       AND EXISTS (SELECT 1 FROM app_config_entries WHERE config_key = 'sparkle.ping.rule-ip-permissivelist.enabled')
                       AND EXISTS (SELECT 1 FROM app_config_entries WHERE config_key = 'sparkle.analyse.geoip-permissive.enabled')
                     """)) {

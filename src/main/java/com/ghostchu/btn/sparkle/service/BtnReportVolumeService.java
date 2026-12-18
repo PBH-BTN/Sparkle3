@@ -5,8 +5,10 @@ import com.ghostchu.btn.sparkle.entity.User;
 import com.ghostchu.btn.sparkle.entity.Userapp;
 import com.ghostchu.btn.sparkle.exception.BusinessException;
 import com.ghostchu.btn.sparkle.mapper.UserAppsHeartbeatMapper;
+import com.ghostchu.btn.sparkle.mapper.UserAppsHeartbeatMapper.HeartbeatIpCount;
 import com.ghostchu.btn.sparkle.security.AdminPolicy;
 import com.ghostchu.btn.sparkle.service.btn.BtnRuntimeConfigService;
+import com.ghostchu.btn.sparkle.service.mail.PlainTextMailTemplate;
 import com.ghostchu.btn.sparkle.service.tasks.MonitoredScheduledTask;
 import com.ghostchu.btn.sparkle.service.tasks.MonitoredTaskOutcome;
 import com.ghostchu.btn.sparkle.service.tasks.TaskGroup;
@@ -30,6 +32,7 @@ import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.concurrent.atomic.AtomicLong;
@@ -48,9 +51,9 @@ public class BtnReportVolumeService {
             for i = 2, #KEYS do
                 if redis.call('EXISTS', KEYS[i]) == 0 then
                     if redis.call('XLEN', KEYS[1]) >= tonumber(ARGV[4]) then return -1 end
-                    redis.call('XADD', KEYS[1], '*', 'application', ARGV[2*i+1], 'count', ARGV[2*i+2],
+                    redis.call('XADD', KEYS[1], '*', 'application', ARGV[2*i+2], 'count', ARGV[2*i+3],
                             'window', ARGV[1], 'threshold', ARGV[2], 'observed_at', ARGV[3], 'metric', 'unique_ips')
-                    redis.call('PSETEX', KEYS[i], ARGV[1], '1')
+                    redis.call('PSETEX', KEYS[i], ARGV[5], '1')
                     queued = queued + 1
                 end
             end
@@ -115,45 +118,99 @@ public class BtnReportVolumeService {
 
     public void scanHeartbeatIps() {
         Module module = Module.HEARTBEAT;
-        if (!config.booleanValue(module.section, "volumeRiskEnabled")
-                || config.text(module.section, "volumeRiskRecipientUids").isBlank()) {
-            MonitoredTaskOutcome.skipped("Heartbeat IP alerts disabled or no recipients configured");
+        boolean notifyStaff = config.booleanValue(module.section, "volumeRiskEnabled")
+                && !config.text(module.section, "volumeRiskRecipientUids").isBlank();
+        boolean autoBan = config.booleanValue(module.section, "volumeRiskAutoBanEnabled");
+        if (!notifyStaff && !autoBan) {
+            MonitoredTaskOutcome.skipped("No heartbeat IP checks enabled");
             return;
         }
-        long window = config.reportingWindowMillis(module.section);
+        long window = config.longValue(module.section, "volumeRiskLookbackMs");
+        long cooldown = config.reportingWindowMillis(module.section);
+        long banDuration = autoBan ? config.longValue(module.section, "volumeRiskBanDurationMs") : 0;
+        String subject = autoBan ? config.text(module.section, "volumeRiskBanSubject") : "";
+        String body = autoBan ? config.text(module.section, "volumeRiskBanBody") : "";
         long threshold = config.longValue(module.section, "volumeRiskThreshold");
         OffsetDateTime end = OffsetDateTime.now(ZoneOffset.UTC);
         OffsetDateTime start = end.minus(Duration.ofMillis(window));
         Long afterAppId = null;
-        boolean queued = false;
+        boolean handled = false;
         while (true) {
-            var batch = heartbeats.selectExcessiveHeartbeatIps(start, end, threshold, afterAppId, SCAN_BATCH_SIZE);
-            if (batch.isEmpty()) {
+            Long cursor = afterAppId;
+            var batch = transactions.execute(status -> {
+                var rows = heartbeats.scanExcessiveHeartbeatIps(start, end, threshold, cursor, SCAN_BATCH_SIZE,
+                        window, banDuration);
+                if (autoBan) {
+                    for (var row : rows) {
+                        notifyOwner(row, window, threshold, banDuration, subject, body);
+                    }
+                }
+                return rows;
+            });
+            if (batch == null || batch.isEmpty()) {
                 break;
             }
-            var keys = new ArrayList<String>();
-            keys.add(module.stream());
-            var args = new ArrayList<>(List.of(Long.toString(window), Long.toString(threshold),
-                    Long.toString(end.toInstant().toEpochMilli()), Integer.toString(QUEUE_LIMIT)));
-            for (var row : batch) {
-                keys.add(module.prefix() + ":ips:" + row.appId() + ":" + window + ":" + threshold + ":cooldown");
-                args.add(Long.toString(row.appId()));
-                args.add(Long.toString(row.ipCount()));
+            handled |= autoBan;
+            if (notifyStaff) {
+                try {
+                    handled |= queueHeartbeatAlerts(batch, window, threshold, end, cooldown);
+                } catch (RuntimeException exception) {
+                    if (!autoBan) {
+                        throw exception;
+                    }
+                    // Redis delivery failures must not prevent later batches from being suspended.
+                    warn(exception.getClass().getSimpleName());
+                    MonitoredTaskOutcome.failure("Unable to queue heartbeat IP alerts");
+                }
             }
-            Long result = redis.execute(QUEUE_HEARTBEATS, keys, args.toArray());
-            if (result == null || result < 0) {
-                MonitoredTaskOutcome.failure("Unable to queue heartbeat IP alerts");
-                return;
-            }
-            queued |= result > 0;
             if (batch.size() < SCAN_BATCH_SIZE) {
                 break;
             }
             afterAppId = batch.getLast().appId();
         }
-        if (!queued) {
-            MonitoredTaskOutcome.skipped("No new heartbeat IP alerts");
+        if (!handled) {
+            MonitoredTaskOutcome.skipped("No new heartbeat IP alerts or suspensions");
         }
+    }
+
+    private void notifyOwner(HeartbeatIpCount row, long window, long threshold, long duration,
+                             String subject, String body) {
+        var variables = Map.of(
+                "appId", row.application(),
+                "ipList", row.ipList(),
+                "ipCount", Long.toString(row.ipCount()),
+                "threshold", Long.toString(threshold),
+                "lookback", Duration.ofMillis(window).toString().substring(2).toLowerCase(Locale.ROOT),
+                "banDuration", Duration.ofMillis(duration).toString().substring(2).toLowerCase(Locale.ROOT),
+                "suspendedAt", row.suspendedAt().toInstant().toString(),
+                "unbanAt", row.unbanAt().toInstant().toString());
+        try {
+            if (!messages.publishSystemToUser(row.owner(), NotificationCategory.ACCOUNT_SECURITY,
+                    PlainTextMailTemplate.render(subject, variables), PlainTextMailTemplate.render(body, variables), false)) {
+                throw new IllegalStateException("Heartbeat suspension notice was not delivered");
+            }
+        } catch (BusinessException exception) {
+            throw new IllegalStateException("Unable to deliver heartbeat suspension notice", exception);
+        }
+    }
+
+    private boolean queueHeartbeatAlerts(List<HeartbeatIpCount> batch, long window, long threshold,
+                                         OffsetDateTime end, long cooldown) {
+        Module module = Module.HEARTBEAT;
+        var keys = new ArrayList<String>();
+        keys.add(module.stream());
+        var args = new ArrayList<>(List.of(Long.toString(window), Long.toString(threshold),
+                Long.toString(end.toInstant().toEpochMilli()), Integer.toString(QUEUE_LIMIT), Long.toString(cooldown)));
+        for (var row : batch) {
+            keys.add(module.prefix() + ":ips:" + row.appId() + ":" + cooldown + ":" + threshold + ":cooldown");
+            args.add(Long.toString(row.appId()));
+            args.add(Long.toString(row.ipCount()));
+        }
+        Long result = redis.execute(QUEUE_HEARTBEATS, keys, args.toArray());
+        if (result == null || result < 0) {
+            throw new IllegalStateException("Unable to queue heartbeat IP alerts");
+        }
+        return result > 0;
     }
 
     private void warn(String reason) {
@@ -213,7 +270,7 @@ public class BtnReportVolumeService {
                 .map(Alert::from).toList();
         if (!recipients.isEmpty() && !alerts.isEmpty()) {
             var applications = apps.listByIds(alerts.stream().map(Alert::appId).distinct().toList()).stream()
-                    .filter(app -> app.getDeleteAt() == null && !app.isSuspended())
+                    .filter(app -> app.getDeleteAt() == null && (module == Module.HEARTBEAT || !app.isSuspended()))
                     .collect(Collectors.toMap(Userapp::getId, app -> app));
             for (Alert alert : alerts) {
                 Userapp app = applications.get(alert.appId());
@@ -244,8 +301,8 @@ public class BtnReportVolumeService {
     private void send(Module module, Userapp app, Alert alert, long recipient) {
         boolean heartbeat = module == Module.HEARTBEAT;
         String summary = heartbeat ? """
-                此 BTN 应用在汇报窗口内的心跳来源 IP 数超过设定阈值。每个 IP 只计一次。
-                This BTN application exceeded the threshold for unique heartbeat IPs within one reporting window.
+                此 BTN 应用在查询时段内的心跳来源 IP 数超过设定阈值。每个 IP 只计一次。
+                This BTN application exceeded the unique heartbeat IP threshold during the lookback period.
                 """ : """
                 此 BTN 应用在一个汇报窗口内的条目数超过设定阈值。请核查上报频率和数据量。
                 This BTN application exceeded the configured entry count within one reporting window. Review its reporting frequency and volume.
@@ -259,10 +316,11 @@ public class BtnReportVolumeService {
                 用户 UID / User UID：%d
                 %s：%d
                 阈值 / Threshold：%d
-                汇报窗口 / Reporting window：%s
+                %s：%s
                 发现时间 / Detected at：%s
                 """.formatted(module.label, app.getAppId(), app.getId(), app.getOwner(), countLabel, alert.count(),
-                alert.threshold(), Duration.ofMillis(alert.window()), Instant.ofEpochMilli(alert.observedAt()));
+                alert.threshold(), heartbeat ? "查询时长 / Lookback" : "汇报窗口 / Reporting window",
+                Duration.ofMillis(alert.window()), Instant.ofEpochMilli(alert.observedAt()));
         try {
             if (!messages.publishSystemToUser(recipient, NotificationCategory.ACCOUNT_SECURITY,
                     "BTN 应用上报量预警 / BTN reporting volume alert", content, false)) {

@@ -2391,7 +2391,7 @@ export default {
         },
         'btn-heartbeat-ip-scan': {
           name: 'Check unique heartbeat IPs',
-          description: 'Counts unique heartbeat IPs per app within the reporting window. Alerts are sent above the threshold when heartbeat volume alerts are enabled and recipients are set.',
+          description: 'Counts unique heartbeat IPs per app over the lookback period. Apps above the threshold can trigger staff alerts or automatic suspension.',
         },
         'btn-app-geoip-risk': {
           name: 'BTN app location alerts',
@@ -2943,6 +2943,17 @@ export default {
       clearSecret: 'Clear current secret',
       updatedAt: 'Configuration updated: {time}',
       durationHint: 'Currently about {duration}',
+      heartbeatNoticeVariables: {
+        title: 'Suspension notice variables',
+        appId: 'AppId of the suspended application',
+        ipList: 'First 30 heartbeat IPs in address order, separated by a comma and a space. Body only.',
+        ipCount: 'Total unique IPs during the lookback period',
+        threshold: 'Shared IP threshold for alerts and suspensions',
+        lookback: 'Lookback period',
+        banDuration: 'Suspension duration',
+        suspendedAt: 'Suspension time (UTC)',
+        unbanAt: 'Scheduled restoration time (UTC)',
+      },
       replayEmailVariables: {
         title: 'Variables for the email subject and body',
         recipientName: 'Application owner’s nickname',
@@ -3000,7 +3011,7 @@ export default {
         rulePeerIdentity:
           'Controls delivery of Peer ID, client name, port, and script rules.',
         heartbeat:
-          'Heartbeat cadence and initial delay also set the windows for confirmed traffic attribution, location alerts and heartbeat-volume alerts.',
+          'The heartbeat interval and initial delay also set the windows for confirmed traffic attribution and location alerts, and the cooldown for heartbeat IP alerts.',
         queryIp: 'Controls the client IP query endpoint and embedded query widget URL.',
         rootUrls: 'Controls root URL replacement and mainland China routing in delivered BTN configuration.',
         captchaPow: 'Controls the PoW endpoint, difficulty, and digest algorithm. Changes affect new challenges only.',
@@ -3026,7 +3037,12 @@ export default {
         randomInitialDelay: 'Randomized initial delay',
         volumeRiskEnabled: 'Enable reporting volume alerts',
         volumeRiskThreshold: 'Entry threshold per reporting window',
-        heartbeatIpThreshold: 'Unique IP threshold per reporting window',
+        heartbeatIpThreshold: 'Unique IP threshold per app',
+        volumeRiskLookbackMs: 'Heartbeat lookback period (ms)',
+        volumeRiskAutoBanEnabled: 'Automatically suspend apps above the threshold',
+        volumeRiskBanDurationMs: 'Automatic suspension duration (ms)',
+        volumeRiskBanSubject: 'Suspension notice subject',
+        volumeRiskBanBody: 'Suspension notice body',
         volumeRiskRecipientUids: 'Volume alert recipient UIDs',
         repeatBanSuppression: 'Block repeated bans',
         repeatBanWindows: 'Repeated-ban window threshold',
@@ -3095,7 +3111,12 @@ export default {
       },
       help: {
         volumeRiskThreshold: 'The reporting interval plus the randomized initial delay defines the window. An alert is sent when the count exceeds this threshold.',
-        heartbeatIpThreshold: 'The window covers the heartbeat interval plus the randomized initial delay. Each source IP counts once per app. An alert is sent when the count exceeds this threshold. Adjust the scan schedule in the task center.',
+        heartbeatIpThreshold: 'Alerts and automatic suspensions share this threshold. Each IP counts once. Only counts above the threshold trigger action.',
+        volumeRiskLookbackMs: 'Counts IPs with a heartbeat during this period, which defaults to one day. Adjust the scan schedule in the task center.',
+        volumeRiskAutoBanEnabled: 'Pauses submissions from the affected app and sends its owner an inbox notice, even when staff alerts are off or no recipients are set.',
+        volumeRiskBanDurationMs: 'Submissions resume automatically after this period. Defaults to one day. Changes apply to new suspensions only.',
+        volumeRiskBanSubject: 'Only the app owner receives this message. See the available variables below.',
+        volumeRiskBanBody: 'See the variables below. The IP list shows up to 30 full addresses.',
         volumeRiskRecipientUids: 'Separate admin or moderator UIDs with commas. Leave blank to disable delivery.',
         queryIpPowCaptcha: 'Applies to IP and CIDR queries, reading comments, and publishing, editing, and deleting comments.',
         repeatBanSuppression: 'Block new logs for targets that reach the repeated-ban threshold. With this off, BTN still records detected events and filters exact replays.',

@@ -35,6 +35,10 @@ const replayEmailVariables = [
   'batchLimit', 'logLimit', 'windowDays', 'suspendedAt',
 ].map((name) => ({ name, token: '{{' + name + '}}' }))
 
+const heartbeatNoticeVariables = [
+  'appId', 'ipList', 'ipCount', 'threshold', 'lookback', 'banDuration', 'suspendedAt', 'unbanAt',
+].map((name) => ({ name, token: '{{' + name + '}}' }))
+
 const durationFields = new Set([
   'sparkle.ping.reconfigure.interval',
   'sparkle.ping.reconfigure.random-initial-delay',
@@ -54,6 +58,8 @@ const durationFields = new Set([
   'sparkle.ping.heartbeat.interval',
   'sparkle.ping.heartbeat.random-initial-delay',
   'sparkle.ping.heartbeat.cleanup-before',
+  'sparkle.ping.heartbeat.volume-risk-lookback-ms',
+  'sparkle.ping.heartbeat.volume-risk-ban-duration-ms',
   'sparkle.query.query-ip.bans-counting-duration',
   'sparkle.query.query-ip.swarms-counting-duration',
   'sparkle.query.query-ip.heartbeat-query-duration',
@@ -346,7 +352,7 @@ onMounted(() => {
                 </div>
               </template>
               <a-input
-                v-else-if="section.id === 'banReplaySuspension' && field.field === 'emailSubject'"
+                v-else-if="(section.id === 'banReplaySuspension' && field.field === 'emailSubject') || field.field === 'volumeRiskBanSubject'"
                 v-model="form[field.key]"
                 :max-length="255"
               />
@@ -374,6 +380,16 @@ onMounted(() => {
               </template>
             </a-form-item>
           </div>
+
+          <details v-if="group === 'reporting-risk' && section.id === 'heartbeat'" class="template-variables">
+            <summary>{{ t('admin.btn.heartbeatNoticeVariables.title') }}</summary>
+            <ul>
+              <li v-for="variable in heartbeatNoticeVariables" :key="variable.name">
+                <code>{{ variable.token }}</code>
+                {{ t(`admin.btn.heartbeatNoticeVariables.${variable.name}`) }}
+              </li>
+            </ul>
+          </details>
 
           <details v-if="section.id === 'banReplaySuspension'" class="template-variables">
             <summary>{{ t('admin.btn.replayEmailVariables.title') }}</summary>

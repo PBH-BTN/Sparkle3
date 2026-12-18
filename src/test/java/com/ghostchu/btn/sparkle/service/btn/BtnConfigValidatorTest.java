@@ -11,6 +11,27 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 
 class BtnConfigValidatorTest {
     @Test
+    void suspensionTemplateAllowsKnownVariablesAndBoundsRenderedNotices() throws Exception {
+        String body = BtnConfigCatalog.key("heartbeat", "volumeRiskBanBody");
+        String subject = BtnConfigCatalog.key("heartbeat", "volumeRiskBanSubject");
+        var values = Map.of(subject, "{{appId}} suspended", body, "{{ipList}} {{threshold}} {{ipCount}} {{unbanAt}}");
+        assertEquals(values, BtnConfigValidator.validate(values, defaults()));
+        assertThrows(BusinessException.class, () -> BtnConfigValidator.validate(Map.of(subject, "{{ipList}}"), defaults()));
+        assertThrows(BusinessException.class, () -> BtnConfigValidator.validate(Map.of(body, "{{secret}}"), defaults()));
+        assertThrows(BusinessException.class, () -> BtnConfigValidator.validate(Map.of(body, "{{ipList}}".repeat(20)), defaults()));
+    }
+
+    @Test
+    void heartbeatRiskDurationsAreIndependentPositiveMilliseconds() throws Exception {
+        String lookback = BtnConfigCatalog.key("heartbeat", "volumeRiskLookbackMs");
+        String duration = BtnConfigCatalog.key("heartbeat", "volumeRiskBanDurationMs");
+        var values = Map.of(lookback, "12345", duration, "2592000000");
+        assertEquals(values, BtnConfigValidator.validate(values, defaults()));
+        assertThrows(BusinessException.class, () -> BtnConfigValidator.validate(Map.of(lookback, "0"), defaults()));
+        assertThrows(BusinessException.class, () -> BtnConfigValidator.validate(Map.of(duration, "-1"), defaults()));
+    }
+
+    @Test
     void replaySuspensionAllowsIndependentLimitsAndValidatesEmailSubject() throws Exception {
         String section = "banReplaySuspension";
         String checkBatches = BtnConfigCatalog.key(section, "batchDetectionEnabled");
