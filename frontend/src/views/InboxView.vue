@@ -17,6 +17,8 @@ import { errorMessage, useFormatters } from '@/utils/format'
 const { t } = useI18n()
 const { formatDate } = useFormatters()
 const loading = ref(false)
+const clearingRead = ref(false)
+const confirmClearRead = ref(false)
 const records = ref<InboxMessage[]>([])
 const total = ref(0)
 const page = ref(1)
@@ -134,6 +136,23 @@ async function markAllRead() {
   }
 }
 
+async function clearRead() {
+  if (clearingRead.value) return false
+  clearingRead.value = true
+  try {
+    await uiApi.clearReadMessages()
+    page.value = 1
+    Message.success(t('inbox.readCleared'))
+    await load()
+    return true
+  } catch (error) {
+    Message.error(errorMessage(error, t('common.requestFailed')))
+    return false
+  } finally {
+    clearingRead.value = false
+  }
+}
+
 async function remove(message: InboxMessage) {
   try {
     await uiApi.deleteMessage(message.id)
@@ -167,12 +186,37 @@ onMounted(load)
         <a-button :disabled="totalUnread === 0" @click="markAllRead">
           {{ t('inbox.markAllRead') }}
         </a-button>
+        <a-button
+          status="danger"
+          :disabled="loading || (!unreadOnly && total === 0)"
+          :loading="clearingRead"
+          @click="confirmClearRead = true"
+        >
+          <template #icon><IconDelete /></template>
+          {{ t('inbox.clearRead') }}
+        </a-button>
         <a-button @click="load">
           <template #icon><IconRefresh /></template>
           {{ t('common.retry') }}
         </a-button>
       </template>
     </PageHeader>
+
+    <a-modal
+      v-model:visible="confirmClearRead"
+      :title="t('inbox.clearRead')"
+      :ok-text="t('inbox.clearRead')"
+      :ok-button-props="{ status: 'danger' }"
+      :ok-loading="clearingRead"
+      :closable="!clearingRead"
+      :mask-closable="!clearingRead"
+      :esc-to-close="!clearingRead"
+      :cancel-button-props="{ disabled: clearingRead }"
+      width="min(440px, calc(100vw - 32px))"
+      :on-before-ok="clearRead"
+    >
+      {{ t('inbox.clearReadConfirm') }}
+    </a-modal>
 
     <section class="inbox-list">
       <a-spin :loading="loading" class="inbox-spin">
@@ -273,6 +317,11 @@ onMounted(load)
   width: 100%;
   min-width: 0;
   margin: 0 auto;
+}
+.inbox-page :deep(.page-header-actions) {
+  flex-shrink: 1;
+  flex-wrap: wrap;
+  justify-content: flex-end;
 }
 .inbox-list {
   width: 100%;
@@ -471,6 +520,7 @@ onMounted(load)
   min-width: 0;
 }
 @media (max-width: 720px) {
+  .inbox-page :deep(.page-header-actions) { justify-content: flex-start; }
   .conversation-messages { padding: 10px; }
   .conversation-message { max-width: 94%; }
 }

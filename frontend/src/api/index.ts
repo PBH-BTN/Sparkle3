@@ -167,6 +167,8 @@ export const uiApi = {
     request<void>(`/api/ui/messages/${id}/read`, { method: 'POST' }),
   markAllMessagesRead: () =>
     request<void>('/api/ui/messages/read-all', { method: 'POST' }),
+  clearReadMessages: () =>
+    request<void>('/api/ui/messages/read', { method: 'DELETE' }),
   deleteMessage: (id: number) =>
     request<void>(`/api/ui/messages/${id}`, { method: 'DELETE' }),
   communityGroups: () => request<CommunityGroup[]>('/api/ui/community-groups'),
