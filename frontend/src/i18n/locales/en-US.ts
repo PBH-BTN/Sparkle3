@@ -1196,7 +1196,6 @@ export default {
         'rules': 'Rules',
         'geoip-permissive': 'GeoIP permissive',
         'modules': 'Automatic analysis',
-        'ip-warning': 'User IP alerts',
         'github-sync': 'GitHub rule sync',
         'reporting-risk': 'Reporting risk settings',
         'ban-submissions': 'Repeated ban records',
@@ -2954,6 +2953,8 @@ export default {
         suspendedAt: 'Suspension time (UTC)',
         unbanAt: 'Scheduled restoration time (UTC)',
       },
+      reportingRiskModulesTitle: 'Risk alert modules',
+      reportingRiskModulesDescription: 'Configure business settings for BTN risk and alert modules here. Manage their schedules and enabled state in Task Center.',
       replayEmailVariables: {
         title: 'Variables for the email subject and body',
         recipientName: 'Application owner’s nickname',

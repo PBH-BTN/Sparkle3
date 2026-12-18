@@ -2,6 +2,7 @@
 import { computed, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { adminConfigEditors } from '@/router/adminConfigEditors'
+import { reportingRiskModuleIdSet } from '@/router/adminModuleScopes'
 import { useI18n } from 'vue-i18n'
 import { Message, type TableColumnData } from '@arco-design/web-vue'
 import {
@@ -63,7 +64,11 @@ async function load() {
       const scheduled = module.fields.some((item) => item.type === 'cron')
       editorPaths.value[field.key] = scheduled && (field.type === 'cron' || field.field === 'enabled')
         ? `/admin/tasks?module=${encodeURIComponent(module.id)}`
-        : module.id.startsWith('points-') ? '/admin/points-modules' : '/admin/modules'
+        : module.id.startsWith('points-')
+          ? '/admin/points-modules'
+          : reportingRiskModuleIdSet.has(module.id)
+            ? '/admin/btn/reporting-risk'
+            : '/admin/modules'
     }
     entries.value = entryResult
     summary.value = summaryResult

@@ -9,8 +9,10 @@ import {
 } from '@arco-design/web-vue/es/icon'
 import PageHeader from '@/components/PageHeader.vue'
 import CareerDeduplicationSettings from '@/components/CareerDeduplicationSettings.vue'
+import AnalyseModuleCards from '@/components/admin/AnalyseModuleCards.vue'
 import BanHistoryTimescaleRetentionSettings from '@/components/admin/BanHistoryTimescaleRetentionSettings.vue'
 import DataRetentionRulesManager from '@/components/admin/DataRetentionRulesManager.vue'
+import { reportingRiskModuleIds } from '@/router/adminModuleScopes'
 import { useSessionStore } from '@/stores/session'
 import { useAdminDraft } from '@/composables/useAdminDraft'
 import { adminApi } from '@/api/admin'
@@ -29,6 +31,7 @@ const loading = ref(true)
 const saving = ref(false)
 const updatedAt = ref<string | null>(null)
 const loadError = ref('')
+const riskModulesRef = ref<InstanceType<typeof AnalyseModuleCards> | null>(null)
 
 const replayEmailVariables = [
   'recipientName', 'appId', 'applicationId', 'replayBatches', 'replayLogs',
@@ -117,6 +120,9 @@ async function load() {
   if (!(await draft.confirmDiscard())) return
   loading.value = true
   loadError.value = ''
+  if (props.group === 'reporting-risk') {
+    void riskModulesRef.value?.load()
+  }
   try {
     applyConfig(await adminApi.btnConfigGroup(props.group))
   } catch (error) {
@@ -407,6 +413,13 @@ onMounted(() => {
     <p class="last-updated">
       {{ t('admin.btn.updatedAt', { time: formatDate(updatedAt) }) }}
     </p>
+    <AnalyseModuleCards
+      v-if="group === 'reporting-risk'"
+      ref="riskModulesRef"
+      :include-ids="reportingRiskModuleIds"
+      :section-title="t('admin.btn.reportingRiskModulesTitle')"
+      :section-description="t('admin.btn.reportingRiskModulesDescription')"
+    />
     <BanHistoryTimescaleRetentionSettings v-if="group === 'retention' && session.user?.admin" />
     <DataRetentionRulesManager v-if="group === 'retention' && session.user?.admin" />
     <CareerDeduplicationSettings v-if="group === 'retention' && session.user?.admin" />

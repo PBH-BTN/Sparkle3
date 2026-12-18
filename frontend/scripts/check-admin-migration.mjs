@@ -32,9 +32,9 @@ const { adminConfigEditors } = await importTs(join(frontend, 'src/router/adminCo
 for (const [key, path] of Object.entries(adminConfigEditors)) assert.ok(adminPages.some((page) => page.path === path), `Unregistered config editor ${key}`)
 for (const key of ['sparkle.ai.moderation.worker-delay-ms', 'sparkle.github-sync.targets-initialized', 'sparkle.homepage.future-setting']) assert.equal(adminConfigEditors[key], undefined, `Unexposed field must retain its advanced editor: ${key}`)
 assert.equal(adminConfigEditors['sparkle.career.dedup-retention-days'], '/admin/btn/retention', 'BTN ingestion deduplication must link to BTN retention')
-const legacyPaths = ['dashboard', 'tasks', 'ban-submissions', 'homepage-statistics', 'announcements', 'messages', 'community-groups', 'memberships', 'navigation', 'settings', 'version-alerts', 'users', 'points-modules', 'userapps', 'github-sync', 'flarum-integration', 'content-moderation', 'ai-moderation', 'ip-query-comments', 'btn', 'modules', 'rules', 'exports', 'database-config', 'user-contact-emails', 'storage', 'afdian', 'geoip-city-blacklist']
+const legacyPaths = ['dashboard', 'tasks', 'ban-submissions', 'homepage-statistics', 'announcements', 'messages', 'community-groups', 'memberships', 'navigation', 'settings', 'version-alerts', 'users', 'points-modules', 'userapps', 'github-sync', 'flarum-integration', 'content-moderation', 'ai-moderation', 'ip-query-comments', 'btn', 'btn/ip-warning', 'modules', 'rules', 'exports', 'database-config', 'user-contact-emails', 'storage', 'afdian', 'geoip-city-blacklist']
 for (const path of legacyPaths) assert.ok([...adminPages, ...adminLegacyRedirects].some((entry) => entry.path === `/admin/${path}`), `Lost legacy entry ${path}`)
-const expectedGroups = ['communication', 'reporting', 'rule-delivery', 'reporting-risk', 'query', 'ranking', 'ip-warning', 'measure', 'security', 'auto-accounts', 'retention', 'maintenance', 'points-timezone', 'mail-identities', 'cache']
+const expectedGroups = ['communication', 'reporting', 'rule-delivery', 'reporting-risk', 'query', 'ranking', 'measure', 'security', 'auto-accounts', 'retention', 'maintenance', 'points-timezone', 'mail-identities', 'cache']
 assert.deepEqual(adminPages.filter((page) => page.view === 'AdminBtnConfigView').map((page) => page.props.group).sort(), expectedGroups.sort(), 'Lost or duplicated BTN editor')
 const nonBtnCategories = { cache: 'webmaster', tasks: 'webmaster', 'comment-policy': 'content', 'points-modules': 'global', 'points-timezone': 'global' }
 for (const [id, category] of Object.entries(nonBtnCategories)) assert.equal(adminPages.find((page) => page.id === id)?.category, category, `Incorrect non-BTN category: ${id}`)
@@ -72,4 +72,4 @@ for (const [view, bindings] of Object.entries(controls)) for (const binding of b
   const property = binding.split('.').at(-1)
   assert.ok(sources.includes(renamedControls[property] ?? property), `Lost form control ${view}.${binding}`)
 }
-console.log(`Verified ${adminPages.length} admin pages, ${adminCategories.length} categories, ${legacyPaths.length} legacy URLs, 15 legacy configuration editors and all legacy business actions and form controls`)
+console.log(`Verified ${adminPages.length} admin pages, ${adminCategories.length} categories, ${legacyPaths.length} legacy URLs, ${expectedGroups.length} legacy configuration editors and all legacy business actions and form controls`)

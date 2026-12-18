@@ -317,18 +317,6 @@ export const adminPages: AdminPage[] = [
     'props': {}
   },
   {
-    'id': 'ip-warning',
-    'category': 'btn',
-    'path': '/admin/btn/ip-warning',
-    'name': 'admin-ip-warning',
-    'label': 'admin.organization.pages.ip-warning',
-    'view': 'AdminBtnConfigView',
-    'moderator': true,
-    'props': {
-      'group': 'ip-warning'
-    }
-  },
-  {
     'id': 'measure',
     'category': 'btn',
     'path': '/admin/btn/measure',
@@ -699,6 +687,11 @@ export const adminLegacyRedirects = [
     'path': '/admin/geoip-city-blacklist',
     'name': 'admin-geoip-city-blacklist',
     'to': '/admin/rules?tab=geoip'
+  },
+  {
+    'path': '/admin/btn/ip-warning',
+    'name': 'admin-ip-warning',
+    'to': '/admin/btn/reporting-risk'
   }
 ]
 

@@ -18,6 +18,7 @@ import { useAdminDraft } from '@/composables/useAdminDraft'
 import AdminRelatedLinks from '@/components/admin/AdminRelatedLinks.vue'
 import { useRoute } from 'vue-router'
 import { adminApi } from '@/api/admin'
+import { reportingRiskModuleIdSet } from '@/router/adminModuleScopes'
 import type {
   BackgroundTaskRun,
   BackgroundTaskStatus,
@@ -182,7 +183,8 @@ const taskSettingsPaths: Record<string, string> = {
   'swarm-data-retention': '/admin/btn/retention',
   'ban-history-data-retention': '/admin/btn/retention',
   'avatar-cache-cleanup': '/admin/btn/cache',
-  'user-ip-warning': '/admin/btn/ip-warning',
+  'user-ip-warning': '/admin/btn/reporting-risk',
+  'btn-app-geoip-risk-cleanup': '/admin/btn/reporting-risk',
   'ban-module-name-cache': '/admin/btn/maintenance',
   'github-rule-sync': '/admin/github-sync',
   'mail-reply-poll': '/admin/mail',
@@ -208,6 +210,7 @@ function ownerPath(task: BackgroundTaskStatus) {
   if (task.moduleId === 'geoip-city-blacklist') return ['/admin/rules?tab=geoip']
   if (task.moduleId === 'geoip-permissive') return ['/admin/geoip-permissive']
   if (task.moduleId === 'btn-heartbeat-ip-scan') return ['/admin/btn/reporting-risk']
+  if (reportingRiskModuleIdSet.has(task.moduleId)) return ['/admin/btn/reporting-risk']
   return [`/admin/modules?module=${encodeURIComponent(task.moduleId)}`]
 }
 

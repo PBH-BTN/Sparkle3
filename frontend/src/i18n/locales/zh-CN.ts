@@ -1174,7 +1174,6 @@ export default {
         'rules': '规则管理',
         'geoip-permissive': 'Geo IP 宽容',
         'modules': '自动分析',
-        'ip-warning': '用户 IP 告警',
         'github-sync': 'GitHub 规则同步',
         'reporting-risk': '上报风控设置',
         'ban-submissions': '重复封禁记录',
@@ -2891,6 +2890,8 @@ export default {
         suspendedAt: '封禁时间（UTC）',
         unbanAt: '预计解封时间（UTC）',
       },
+      reportingRiskModulesTitle: '风控预警模块',
+      reportingRiskModulesDescription: '以下风控与预警模块的业务参数在此配置；执行计划与开关请在任务中心管理。',
       replayEmailVariables: {
         title: '邮件标题和正文可用变量',
         recipientName: '应用所有者的昵称',
