@@ -6,16 +6,80 @@ import com.ghostchu.btn.sparkle.service.tasks.TaskStatusService;
 import org.junit.jupiter.api.Test;
 import org.springframework.mock.env.MockEnvironment;
 import org.springframework.scheduling.TaskScheduler;
+import org.springframework.scheduling.support.CronTrigger;
 
+import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.TimeUnit;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyList;
+import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 class AnalyseModuleSchedulerTest {
+    @Test
+    void heartbeatIpScanReplacesItsCronAndStopsWhenDisabled() throws Exception {
+        String module = "btn-heartbeat-ip-scan";
+        String task = "analysis-" + module;
+        var database = mock(DatabaseConfigService.class);
+        var config = new AnalyseModuleConfigService(database, null);
+        var execution = mock(AnalyseModuleExecutionService.class);
+        var scanner = mock(BtnReportVolumeService.class);
+        when(execution.moduleIds()).thenReturn(Set.of(module));
+        when(execution.runner(module)).thenReturn(scanner::scanHeartbeatIps);
+        var timer = mock(TaskScheduler.class);
+        var original = mock(ScheduledFuture.class);
+        var updated = mock(ScheduledFuture.class);
+        doReturn(original, updated).when(timer).schedule(any(Runnable.class), any(CronTrigger.class));
+        var status = new TaskStatusService(new MockEnvironment());
+        var scheduler = new AnalyseModuleScheduler(timer, config, execution, mock(PointToggleService.class), status);
+
+        scheduler.initialize();
+        assertEquals("CRON 0 */5 * * * *", status.task(task).schedule());
+        assertTrue(status.task(task).manualExecutable());
+        assertNotNull(status.task(task).nextRunAt());
+        assertThrows(BusinessException.class, () -> config.update(module, Map.of("schedule", "bad"), 1L));
+
+        when(database.getRawValues(anyList())).thenReturn(Map.of("sparkle.analyse.btn-heartbeat-ip-scan.schedule", "0 */15 * * * *"));
+        config.invalidateCache();
+        scheduler.refreshSchedules();
+        verify(original).cancel(false);
+        assertEquals("CRON 0 */15 * * * *", status.task(task).schedule());
+        var started = new CountDownLatch(1);
+        var finish = new CountDownLatch(1);
+        doAnswer(invocation -> {
+            started.countDown();
+            finish.await(5, TimeUnit.SECONDS);
+            return null;
+        }).when(scanner).scanHeartbeatIps();
+        try {
+            scheduler.triggerNow(module);
+            assertTrue(started.await(2, TimeUnit.SECONDS));
+            assertEquals(409, assertThrows(BusinessException.class, () -> scheduler.triggerNow(module))
+                    .getStatusCode().value());
+        } finally {
+            finish.countDown();
+        }
+
+        when(database.getRawValues(anyList())).thenReturn(Map.of("sparkle.analyse.btn-heartbeat-ip-scan.enabled", "false"));
+        config.invalidateCache();
+        scheduler.refreshSchedules();
+        verify(updated).cancel(false);
+        assertNull(status.task(task).nextRunAt());
+        assertThrows(BusinessException.class, () -> scheduler.triggerNow(module));
+    }
+
     @Test
     void manualTriggerRunsEnabledModuleAsynchronously() throws Exception {
         AnalyseModuleConfigService configService =

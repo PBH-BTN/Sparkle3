@@ -41,7 +41,7 @@ public class BtnReportVolumeService {
     private static final int QUEUE_LIMIT = 100_000;
     private static final int DELIVERY_DELAY = 5_000;
     private static final int DELIVERY_BATCH_SIZE = 100;
-    private static final int HEARTBEAT_SCAN_DELAY = 300_000;
+    static final String HEARTBEAT_SCAN_MODULE = "btn-heartbeat-ip-scan";
     private static final int SCAN_BATCH_SIZE = 500;
     private static final DefaultRedisScript<Long> QUEUE_HEARTBEATS = new DefaultRedisScript<>("""
             local queued = 0
@@ -113,12 +113,6 @@ public class BtnReportVolumeService {
         }
     }
 
-    @Scheduled(fixedDelay = HEARTBEAT_SCAN_DELAY, initialDelay = HEARTBEAT_SCAN_DELAY)
-    @MonitoredScheduledTask(id = "btn-heartbeat-ip-scan", group = TaskGroup.MAINTENANCE,
-            nameKey = "admin.tasks.items.btn-heartbeat-ip-scan.name",
-            descriptionKey = "admin.tasks.items.btn-heartbeat-ip-scan.description",
-            scheduleType = TaskScheduleType.FIXED_DELAY, intervalMillis = HEARTBEAT_SCAN_DELAY,
-            initialDelayMillis = HEARTBEAT_SCAN_DELAY)
     public void scanHeartbeatIps() {
         Module module = Module.HEARTBEAT;
         if (!config.booleanValue(module.section, "volumeRiskEnabled")

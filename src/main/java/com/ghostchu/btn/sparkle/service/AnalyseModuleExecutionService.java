@@ -39,6 +39,7 @@ public class AnalyseModuleExecutionService {
             AnalyseBtnBypassServiceImpl btnBypass,
             BtnBypassConflictAlertService btnBypassConflictAlert,
             BtnAppGeoIpRiskService appGeoIpRisk,
+            BtnReportVolumeService reportVolume,
             PointsDynamicService pointsDynamic,
             PeerInsightsService peerInsights
     ) {
@@ -55,6 +56,7 @@ public class AnalyseModuleExecutionService {
         runners.put("btnbypass-userapps", btnBypass::analyseBtnBypass);
         runners.put("btnbypass-conflict-alert", btnBypassConflictAlert::scan);
         runners.put(BtnAppGeoIpRiskService.MODULE_ID, appGeoIpRisk::scan);
+        runners.put(BtnReportVolumeService.HEARTBEAT_SCAN_MODULE, reportVolume::scanHeartbeatIps);
         runners.put("points-dynamic", pointsDynamic::refresh);
         runners.put("swarm-peer-distribution", peerInsights::refreshSwarm);
         runners.put("ban-peer-distribution", peerInsights::refreshBan);
