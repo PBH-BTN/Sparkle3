@@ -1635,10 +1635,6 @@ export default {
           name: '清理 BTN 应用归属地记录',
           description: '清理过期的心跳归属地和预警记录。',
         },
-        'btn-heartbeat-ip-scan': {
-          name: '检查心跳来源 IP 数',
-          description: '按应用统计汇报窗口内的唯一心跳来源 IP 数，超过阈值时触发预警。',
-        },
         'btn-report-volume-alerts': {
           name: '发送 BTN 上报量预警',
           description: '向各上报模块配置的收件人发送超阈值预警。',
@@ -2351,6 +2347,10 @@ export default {
           name: 'BTN Bypass 冲突预警',
           description: '当 BTN Bypass 应用的 IP 命中封禁规则时，向指定收件人发送站内信。',
         },
+        'btn-heartbeat-ip-scan': {
+          name: '检查心跳来源 IP 数',
+          description: '按应用统计汇报窗口内的唯一心跳来源 IP 数。启用心跳上报量预警并设置收件人后，超过阈值时发送提醒。',
+        },
         'btn-app-geoip-risk': {
           name: 'BTN 应用归属地风控',
           description: '在 BTN 心跳上报窗口内检测同一应用是否从多个国家、地区或省份上报，并向指定收件人发送站内信。',
@@ -3036,7 +3036,7 @@ export default {
         interval: '单位：毫秒。修改后会更新下发给客户端的能力配置。',
         randomInitialDelay: '单位：毫秒。用于错开大量客户端的首次请求。',
         volumeRiskThreshold: '窗口取本模块的上报间隔加首次随机延迟。条目数超过阈值时发出预警。',
-        heartbeatIpThreshold: '每 5 分钟检查一次。窗口为心跳上报间隔加首次随机延迟。每个应用的同一来源 IP 只计一次，超过阈值时发出预警。',
+        heartbeatIpThreshold: '窗口为心跳上报间隔加首次随机延迟。每个应用的同一来源 IP 只计一次，超过阈值时发出预警。检查频率可在任务中心调整。',
         volumeRiskRecipientUids: '用逗号分隔多个管理员或协管 UID。留空时不发送。',
         endpoint: '支持 rooturl 占位符、站内绝对路径或完整的 HTTP(S) URL。',
         enabled: '关闭后不再在 BTN 配置中下发该能力，并在客户端拉取时返回空列表以清理缓存。',

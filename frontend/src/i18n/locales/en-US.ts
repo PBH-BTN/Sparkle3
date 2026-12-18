@@ -1659,10 +1659,6 @@ export default {
           name: 'Clean up BTN app location records',
           description: 'Removes expired heartbeat location and alert records.',
         },
-        'btn-heartbeat-ip-scan': {
-          name: 'Check unique heartbeat IPs',
-          description: 'Counts distinct heartbeat source IPs per application within the reporting window and queues alerts above the threshold.',
-        },
         'btn-report-volume-alerts': {
           name: 'Send BTN reporting volume alerts',
           description: 'Delivers threshold alerts to the recipients configured for each reporting module.',
@@ -2393,6 +2389,10 @@ export default {
           name: 'BTN Bypass conflict alerts',
           description: 'Sends an inbox message to the configured recipients when a BTN Bypass app IP matches a deny rule.',
         },
+        'btn-heartbeat-ip-scan': {
+          name: 'Check unique heartbeat IPs',
+          description: 'Counts unique heartbeat IPs per app within the reporting window. Alerts are sent above the threshold when heartbeat volume alerts are enabled and recipients are set.',
+        },
         'btn-app-geoip-risk': {
           name: 'BTN app location alerts',
           description: 'Sends an inbox alert when an app reports heartbeats from multiple countries, regions, or provinces within the BTN reporting window.',
@@ -3095,7 +3095,7 @@ export default {
       },
       help: {
         volumeRiskThreshold: 'The reporting interval plus the randomized initial delay defines the window. An alert is sent when the count exceeds this threshold.',
-        heartbeatIpThreshold: 'Checked every 5 minutes. The window covers the heartbeat interval plus the randomized initial delay. Each source IP counts once per app. An alert is sent when the count exceeds this threshold.',
+        heartbeatIpThreshold: 'The window covers the heartbeat interval plus the randomized initial delay. Each source IP counts once per app. An alert is sent when the count exceeds this threshold. Adjust the scan schedule in the task center.',
         volumeRiskRecipientUids: 'Separate admin or moderator UIDs with commas. Leave blank to disable delivery.',
         queryIpPowCaptcha: 'Applies to IP and CIDR queries, reading comments, and publishing, editing, and deleting comments.',
         repeatBanSuppression: 'Block new logs for targets that reach the repeated-ban threshold. With this off, BTN still records detected events and filters exact replays.',

@@ -207,6 +207,7 @@ function ownerPath(task: BackgroundTaskStatus) {
   if (task.moduleId.startsWith('points-')) return ['/admin/points-modules']
   if (task.moduleId === 'geoip-city-blacklist') return ['/admin/rules?tab=geoip']
   if (task.moduleId === 'geoip-permissive') return ['/admin/geoip-permissive']
+  if (task.moduleId === 'btn-heartbeat-ip-scan') return ['/admin/btn/reporting-risk']
   return [`/admin/modules?module=${encodeURIComponent(task.moduleId)}`]
 }
 

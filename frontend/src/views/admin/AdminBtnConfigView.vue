@@ -280,7 +280,15 @@ onMounted(() => {
             <a-tag color="green" size="small">{{ t('admin.btn.hotReload') }}</a-tag>
           </template>
 
-          <p class="section-description">{{ sectionDescription(section.id) }}</p>
+          <p class="section-description">
+            {{ sectionDescription(section.id) }}
+            <router-link
+              v-if="group === 'reporting-risk' && section.id === 'heartbeat'"
+              :to="{ path: '/admin/tasks', query: { module: 'btn-heartbeat-ip-scan' } }"
+            >
+              {{ t('admin.organization.taskSettings') }}
+            </router-link>
+          </p>
 
           <div class="config-field-grid">
             <a-form-item

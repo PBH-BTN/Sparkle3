@@ -28,6 +28,7 @@ const pointsModuleIds = new Set([
   'points-dynamic',
 ])
 const taskManagedModuleIds = new Set([
+  'btn-heartbeat-ip-scan',
   'swarm-peer-distribution',
   'ban-peer-distribution',
 ])
