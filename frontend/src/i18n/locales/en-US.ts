@@ -1656,6 +1656,10 @@ export default {
           name: 'Clean up BTN app location records',
           description: 'Removes expired heartbeat location and alert records.',
         },
+        'btn-heartbeat-ip-scan': {
+          name: 'Check unique heartbeat IPs',
+          description: 'Counts distinct heartbeat source IPs per application within the reporting window and queues alerts above the threshold.',
+        },
         'btn-report-volume-alerts': {
           name: 'Send BTN reporting volume alerts',
           description: 'Delivers threshold alerts to the recipients configured for each reporting module.',
@@ -3019,6 +3023,7 @@ export default {
         randomInitialDelay: 'Randomized initial delay',
         volumeRiskEnabled: 'Enable reporting volume alerts',
         volumeRiskThreshold: 'Entry threshold per reporting window',
+        heartbeatIpThreshold: 'Unique IP threshold per reporting window',
         volumeRiskRecipientUids: 'Volume alert recipient UIDs',
         repeatBanSuppression: 'Block repeated bans',
         repeatBanWindows: 'Repeated-ban window threshold',
@@ -3087,6 +3092,7 @@ export default {
       },
       help: {
         volumeRiskThreshold: 'The reporting interval plus the randomized initial delay defines the window. An alert is sent when the count exceeds this threshold.',
+        heartbeatIpThreshold: 'Checked every 5 minutes. The window covers the heartbeat interval plus the randomized initial delay. Each source IP counts once per app. An alert is sent when the count exceeds this threshold.',
         volumeRiskRecipientUids: 'Separate admin or moderator UIDs with commas. Leave blank to disable delivery.',
         queryIpPowCaptcha: 'Applies to IP and CIDR queries, reading comments, and publishing, editing, and deleting comments.',
         repeatBanSuppression: 'Block new logs for targets that reach the repeated-ban threshold. With this off, BTN still records detected events and filters exact replays.',

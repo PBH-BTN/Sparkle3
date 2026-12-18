@@ -184,6 +184,9 @@ function sectionDescription(section: string) {
 }
 
 function fieldTranslationKey(field: BtnConfigField) {
+  if (field.section === 'heartbeat' && field.field === 'volumeRiskThreshold') {
+    return 'heartbeatIpThreshold'
+  }
   if (field.section === 'queryIp' && field.field === 'powCaptcha') {
     return 'queryIpPowCaptcha'
   }
