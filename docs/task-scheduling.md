@@ -227,6 +227,11 @@ runners.put("example-sync", exampleSyncService::runScheduled);
 
 模块化 Cron 任务同样出现在“计划任务”分类中，并支持从任务页立即执行。手动触发会复用模块执行器；模块已停用或执行器正在运行时，请求会被拒绝。
 
+心跳来源 IP 扫描使用模块 `btn-heartbeat-ip-scan`。计划默认启用，配置项为
+`sparkle.analyse.btn-heartbeat-ip-scan.enabled` 和 `sparkle.analyse.btn-heartbeat-ip-scan.schedule`，
+默认 Cron 为 `0 */5 * * * *`。未开启心跳上报量预警或未设置收件人时，扫描会跳过。
+预警开关、阈值和收件人仍在「BTN → 上报风控设置」管理。
+
 ## 4. 注册事件触发任务
 
 事件任务需要在应用初始化时注册任务定义，然后在业务事件发生时手动上报执行状态。
