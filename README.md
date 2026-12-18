@@ -446,7 +446,8 @@ GeoIP/IP 协议栈三个 TimescaleDB continuous aggregate，并启用列存压�
 三个首页聚合默认只保留最近 35 天，TimescaleDB retention policy 会自动删除更早的 chunks。
 
 BTN 同伴 GeoIP 分布使用 `userapps_heartbeat.geoip`，统计最近 24 小时地址的心跳 IP 城市归属。
-新增列完成后，历史地址会在下一次心跳上报时补全 GeoIP，活跃客户端通常会在数秒内恢复覆盖。
+心跳与 `swarm_tracker.peer_geoip` 使用相同的紧凑 JSONB 格式，保存自治系统编号、城市编码、
+国家或地区代码及可用的运营商和网络类型。旧记录仍可读取，下次心跳获得有效归属地时更新，不批量回填。
 
 ## 用户累计流量
 
