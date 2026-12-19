@@ -1457,7 +1457,8 @@ export default {
       recentLimit: 'Up to 5 recent runs',
       noRuns: 'No executions have been recorded in this process.',
       noMessage: 'No details',
-      noTasks: 'No tasks in this group.',
+      search: 'Search by name, description, group or schedule',
+      noTasks: 'No matching tasks.',
       triggers: {
         SCHEDULED: 'Scheduled',
         MANUAL: 'Administrator',

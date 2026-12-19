@@ -12,6 +12,7 @@ import {
   IconSave,
   IconSchedule,
   IconThunderbolt,
+  IconSearch,
 } from '@arco-design/web-vue/es/icon'
 import PageHeader from '@/components/PageHeader.vue'
 import { useAdminDraft } from '@/composables/useAdminDraft'
@@ -26,6 +27,7 @@ import type {
   TaskGroup,
 } from '@/api/adminTypes'
 import { notifyRequestError } from '@/api/http'
+import { taskPriority, taskStateKey } from '@/utils/taskStatus'
 import { useFormatters } from '@/utils/format'
 import { useSessionStore } from '@/stores/session'
 
@@ -39,7 +41,8 @@ const isAdmin = computed(() => session.user?.admin === true)
 const data = ref<BackgroundTaskStatusResponse | null>(null)
 const loading = ref(true)
 const refreshing = ref(false)
-const typeFilter = ref<TaskTypeFilter>('ALL')
+const activeFilter = ref<TaskTypeFilter | 'running' | 'attention'>('ALL')
+const search = ref('')
 const now = ref(Date.now())
 const cronDrafts = reactive<Record<string, string>>({})
 const cronDirty = reactive<Record<string, boolean>>({})
@@ -58,64 +61,47 @@ function taskCategory(task: BackgroundTaskStatus): Exclude<TaskTypeFilter, 'ALL'
   return 'SCHEDULED'
 }
 
-const taskFilters = computed(() => [
-  {
-    value: 'ALL' as const,
-    label: t('admin.tasks.filters.all'),
-    count: data.value?.tasks.length ?? 0,
-  },
-  ...(['SCHEDULED', 'EVENT', 'STARTUP'] as const).map((type) => ({
+const matchingTasks = computed(() => {
+  const query = search.value.trim().toLowerCase()
+  return (data.value?.tasks ?? []).filter((task) => {
+    if (route.query.module && task.moduleId !== route.query.module) return false
+    if (!query) return true
+    return [t(task.nameKey), t(task.descriptionKey), groupLabel(task.group), task.id, task.schedule]
+      .some((field) => field.toLowerCase().includes(query))
+  })
+})
+
+function matchesFilter(task: BackgroundTaskStatus, filter: typeof activeFilter.value) {
+  if (filter === 'ALL') return true
+  if (filter === 'running') return task.runningCount > 0
+  if (filter === 'attention') return taskStateKey(task) === 'failed'
+  return taskCategory(task) === filter
+}
+
+function countTasks(filter: typeof activeFilter.value) {
+  return matchingTasks.value.filter((task) => matchesFilter(task, filter)).length
+}
+
+const taskFilters = computed(() =>
+  (['ALL', 'SCHEDULED', 'EVENT', 'STARTUP'] as const).map((type) => ({
     value: type,
-    label: t(`admin.tasks.filters.${type}`),
-    count: data.value?.tasks.filter((task) => taskCategory(task) === type).length ?? 0,
+    label: t(`admin.tasks.filters.${type === 'ALL' ? 'all' : type}`),
+    count: countTasks(type),
   })),
-])
+)
 
-const visibleTasks = computed(() => {
-  const tasks = (data.value?.tasks ?? []).filter((task) => !route.query.module || task.moduleId === route.query.module)
-  return typeFilter.value === 'ALL'
-    ? tasks
-    : tasks.filter((task) => taskCategory(task) === typeFilter.value)
-})
+const visibleTasks = computed(() =>
+  matchingTasks.value
+    .filter((task) => matchesFilter(task, activeFilter.value))
+    .sort((a, b) => taskPriority[taskStateKey(a)] - taskPriority[taskStateKey(b)]),
+)
 
-const summary = computed(() => {
-  const tasks = data.value?.tasks ?? []
-  return [
-    {
-      key: 'total',
-      label: t('admin.tasks.summary.total'),
-      value: tasks.length,
-      icon: IconSchedule,
-      tone: 'blue',
-    },
-    {
-      key: 'running',
-      label: t('admin.tasks.summary.running'),
-      value: tasks.filter((task) => task.runningCount > 0).length,
-      icon: IconLoading,
-      tone: 'cyan',
-    },
-    {
-      key: 'scheduled',
-      label: t('admin.tasks.summary.scheduled'),
-      value: tasks.filter((task) => taskCategory(task) === 'SCHEDULED').length,
-      icon: IconClockCircle,
-      tone: 'purple',
-    },
-    {
-      key: 'attention',
-      label: t('admin.tasks.summary.attention'),
-      value: tasks.filter(
-        (task) =>
-          task.lastResult === 'FAILED' ||
-          Boolean(task.scheduleError) ||
-          (!task.enabled && task.kind === 'SCHEDULED'),
-      ).length,
-      icon: IconExclamationCircle,
-      tone: 'orange',
-    },
-  ]
-})
+const summary = [
+  { filter: 'ALL', key: 'total', icon: IconSchedule, tone: 'blue' },
+  { filter: 'running', key: 'running', icon: IconLoading, tone: 'cyan' },
+  { filter: 'SCHEDULED', key: 'scheduled', icon: IconClockCircle, tone: 'purple' },
+  { filter: 'attention', key: 'attention', icon: IconExclamationCircle, tone: 'red' },
+] as const
 
 function groupLabel(group: TaskGroup) {
   return t(`admin.tasks.groups.${group}`)
@@ -139,31 +125,17 @@ function resultLabel(result: BackgroundTaskRun['result'] | null) {
 function resultColor(result: BackgroundTaskRun['result'] | null) {
   if (result === 'SUCCESS') return 'green'
   if (result === 'FAILED') return 'red'
-  if (result === 'SKIPPED') return 'orange'
+  if (result === 'SKIPPED') return 'gold'
   return 'gray'
 }
 
-function taskState(task: BackgroundTaskStatus) {
-  if (task.runningCount > 0) {
-    return {
-      key: 'running',
-      label: t('admin.tasks.states.running', { count: task.runningCount }),
-      color: 'arcoblue',
-    }
-  }
-  if (!task.enabled) {
-    return { key: 'disabled', label: t('admin.tasks.states.disabled'), color: 'gray' }
-  }
-  if (task.scheduleError || task.lastResult === 'FAILED') {
-    return { key: 'failed', label: t('admin.tasks.states.failed'), color: 'red' }
-  }
-  if (task.lastResult === 'SUCCESS') {
-    return { key: 'success', label: t('admin.tasks.states.success'), color: 'green' }
-  }
-  if (task.lastResult === 'SKIPPED') {
-    return { key: 'skipped', label: t('admin.tasks.states.skipped'), color: 'orange' }
-  }
-  return { key: 'idle', label: t('admin.tasks.states.idle'), color: 'gray' }
+const stateColors = {
+  running: 'arcoblue',
+  disabled: 'gray',
+  failed: 'red',
+  success: 'green',
+  skipped: 'gold',
+  idle: 'gray',
 }
 
 function currentDuration(task: BackgroundTaskStatus) {
@@ -335,18 +307,21 @@ onBeforeUnmount(() => {
     </PageHeader>
 
     <div class="summary-grid">
-      <a-card
+      <button
         v-for="item in summary"
+        type="button"
+        :aria-pressed="activeFilter === item.filter"
+        @click="activeFilter = item.filter"
         :key="item.key"
         class="surface-card summary-card"
         :class="`tone-${item.tone}`"
       >
         <span class="summary-icon"><component :is="item.icon" /></span>
-        <div>
-          <span>{{ item.label }}</span>
-          <strong>{{ formatNumber(item.value) }}</strong>
-        </div>
-      </a-card>
+        <span class="summary-text">
+          <span>{{ t(`admin.tasks.summary.${item.key}`) }}</span>
+          <strong>{{ formatNumber(countTasks(item.filter)) }}</strong>
+        </span>
+      </button>
     </div>
 
     <a-card class="surface-card tasks-card">
@@ -361,12 +336,21 @@ onBeforeUnmount(() => {
       </template>
 
       <div class="task-toolbar">
-        <a-radio-group v-model="typeFilter" type="button" size="small">
+        <a-radio-group v-model="activeFilter" type="button" size="small">
           <a-radio v-for="filter in taskFilters" :key="filter.value" :value="filter.value">
             {{ filter.label }}
             <span class="filter-count">{{ filter.count }}</span>
           </a-radio>
         </a-radio-group>
+        <a-input
+          v-model="search"
+          class="task-search"
+          allow-clear
+          :aria-label="t('admin.tasks.search')"
+          :placeholder="t('admin.tasks.search')"
+        >
+          <template #prefix><IconSearch /></template>
+        </a-input>
       </div>
 
       <a-alert v-if="route.query.module" type="info">
@@ -430,7 +414,9 @@ onBeforeUnmount(() => {
                 </div>
               </div>
               <div class="task-actions">
-                <a-tag :color="taskState(task).color">{{ taskState(task).label }}</a-tag>
+                <a-tag :color="stateColors[taskStateKey(task)]">
+                  {{ t(`admin.tasks.states.${taskStateKey(task)}`, { count: task.runningCount }) }}
+                </a-tag>
                 <a-popconfirm
                   v-if="isAdmin && task.manualExecutable"
                   :content="t('admin.tasks.runNowConfirm', { name: t(task.nameKey) })"
@@ -558,24 +544,37 @@ onBeforeUnmount(() => {
   gap: 14px;
 }
 
-.summary-card :deep(.arco-card-body) {
+.summary-card {
+  cursor: pointer;
+  text-align: start;
+  font: inherit;
+  background: var(--color-bg-2);
   display: flex;
   align-items: center;
   gap: 13px;
   padding: 17px 18px;
 }
 
-.summary-card div {
+.summary-card:hover,
+.summary-card[aria-pressed="true"] {
+  border-color: rgb(var(--primary-6));
+}
+
+.summary-card[aria-pressed="true"] {
+  box-shadow: inset 0 0 0 1px rgb(var(--primary-6));
+}
+
+.summary-text {
   display: flex;
   flex-direction: column;
 }
 
-.summary-card div span {
+.summary-text span {
   color: var(--color-text-3);
   font-size: 12px;
 }
 
-.summary-card div strong {
+.summary-text strong {
   margin-top: 2px;
   color: var(--color-text-1);
   font-size: 25px;
@@ -607,9 +606,9 @@ onBeforeUnmount(() => {
   background: rgb(var(--purple-6) / 12%);
 }
 
-.tone-orange .summary-icon {
-  color: rgb(var(--orange-6));
-  background: var(--color-warning-light-1);
+.tone-red .summary-icon {
+  color: rgb(var(--red-6));
+  background: var(--color-danger-light-1);
 }
 
 .card-title {
@@ -619,11 +618,21 @@ onBeforeUnmount(() => {
 }
 
 .task-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
   margin-bottom: 16px;
-  overflow-x: auto;
+}
+
+.task-search {
+  width: min(100%, 320px);
 }
 
 .task-toolbar :deep(.arco-radio-group) {
+  max-width: 100%;
+  overflow-x: auto;
   flex-wrap: nowrap;
   white-space: nowrap;
 }
@@ -882,6 +891,10 @@ onBeforeUnmount(() => {
 }
 
 @media (max-width: 820px) {
+  .task-search {
+    width: 100%;
+  }
+
   .summary-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }

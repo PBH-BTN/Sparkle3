@@ -1435,7 +1435,8 @@ export default {
       recentLimit: '最多显示最近 5 次',
       noRuns: '当前进程尚无运行记录。',
       noMessage: '无附加信息',
-      noTasks: '当前分组没有任务。',
+      search: '搜索任务名称、描述、分组或执行计划',
+      noTasks: '没有符合条件的任务。',
       triggers: {
         SCHEDULED: '定时调度',
         MANUAL: '管理员触发',
