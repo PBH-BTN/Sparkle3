@@ -17,7 +17,8 @@ import type {
 } from '@/api/adminTypes'
 import type { NavigationIcon } from '@/api/types'
 import { useSessionStore } from '@/stores/session'
-import { errorMessage, useFormatters } from '@/utils/format'
+import { notifyRequestError } from '@/api/http'
+import { useFormatters } from '@/utils/format'
 
 const iconOptions: NavigationIcon[] = [
   'home',
@@ -81,7 +82,7 @@ async function load() {
   try {
     records.value = await adminApi.navigation()
   } catch (error) {
-    Message.error(errorMessage(error, t('common.loadFailed')))
+    notifyRequestError(error, t('common.loadFailed'))
   } finally {
     loading.value = false
   }
@@ -146,7 +147,7 @@ async function save() {
     editorVisible.value = false
     await Promise.all([load(), session.load().catch(() => undefined)])
   } catch (error) {
-    Message.error(errorMessage(error, t('common.requestFailed')))
+    notifyRequestError(error, t('common.requestFailed'))
   } finally {
     saving.value = false
   }
@@ -158,7 +159,7 @@ async function toggleEnabled(item: AdminNavigationItem) {
     Message.success(item.enabled ? t('admin.navigation.disabled') : t('admin.navigation.enabled'))
     await Promise.all([load(), session.load().catch(() => undefined)])
   } catch (error) {
-    Message.error(errorMessage(error, t('common.requestFailed')))
+    notifyRequestError(error, t('common.requestFailed'))
   }
 }
 
@@ -168,7 +169,7 @@ async function remove(item: AdminNavigationItem) {
     Message.success(t('admin.common.deleted'))
     await Promise.all([load(), session.load().catch(() => undefined)])
   } catch (error) {
-    Message.error(errorMessage(error, t('common.requestFailed')))
+    notifyRequestError(error, t('common.requestFailed'))
   }
 }
 

@@ -19,7 +19,8 @@ import type {
   StorageOverview,
   TableStorage,
 } from '@/api/adminTypes'
-import { errorMessage, useFormatters } from '@/utils/format'
+import { notifyRequestError } from '@/api/http'
+import { useFormatters } from '@/utils/format'
 
 const { t } = useI18n()
 const { formatBytes, formatDate, formatNumber } = useFormatters()
@@ -93,7 +94,7 @@ async function load() {
   try {
     overview.value = await adminApi.storage()
   } catch (error) {
-    Message.error(errorMessage(error, t('common.loadFailed')))
+    notifyRequestError(error, t('common.loadFailed'))
   } finally {
     loading.value = false
   }
@@ -148,7 +149,7 @@ async function saveCompressionPolicy() {
     Message.success(t('admin.storage.policyUpdated'))
     await load()
   } catch (error) {
-    Message.error(errorMessage(error, t('common.requestFailed')))
+    notifyRequestError(error, t('common.requestFailed'))
   } finally {
     compressionSaving.value = false
   }
@@ -171,7 +172,7 @@ async function saveRetentionPolicy() {
     Message.success(t('admin.storage.policyUpdated'))
     await load()
   } catch (error) {
-    Message.error(errorMessage(error, t('common.requestFailed')))
+    notifyRequestError(error, t('common.requestFailed'))
   } finally {
     retentionSaving.value = false
   }
@@ -192,7 +193,7 @@ async function previewCleanup() {
     )
     cleanupForm.confirmation = ''
   } catch (error) {
-    Message.error(errorMessage(error, t('common.requestFailed')))
+    notifyRequestError(error, t('common.requestFailed'))
   } finally {
     cleanupLoading.value = false
   }
@@ -218,7 +219,7 @@ async function deleteBanHistory() {
     cleanupPreview.value = null
     await load()
   } catch (error) {
-    Message.error(errorMessage(error, t('common.requestFailed')))
+    notifyRequestError(error, t('common.requestFailed'))
   } finally {
     cleanupDeleting.value = false
   }

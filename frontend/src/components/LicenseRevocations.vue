@@ -3,7 +3,8 @@ import { computed, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { Message, Modal } from '@arco-design/web-vue'
 import { adminApi } from '@/api/admin'
-import { errorMessage, useFormatters } from '@/utils/format'
+import { notifyRequestError } from '@/api/http'
+import { useFormatters } from '@/utils/format'
 
 const { t } = useI18n()
 const { formatDate } = useFormatters()
@@ -38,7 +39,7 @@ async function load(nextPage = 1) {
     data.value = await adminApi.licenseRevocations(nextPage)
     page.value = nextPage
   } catch (error) {
-    Message.error(errorMessage(error, t('common.requestFailed')))
+    notifyRequestError(error, t('common.requestFailed'))
   } finally {
     loading.value = false
   }
@@ -71,7 +72,7 @@ function confirm() {
         emit('revoked')
         await load()
       } catch (error) {
-        Message.error(errorMessage(error, t('common.requestFailed')))
+        notifyRequestError(error, t('common.requestFailed'))
       } finally {
         saving.value = false
       }

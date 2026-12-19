@@ -10,6 +10,7 @@ import type {
   RetentionFilterNode,
   RetentionTargetType,
 } from '@/api/adminTypes'
+import { notifyRequestError } from '@/api/http'
 import { errorMessage, useFormatters } from '@/utils/format'
 
 type DurationUnit = 'minutes' | 'hours' | 'days'
@@ -223,7 +224,7 @@ async function save() {
     Message.success(t('admin.retentionRules.saved'))
     await load()
   } catch (error) {
-    Message.error(errorMessage(error, t('common.requestFailed')))
+    notifyRequestError(error, t('common.requestFailed'))
   } finally {
     saving.value = false
   }
@@ -242,7 +243,7 @@ async function toggleEnabled(rule: DataRetentionRule, enabled: boolean) {
     Message.success(t('admin.retentionRules.saved'))
     await load()
   } catch (error) {
-    Message.error(errorMessage(error, t('common.requestFailed')))
+    notifyRequestError(error, t('common.requestFailed'))
   }
 }
 
@@ -252,7 +253,7 @@ async function removeRule(rule: DataRetentionRule) {
     Message.success(t('admin.retentionRules.deleted'))
     await load()
   } catch (error) {
-    Message.error(errorMessage(error, t('common.requestFailed')))
+    notifyRequestError(error, t('common.requestFailed'))
   }
 }
 

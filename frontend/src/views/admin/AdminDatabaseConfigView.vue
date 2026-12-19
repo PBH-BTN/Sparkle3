@@ -18,7 +18,8 @@ import type {
   DatabaseConfigEntry,
   DatabaseConfigSummary,
 } from '@/api/adminTypes'
-import { errorMessage, useFormatters } from '@/utils/format'
+import { notifyRequestError } from '@/api/http'
+import { useFormatters } from '@/utils/format'
 
 const router = useRouter()
 const editorPaths = ref<Record<string, string>>({})
@@ -73,7 +74,7 @@ async function load() {
     entries.value = entryResult
     summary.value = summaryResult
   } catch (error) {
-    Message.error(errorMessage(error, t('common.loadFailed')))
+    notifyRequestError(error, t('common.loadFailed'))
   } finally {
     loading.value = false
   }
@@ -92,7 +93,7 @@ async function migrate() {
     )
     await load()
   } catch (error) {
-    Message.error(errorMessage(error, t('common.requestFailed')))
+    notifyRequestError(error, t('common.requestFailed'))
   } finally {
     migrating.value = false
   }
@@ -126,7 +127,7 @@ async function save() {
     )
     await load()
   } catch (error) {
-    Message.error(errorMessage(error, t('common.requestFailed')))
+    notifyRequestError(error, t('common.requestFailed'))
   } finally {
     editorSaving.value = false
   }

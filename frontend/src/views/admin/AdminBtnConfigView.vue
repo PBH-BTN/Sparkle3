@@ -16,7 +16,7 @@ import { reportingRiskModuleIds } from '@/router/adminModuleScopes'
 import { useSessionStore } from '@/stores/session'
 import { useAdminDraft } from '@/composables/useAdminDraft'
 import { adminApi } from '@/api/admin'
-import { ApiError } from '@/api/http'
+import { notifyRequestError } from '@/api/http'
 import type { BtnConfigField, BtnConfigView } from '@/api/adminTypes'
 import { errorMessage, useFormatters } from '@/utils/format'
 
@@ -128,7 +128,7 @@ async function load() {
     applyConfig(await adminApi.btnConfigGroup(props.group))
   } catch (error) {
     loadError.value = errorMessage(error, t('common.loadFailed'))
-    if (!(error instanceof ApiError)) Message.error(loadError.value)
+    notifyRequestError(error, loadError.value)
   } finally {
     loading.value = false
   }
@@ -168,9 +168,7 @@ async function save() {
     applyConfig(result)
     Message.success(t('admin.btn.saved'))
   } catch (error) {
-    if (!(error instanceof ApiError)) {
-      Message.error(errorMessage(error, t('common.requestFailed')))
-    }
+    notifyRequestError(error, t('common.requestFailed'))
   } finally {
     saving.value = false
   }

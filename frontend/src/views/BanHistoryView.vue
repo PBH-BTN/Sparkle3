@@ -30,7 +30,8 @@ import type {
 import { usePagedQuery } from '@/composables/usePagedQuery'
 import { useSessionStore } from '@/stores/session'
 import { distributionPieOption } from '@/utils/charts'
-import { errorMessage, useFormatters } from '@/utils/format'
+import { notifyRequestError } from '@/api/http'
+import { useFormatters } from '@/utils/format'
 import {
   defaultPeerText, geoIpFilters, integerFilterRule, peerTextFilters, queryTime, shortModuleName, type TimeRange,
 } from '@/utils/peerRecords'
@@ -231,7 +232,7 @@ async function submitQuickBan(reason: string, unbanAt: string | null) {
     Message.success(t('banHistory.disabledSuccess'))
     quickBanVisible.value = false
   } catch (error) {
-    Message.error(errorMessage(error, t('common.requestFailed')))
+    notifyRequestError(error, t('common.requestFailed'))
   } finally {
     quickBanSaving.value = false
   }

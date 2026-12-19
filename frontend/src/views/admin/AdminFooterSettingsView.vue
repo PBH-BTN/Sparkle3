@@ -6,7 +6,7 @@ import { IconSettings, IconSave } from '@arco-design/web-vue/es/icon'
 import PageHeader from '@/components/PageHeader.vue'
 import { useAdminDraft } from '@/composables/useAdminDraft'
 import { footerApi, type FooterConfig, type FooterMetricKey } from '@/api/footer'
-import { errorMessage } from '@/utils/format'
+import { notifyRequestError } from '@/api/http'
 const { t } = useI18n()
 const loading = ref(true)
 const saving = ref(false)
@@ -169,14 +169,14 @@ async function load() {
   loading.value = true
   failed.value = false
   try { applyFooterConfig(await footerApi.config()) }
-  catch (error) { failed.value = true; Message.error(errorMessage(error, t('common.loadFailed'))) }
+  catch (error) { failed.value = true; notifyRequestError(error, t('common.loadFailed')) }
   finally { loading.value = false }
 }
 async function save() {
   if (failed.value || loading.value || !validateFooter()) return
   saving.value = true
-  try { applyFooterConfig(await footerApi.updateConfig(footerForm)); Message.success(t('admin.common.updated')) }
-  catch (error) { Message.error(errorMessage(error, t('common.requestFailed'))) }
+  try { applyFooterConfig(await footerApi.updateConfig(footerForm)) }
+  catch (error) { notifyRequestError(error, t('common.requestFailed')) }
   finally { saving.value = false }
 }
 onMounted(load)

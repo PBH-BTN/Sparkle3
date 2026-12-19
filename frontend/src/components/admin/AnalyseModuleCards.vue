@@ -11,7 +11,7 @@ import {
 } from '@arco-design/web-vue/es/icon'
 import { adminApi } from '@/api/admin'
 import type { AnalyseModule, AnalyseModuleField } from '@/api/adminTypes'
-import { errorMessage } from '@/utils/format'
+import { notifyRequestError } from '@/api/http'
 
 const props = defineProps<{
   includeIds?: readonly string[]
@@ -106,7 +106,7 @@ async function load() {
       )
     }
   } catch (error) {
-    Message.error(errorMessage(error, t('common.loadFailed')))
+    notifyRequestError(error, t('common.loadFailed'))
   } finally {
     loading.value = false
   }
@@ -130,7 +130,7 @@ async function save(module: AnalyseModule) {
     )
     Message.success(t('admin.modules.saved'))
   } catch (error) {
-    Message.error(errorMessage(error, t('common.requestFailed')))
+    notifyRequestError(error, t('common.requestFailed'))
   } finally {
     savingId.value = null
   }

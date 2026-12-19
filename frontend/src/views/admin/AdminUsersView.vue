@@ -19,9 +19,9 @@ import SuspensionModal from '@/components/admin/SuspensionModal.vue'
 import { adminApi } from '@/api/admin'
 import type { AdminUser, AdminUserInput, ModerationUser } from '@/api/adminTypes'
 import type { UserRole } from '@/api/types'
-import { ApiError } from '@/api/http'
+import { ApiError, notifyRequestError } from '@/api/http'
 import { useSessionStore } from '@/stores/session'
-import { errorMessage, useFormatters } from '@/utils/format'
+import { useFormatters } from '@/utils/format'
 
 const { t } = useI18n()
 const { formatDate, formatPointBytes } = useFormatters()
@@ -107,7 +107,7 @@ async function load() {
     page.value = result.current
     pageSize.value = result.size
   } catch (error) {
-    Message.error(errorMessage(error, t('common.loadFailed')))
+    notifyRequestError(error, t('common.loadFailed'))
   } finally {
     loading.value = false
   }
@@ -171,7 +171,6 @@ async function saveUser() {
       Message.success(t('admin.common.created'))
     } else {
       await adminApi.updateUser(editingId.value, editorForm)
-      Message.success(t('admin.common.updated'))
     }
     editorVisible.value = false
     await load()
@@ -181,7 +180,7 @@ async function saveUser() {
       editorVisible.value = false
       await load()
     } else {
-      Message.error(errorMessage(error, t('common.requestFailed')))
+      notifyRequestError(error, t('common.requestFailed'))
     }
   } finally {
     editorSaving.value = false
@@ -203,7 +202,7 @@ async function confirmBan(reason: string, unbanAt: string | null) {
     banVisible.value = false
     await load()
   } catch (error) {
-    Message.error(errorMessage(error, t('common.requestFailed')))
+    notifyRequestError(error, t('common.requestFailed'))
   } finally {
     banSaving.value = false
   }
@@ -216,7 +215,7 @@ async function restoreUser(user: ModerationUser) {
     Message.success(t('admin.common.updated'))
     await load()
   } catch (error) {
-    Message.error(errorMessage(error, t('common.requestFailed')))
+    notifyRequestError(error, t('common.requestFailed'))
   }
 }
 
@@ -248,7 +247,7 @@ async function submitPointsAdjustment() {
     pointsVisible.value = false
     await load()
   } catch (error) {
-    Message.error(errorMessage(error, t('common.requestFailed')))
+    notifyRequestError(error, t('common.requestFailed'))
   } finally {
     pointsSaving.value = false
   }
@@ -260,7 +259,7 @@ async function deleteUser(user: AdminUser) {
     Message.success(t('admin.common.deleted'))
     await load()
   } catch (error) {
-    Message.error(errorMessage(error, t('common.requestFailed')))
+    notifyRequestError(error, t('common.requestFailed'))
   }
 }
 

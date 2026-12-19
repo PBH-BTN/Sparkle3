@@ -5,6 +5,7 @@ import { Message } from '@arco-design/web-vue'
 import { IconRefresh, IconSave } from '@arco-design/web-vue/es/icon'
 import { adminApi } from '@/api/admin'
 import type { TableStorage } from '@/api/adminTypes'
+import { notifyRequestError } from '@/api/http'
 import { errorMessage, useFormatters } from '@/utils/format'
 
 const { t } = useI18n()
@@ -52,7 +53,7 @@ async function save() {
     applyTable(updated)
     Message.success(t('admin.retentionRules.tsdbSaved'))
   } catch (error) {
-    Message.error(errorMessage(error, t('common.requestFailed')))
+    notifyRequestError(error, t('common.requestFailed'))
   } finally {
     saving.value = false
   }

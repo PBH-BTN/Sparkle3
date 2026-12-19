@@ -8,7 +8,8 @@ import AdminRelatedLinks from '@/components/admin/AdminRelatedLinks.vue'
 import { useAdminDraft } from '@/composables/useAdminDraft'
 import { adminApi } from '@/api/admin'
 import type { SwarmStatisticsStatus } from '@/api/adminTypes'
-import { errorMessage, useFormatters } from '@/utils/format'
+import { notifyRequestError } from '@/api/http'
+import { useFormatters } from '@/utils/format'
 
 const props = defineProps<{ section: 'features' | 'statistics' | 'homepage-display' | 'contact-template' }>()
 const { t } = useI18n()
@@ -50,7 +51,7 @@ async function load() {
     if (props.section === 'statistics') await loadStatus()
   } catch (error) {
     failed.value = true
-    Message.error(errorMessage(error, t('common.loadFailed')))
+    notifyRequestError(error, t('common.loadFailed'))
   } finally { loading.value = false }
 }
 
@@ -66,9 +67,8 @@ async function save() {
   try {
     Object.assign(form, await adminApi.updateSettingsSection(props.section, payload()))
     draft.accept()
-    Message.success(t('admin.common.updated'))
     if (props.section === 'statistics') await loadStatus()
-  } catch (error) { Message.error(errorMessage(error, t('common.requestFailed'))) }
+  } catch (error) { notifyRequestError(error, t('common.requestFailed')) }
   finally { saving.value = false }
 }
 
@@ -77,7 +77,7 @@ async function loadStatus() {
     status.value = await adminApi.swarmStatisticsStatus()
     clearTimeout(timer)
     if (status.value.running) timer = setTimeout(loadStatus, 2500)
-  } catch (error) { Message.error(errorMessage(error, t('common.loadFailed'))) }
+  } catch (error) { notifyRequestError(error, t('common.loadFailed')) }
 }
 
 async function refreshStatistics() {
@@ -86,7 +86,7 @@ async function refreshStatistics() {
     status.value = await adminApi.refreshSwarmStatistics()
     Message.success(t('admin.settings.refreshStarted'))
     await loadStatus()
-  } catch (error) { Message.error(errorMessage(error, t('common.requestFailed'))) }
+  } catch (error) { notifyRequestError(error, t('common.requestFailed')) }
   finally { refreshing.value = false }
 }
 

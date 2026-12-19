@@ -12,7 +12,7 @@ import PageHeader from '@/components/PageHeader.vue'
 import { adminApi } from '@/api/admin'
 import type { StaffMessageResult } from '@/api/adminTypes'
 import type { NotificationCategory } from '@/api/types'
-import { errorMessage } from '@/utils/format'
+import { notifyRequestError } from '@/api/http'
 
 const { t } = useI18n()
 const sending = ref(false)
@@ -66,7 +66,7 @@ async function send() {
       t('admin.messages.sent', { count: result.value.recipients }),
     )
   } catch (error) {
-    Message.error(errorMessage(error, t('admin.messages.sendFailed')))
+    notifyRequestError(error, t('admin.messages.sendFailed'))
   } finally {
     sending.value = false
   }

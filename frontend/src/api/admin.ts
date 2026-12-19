@@ -123,7 +123,7 @@ export const adminApi = {
   settingsSection: (section: string) => request<Record<string, string | number | boolean>>(`/api/admin/settings/${encodeURIComponent(section)}`),
   updateSettingsSection: (section: string, body: object) => request<Record<string, string | number | boolean>>(`/api/admin/settings/${encodeURIComponent(section)}`, { method: 'PUT', body: JSON.stringify(body) }),
   btnConfigGroup: (group: string) => request<BtnConfigView>(`/api/admin/btn/groups/${encodeURIComponent(group)}`),
-  updateBtnConfigGroup: (group: string, values: Record<string, string>) => request<BtnConfigView>(`/api/admin/btn/groups/${encodeURIComponent(group)}`, { method: 'PUT', body: JSON.stringify({ values }) }),
+  updateBtnConfigGroup: (group: string, values: Record<string, string>) => request<BtnConfigView>(`/api/admin/btn/groups/${encodeURIComponent(group)}`, { method: 'PUT', body: JSON.stringify({ values }) }, { notifyOnSuccess: false }),
   exportSettings: () => request<DataExportSettings>('/api/admin/exports'),
   updateExportSettings: (body: DataExportSettings) =>
     request<DataExportSettings>('/api/admin/exports', { method: 'PUT', body: JSON.stringify(body) }),
@@ -156,7 +156,7 @@ export const adminApi = {
     request<HomepageStatisticsAdminResponse>('/api/admin/homepage-statistics/config', {
       method: 'PUT',
       body: JSON.stringify(body),
-    }),
+    }, { notifyOnSuccess: false }),
   refreshHomepageStatistics: (module = 'all') =>
     request<HomepageStatisticsAdminResponse>('/api/admin/homepage-statistics/refresh', {
       method: 'POST',
@@ -262,7 +262,7 @@ export const adminApi = {
     request<GeoIpCityBlacklistEntry>(`/api/admin/geoip-city-blacklist/${id}`, {
       method: 'PUT',
       body: JSON.stringify(body),
-    }),
+    }, { notifyOnSuccess: false }),
   deleteGeoIpCityBlacklistEntry: (id: number) =>
     request<void>(`/api/admin/geoip-city-blacklist/${id}`, {
       method: 'DELETE',
@@ -280,7 +280,7 @@ export const adminApi = {
     request<GeoIpPermissiveStatus>('/api/admin/geoip-permissive/toggles', {
       method: 'PUT',
       body: JSON.stringify(body),
-    }),
+    }, { notifyOnSuccess: false }),
   refreshGeoIpPermissive: () =>
     request<GeoIpPermissiveStatus>('/api/admin/geoip-permissive/refresh', {
       method: 'POST',
@@ -294,7 +294,7 @@ export const adminApi = {
     request<GeoIpPermissiveEntry>(`/api/admin/geoip-permissive/${id}`, {
       method: 'PUT',
       body: JSON.stringify(body),
-    }),
+    }, { notifyOnSuccess: false }),
   deleteGeoIpPermissiveEntry: (id: number) =>
     request<void>(`/api/admin/geoip-permissive/${id}`, {
       method: 'DELETE',
@@ -318,7 +318,7 @@ export const adminApi = {
     request<MailAuditSettings>('/api/admin/mail/audit/settings', {
       method: 'PUT',
       body: JSON.stringify(body),
-    }, { notifyOnError: false }),
+    }, { notifyOnError: false, notifyOnSuccess: false }),
   updateMailSettings: (body: MailSettingsUpdate) =>
     request<MailSettings>('/api/admin/mail/settings', {
       method: 'PUT',
@@ -358,7 +358,7 @@ export const adminApi = {
     request<Announcement>(`/api/admin/notices/${id}`, {
       method: 'PUT',
       body: JSON.stringify(body),
-    }),
+    }, { notifyOnSuccess: false }),
   deleteAnnouncement: (id: number) =>
     request<void>(`/api/admin/notices/${id}`, {
       method: 'DELETE',
@@ -374,7 +374,7 @@ export const adminApi = {
     request<AdminNavigationItem>(`/api/admin/navigation/${encodeURIComponent(id)}`, {
       method: 'PUT',
       body: JSON.stringify(body),
-    }),
+    }, { notifyOnSuccess: false }),
   deleteNavigationItem: (id: string) =>
     request<void>(`/api/admin/navigation/${encodeURIComponent(id)}`, {
       method: 'DELETE',
@@ -385,7 +385,7 @@ export const adminApi = {
     request<AnalyseModule>(`/api/admin/modules/${encodeURIComponent(id)}`, {
       method: 'PUT',
       body: JSON.stringify(body),
-    }),
+    }, { notifyOnSuccess: false }),
   runAnalyseModule: (id: string) =>
     request<AnalyseModuleRunResult>(
       `/api/admin/modules/${encodeURIComponent(id)}/run`,
@@ -404,6 +404,7 @@ export const adminApi = {
         method: 'PUT',
         body: JSON.stringify(body),
       },
+      { notifyOnSuccess: false },
     ),
   storageTable: (schema: string, table: string) =>
     request<TableStorage>(
@@ -416,6 +417,7 @@ export const adminApi = {
         method: 'PUT',
         body: JSON.stringify(body),
       },
+      { notifyOnSuccess: false },
     ),
   retentionRules: (targetType?: RetentionTargetType) =>
     request<DataRetentionRule[]>(`/api/admin/retention-rules${queryString({ targetType })}`),
@@ -428,7 +430,7 @@ export const adminApi = {
     request<DataRetentionRule>(`/api/admin/retention-rules/${id}`, {
       method: 'PUT',
       body: JSON.stringify(body),
-    }),
+    }, { notifyOnSuccess: false }),
   deleteRetentionRule: (id: number) =>
     request<void>(`/api/admin/retention-rules/${id}`, {
       method: 'DELETE',
@@ -454,7 +456,7 @@ export const adminApi = {
     request<VersionAlertRule>(`/api/admin/version-alerts/${encodeURIComponent(id)}`, {
       method: 'PUT',
       body: JSON.stringify(body),
-    }),
+    }, { notifyOnSuccess: false }),
   deleteVersionAlert: (id: string) =>
     request<void>(`/api/admin/version-alerts/${encodeURIComponent(id)}`, {
       method: 'DELETE',
@@ -492,7 +494,7 @@ export const adminApi = {
     request<DatabaseConfigEntry>('/api/admin/database-config', {
       method: 'PUT',
       body: JSON.stringify({ key, value }),
-    }),
+    }, { notifyOnSuccess: false }),
   btnConfig: () => request<BtnConfigView>('/api/admin/btn'),
   updateBtnConfig: (values: Record<string, string>) =>
     request<BtnConfigView>('/api/admin/btn', {
@@ -504,7 +506,7 @@ export const adminApi = {
     request<GithubSyncSettings>('/api/admin/github-sync/settings', {
       method: 'PUT',
       body: JSON.stringify(body),
-    }),
+    }, { notifyOnSuccess: false }),
   createGithubSyncTarget: (body: GithubSyncTargetInput) =>
     request<GithubSyncTarget>('/api/admin/github-sync/targets', {
       method: 'POST',
@@ -533,7 +535,7 @@ export const adminApi = {
     request<FlarumIntegrationSettings>('/api/admin/flarum-integration/token', {
       method: 'PUT',
       body: JSON.stringify(body),
-    }),
+    }, { notifyOnSuccess: false }),
   sendStaffMessage: (body: StaffMessageInput) =>
     request<StaffMessageResult>('/api/admin/messages', {
       method: 'POST',
@@ -549,7 +551,7 @@ export const adminApi = {
     request<CommunityGroupsSettings>('/api/admin/community-groups/settings', {
       method: 'PUT',
       body: JSON.stringify(body),
-    }),
+    }, { notifyOnSuccess: false }),
   createCommunityGroup: (body: CommunityGroupInput) =>
     request<CommunityGroupAdmin>('/api/admin/community-groups', {
       method: 'POST',
@@ -597,7 +599,7 @@ export const adminApi = {
     request<AfdianSettings>('/api/admin/afdian/settings', {
       method: 'PUT',
       body: JSON.stringify(body),
-    }),
+    }, { notifyOnSuccess: false }),
   syncAfdian: () =>
     request<AfdianSyncResult>('/api/admin/afdian/sync', {
       method: 'POST',
@@ -622,7 +624,7 @@ export const adminApi = {
     request<LicenseSettings>('/api/admin/memberships/license', {
       method: 'PUT',
       body: JSON.stringify(body),
-    }),
+    }, { notifyOnSuccess: false }),
   updateMemberPlatform: (
     provider: string,
     body: {
@@ -639,7 +641,7 @@ export const adminApi = {
     request<MemberPlatformConfig>(`/api/admin/memberships/${provider}`, {
       method: 'PUT',
       body: JSON.stringify(body),
-    }),
+    }, { notifyOnSuccess: false }),
   updateMembershipCurrency: (body: {
     baseCurrency: string
     exchangeRateApiUrl: string
@@ -655,6 +657,7 @@ export const adminApi = {
         method: 'PUT',
         body: JSON.stringify(body),
       },
+      { notifyOnSuccess: false },
     ),
   syncMemberPlatforms: () =>
     request<{ synchronizedProviders: number }>('/api/admin/memberships/sync', {
@@ -731,7 +734,7 @@ export const adminApi = {
     request<ContentModerationSettings>('/api/admin/content-moderation', {
       method: 'PUT',
       body: JSON.stringify(payload),
-    }),
+    }, { notifyOnSuccess: false }),
   aiModeration: () =>
     request<AiModerationAdmin>('/api/admin/ai-moderation'),
   moderationQueue: () =>
@@ -740,12 +743,12 @@ export const adminApi = {
     request<AiModerationAdmin>('/api/admin/ai-moderation/settings', {
       method: 'PUT',
       body: JSON.stringify(body),
-    }),
+    }, { notifyOnSuccess: false }),
   updateIpQueryComments: (body: IpQueryCommentSettings) =>
     request<AiModerationAdmin>('/api/admin/ai-moderation/comments', {
       method: 'PUT',
       body: JSON.stringify(body),
-    }),
+    }, { notifyOnSuccess: false }),
   testAiModeration: (content: string) =>
     request<ModerationTestResult>('/api/admin/ai-moderation/test', {
       method: 'POST',
@@ -788,7 +791,7 @@ export const adminApi = {
     request<AdminCommentDetail>(`/api/admin/ip-query-comments/${id}`, {
       method: 'PUT',
       body: JSON.stringify(body),
-    }),
+    }, { notifyOnSuccess: false }),
   deleteIpQueryComment: (id: number) =>
     request<AdminCommentDetail>(`/api/admin/ip-query-comments/${id}`, {
       method: 'DELETE',

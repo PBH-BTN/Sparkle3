@@ -24,7 +24,8 @@ import type {
   AdminCommentRow,
   AdminCommentUpdateInput,
 } from '@/api/adminTypes'
-import { errorMessage, useFormatters } from '@/utils/format'
+import { notifyRequestError } from '@/api/http'
+import { useFormatters } from '@/utils/format'
 import { useSessionStore } from '@/stores/session'
 
 const { t } = useI18n()
@@ -139,7 +140,7 @@ async function load() {
     page.value = response.current
     pageSize.value = response.size
   } catch (error) {
-    Message.error(errorMessage(error, t('common.loadFailed')))
+    notifyRequestError(error, t('common.loadFailed'))
   } finally {
     loading.value = false
   }
@@ -172,7 +173,7 @@ async function openDetail(record: AdminCommentRow) {
   try {
     detail.value = await adminApi.ipQueryComment(record.id)
   } catch (error) {
-    Message.error(errorMessage(error, t('common.loadFailed')))
+    notifyRequestError(error, t('common.loadFailed'))
   } finally {
     detailLoading.value = false
   }
@@ -211,7 +212,7 @@ async function submitCreate() {
     detailVisible.value = true
     await load()
   } catch (error) {
-    Message.error(errorMessage(error, t('common.requestFailed')))
+    notifyRequestError(error, t('common.requestFailed'))
   } finally {
     creating.value = false
   }
@@ -250,7 +251,7 @@ async function saveEdit() {
     editorVisible.value = false
     await afterChange(updated)
   } catch (error) {
-    Message.error(errorMessage(error, t('common.requestFailed')))
+    notifyRequestError(error, t('common.requestFailed'))
   } finally {
     editorSaving.value = false
   }
@@ -271,7 +272,7 @@ function approve(record: AdminCommentRow) {
         Message.success(t('admin.ipQueryComments.approved'))
         await afterChange(updated)
       } catch (error) {
-        Message.error(errorMessage(error, t('common.requestFailed')))
+        notifyRequestError(error, t('common.requestFailed'))
       }
     },
   })
@@ -298,7 +299,7 @@ async function submitReject() {
     rejectVisible.value = false
     await afterChange(updated)
   } catch (error) {
-    Message.error(errorMessage(error, t('common.requestFailed')))
+    notifyRequestError(error, t('common.requestFailed'))
   } finally {
     rejecting.value = false
   }
@@ -316,7 +317,7 @@ function reaudit(record: AdminCommentRow) {
         Message.success(t('admin.ipQueryComments.reaudited'))
         await afterChange(updated)
       } catch (error) {
-        Message.error(errorMessage(error, t('common.requestFailed')))
+        notifyRequestError(error, t('common.requestFailed'))
       }
     },
   })
@@ -334,7 +335,7 @@ function confirmHide(record: AdminCommentRow) {
         Message.success(t('admin.ipQueryComments.hidden'))
         await afterChange(updated)
       } catch (error) {
-        Message.error(errorMessage(error, t('common.requestFailed')))
+        notifyRequestError(error, t('common.requestFailed'))
       }
     },
   })
@@ -352,7 +353,7 @@ function restore(record: AdminCommentRow) {
         Message.success(t('admin.ipQueryComments.restored'))
         await afterChange(updated)
       } catch (error) {
-        Message.error(errorMessage(error, t('common.requestFailed')))
+        notifyRequestError(error, t('common.requestFailed'))
       }
     },
   })

@@ -14,7 +14,8 @@ import type {
   HomepageStatisticsModuleConfig,
   HomepageStatisticsModuleStatus,
 } from '@/api/adminTypes'
-import { errorMessage, useFormatters } from '@/utils/format'
+import { notifyRequestError } from '@/api/http'
+import { useFormatters } from '@/utils/format'
 
 const { t } = useI18n()
 const { formatDate, formatDuration } = useFormatters()
@@ -66,7 +67,7 @@ async function load() {
     applyResponse(response)
     if (response.modules.some((module) => module.running)) schedulePoll()
   } catch (error) {
-    Message.error(errorMessage(error, t('common.loadFailed')))
+    notifyRequestError(error, t('common.loadFailed'))
   } finally {
     loading.value = false
   }
@@ -109,7 +110,7 @@ async function save() {
     applyResponse(response)
     Message.success(t('admin.homepageStatistics.saved'))
   } catch (error) {
-    Message.error(errorMessage(error, t('common.requestFailed')))
+    notifyRequestError(error, t('common.requestFailed'))
   } finally {
     saving.value = false
   }
@@ -123,7 +124,7 @@ async function refresh(module = 'all') {
     Message.success(t('admin.homepageStatistics.refreshStarted'))
     schedulePoll()
   } catch (error) {
-    Message.error(errorMessage(error, t('common.requestFailed')))
+    notifyRequestError(error, t('common.requestFailed'))
   } finally {
     refreshingAll.value = false
     refreshingModule.value = null

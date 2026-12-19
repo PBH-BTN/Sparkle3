@@ -19,7 +19,8 @@ import type {
   GeoIpPermissiveInput,
   GeoIpPermissiveStatus,
 } from '@/api/adminTypes'
-import { errorMessage, useFormatters } from '@/utils/format'
+import { notifyRequestError } from '@/api/http'
+import { useFormatters } from '@/utils/format'
 
 const { t } = useI18n()
 const router = useRouter()
@@ -101,7 +102,7 @@ async function load() {
     status.value = generationStatus
     if (generationStatus.running) schedulePoll()
   } catch (error) {
-    Message.error(errorMessage(error, t('common.loadFailed')))
+    notifyRequestError(error, t('common.loadFailed'))
   } finally {
     loading.value = false
   }
@@ -138,7 +139,7 @@ async function toggleDelivery(value: string | number | boolean) {
         : t('admin.geoIpPermissive.deliveryDisabledNotice'),
     )
   } catch (error) {
-    Message.error(errorMessage(error, t('common.requestFailed')))
+    notifyRequestError(error, t('common.requestFailed'))
     await loadStatus()
   } finally {
     togglingDelivery.value = false
@@ -159,7 +160,7 @@ async function toggleModule(value: string | number | boolean) {
     )
     if (next) schedulePoll()
   } catch (error) {
-    Message.error(errorMessage(error, t('common.requestFailed')))
+    notifyRequestError(error, t('common.requestFailed'))
     await loadStatus()
   } finally {
     togglingModule.value = false
@@ -207,7 +208,7 @@ async function save() {
     await load()
     schedulePoll()
   } catch (error) {
-    Message.error(errorMessage(error, t('common.requestFailed')))
+    notifyRequestError(error, t('common.requestFailed'))
   } finally {
     saving.value = false
   }
@@ -225,7 +226,7 @@ async function toggleEnabled(entry: GeoIpPermissiveEntry, value: string | number
     await load()
     schedulePoll()
   } catch (error) {
-    Message.error(errorMessage(error, t('common.requestFailed')))
+    notifyRequestError(error, t('common.requestFailed'))
     await load()
   }
 }
@@ -244,7 +245,7 @@ function remove(entry: GeoIpPermissiveEntry) {
         await load()
         schedulePoll()
       } catch (error) {
-        Message.error(errorMessage(error, t('common.requestFailed')))
+        notifyRequestError(error, t('common.requestFailed'))
         throw error
       }
     },
@@ -259,7 +260,7 @@ async function preview(entry: GeoIpPermissiveEntry) {
     const response = await adminApi.generatedGeoIpPermissiveContent(entry.id)
     generatedContent.value = response.content
   } catch (error) {
-    Message.error(errorMessage(error, t('common.loadFailed')))
+    notifyRequestError(error, t('common.loadFailed'))
   } finally {
     previewLoading.value = false
   }
@@ -272,7 +273,7 @@ async function refreshNow() {
     Message.success(t('admin.geoIpPermissive.refreshStarted'))
     schedulePoll()
   } catch (error) {
-    Message.error(errorMessage(error, t('common.requestFailed')))
+    notifyRequestError(error, t('common.requestFailed'))
   } finally {
     refreshing.value = false
   }

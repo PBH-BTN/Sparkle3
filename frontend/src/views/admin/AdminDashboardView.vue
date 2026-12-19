@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { Message } from '@arco-design/web-vue'
 import {
   IconApps,
   IconBug,
@@ -18,7 +17,8 @@ import PageHeader from '@/components/PageHeader.vue'
 import MetricTrendChart from '@/components/admin/MetricTrendChart.vue'
 import { adminApi } from '@/api/admin'
 import type { AdminDashboard } from '@/api/adminTypes'
-import { errorMessage, useFormatters } from '@/utils/format'
+import { notifyRequestError } from '@/api/http'
+import { useFormatters } from '@/utils/format'
 
 const { t } = useI18n()
 const {
@@ -96,7 +96,7 @@ async function load(silent = false) {
   try {
     data.value = await adminApi.dashboard()
   } catch (error) {
-    Message.error(errorMessage(error, t('common.loadFailed')))
+    notifyRequestError(error, t('common.loadFailed'))
   } finally {
     loading.value = false
   }

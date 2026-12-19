@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import { onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { Message } from '@arco-design/web-vue'
 import type { DataExportSettings } from '@/api/adminTypes'
 import { adminApi } from '@/api/admin'
 import PageHeader from '@/components/PageHeader.vue'
@@ -35,7 +34,6 @@ async function save() {
   saving.value = true
   try {
     settings.value = await adminApi.updateExportSettings(settings.value)
-    Message.success(t('admin.common.updated'))
   } catch {
     // The shared API client displays the request error.
   } finally {

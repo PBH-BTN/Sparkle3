@@ -18,7 +18,8 @@ import type {
   AnnouncementLevel,
   AnnouncementPlacement,
 } from '@/api/adminTypes'
-import { errorMessage, useFormatters } from '@/utils/format'
+import { notifyRequestError } from '@/api/http'
+import { useFormatters } from '@/utils/format'
 
 const { t, locale } = useI18n()
 const { formatDate } = useFormatters()
@@ -181,7 +182,7 @@ async function load() {
   try {
     announcements.value = await adminApi.announcements()
   } catch (error) {
-    Message.error(errorMessage(error, t('common.loadFailed')))
+    notifyRequestError(error, t('common.loadFailed'))
   } finally {
     loading.value = false
   }
@@ -216,7 +217,7 @@ async function save() {
     editorVisible.value = false
     await load()
   } catch (error) {
-    Message.error(errorMessage(error, t('common.requestFailed')))
+    notifyRequestError(error, t('common.requestFailed'))
   } finally {
     saving.value = false
   }
@@ -231,7 +232,7 @@ async function setPublished(announcement: Announcement, enabled: boolean) {
     Message.success(enabled ? t('admin.announcements.published') : t('admin.announcements.unpublished'))
     await load()
   } catch (error) {
-    Message.error(errorMessage(error, t('common.requestFailed')))
+    notifyRequestError(error, t('common.requestFailed'))
   }
 }
 
@@ -241,7 +242,7 @@ async function remove(announcement: Announcement) {
     Message.success(t('admin.common.deleted'))
     await load()
   } catch (error) {
-    Message.error(errorMessage(error, t('common.requestFailed')))
+    notifyRequestError(error, t('common.requestFailed'))
   }
 }
 

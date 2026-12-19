@@ -20,7 +20,8 @@ import type {
   ModerationQueue,
   ModerationTestResult,
 } from '@/api/adminTypes'
-import { errorMessage, useFormatters } from '@/utils/format'
+import { notifyRequestError } from '@/api/http'
+import { useFormatters } from '@/utils/format'
 import { useSessionStore } from '@/stores/session'
 
 const props = defineProps<{ scope: 'provider' | 'comments' | 'queue' }>()
@@ -103,7 +104,7 @@ async function load() {
     }
   } catch (error) {
     failed.value = true
-    Message.error(errorMessage(error, t('common.loadFailed')))
+    notifyRequestError(error, t('common.loadFailed'))
   } finally {
     loading.value = false
   }
@@ -137,7 +138,7 @@ async function saveProvider() {
     applyView(view)
     Message.success(t('admin.aiModeration.providerSaved'))
   } catch (error) {
-    Message.error(errorMessage(error, t('common.requestFailed')))
+    notifyRequestError(error, t('common.requestFailed'))
   } finally {
     savingProvider.value = false
   }
@@ -155,7 +156,7 @@ async function saveComments() {
     applyView(view)
     Message.success(t('admin.aiModeration.commentsSaved'))
   } catch (error) {
-    Message.error(errorMessage(error, t('common.requestFailed')))
+    notifyRequestError(error, t('common.requestFailed'))
   } finally {
     savingComments.value = false
   }
@@ -171,7 +172,7 @@ async function testModel() {
   try {
     testResult.value = await adminApi.testAiModeration(testContent.value.trim())
   } catch (error) {
-    Message.error(errorMessage(error, t('common.requestFailed')))
+    notifyRequestError(error, t('common.requestFailed'))
   } finally {
     testing.value = false
   }
@@ -186,7 +187,7 @@ async function requeueAll() {
     )
     await load()
   } catch (error) {
-    Message.error(errorMessage(error, t('common.requestFailed')))
+    notifyRequestError(error, t('common.requestFailed'))
   } finally {
     requeueing.value = false
   }
@@ -201,7 +202,7 @@ async function retryFailed() {
     )
     await load()
   } catch (error) {
-    Message.error(errorMessage(error, t('common.requestFailed')))
+    notifyRequestError(error, t('common.requestFailed'))
   } finally {
     retrying.value = false
   }

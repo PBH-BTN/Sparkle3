@@ -18,7 +18,8 @@ import TablePager from '@/components/TablePager.vue'
 import AdminGeoIpCityBlacklistView from '@/views/admin/AdminGeoIpCityBlacklistView.vue'
 import { adminApi } from '@/api/admin'
 import type { ManualRule, RuleInput, RuleSummary, RuleType } from '@/api/adminTypes'
-import { errorMessage, useFormatters } from '@/utils/format'
+import { notifyRequestError } from '@/api/http'
+import { useFormatters } from '@/utils/format'
 
 const { t } = useI18n()
 const { formatNumber } = useFormatters()
@@ -102,7 +103,7 @@ async function load() {
     pageSize.value = result.size
     summary.value = summaryResult
   } catch (error) {
-    Message.error(errorMessage(error, t('common.loadFailed')))
+    notifyRequestError(error, t('common.loadFailed'))
   } finally {
     loading.value = false
   }
@@ -156,12 +157,11 @@ async function saveRule() {
       Message.success(t('admin.common.created'))
     } else {
       await adminApi.updateRule(editingId.value, editor)
-      Message.success(t('admin.common.updated'))
     }
     editorVisible.value = false
     await load()
   } catch (error) {
-    Message.error(errorMessage(error, t('common.requestFailed')))
+    notifyRequestError(error, t('common.requestFailed'))
   } finally {
     editorSaving.value = false
   }
@@ -173,7 +173,7 @@ async function deleteRule(rule: ManualRule) {
     Message.success(t('admin.common.deleted'))
     await load()
   } catch (error) {
-    Message.error(errorMessage(error, t('common.requestFailed')))
+    notifyRequestError(error, t('common.requestFailed'))
   }
 }
 
@@ -184,7 +184,7 @@ async function openPreview() {
     const previewType = filters.type === 'ip_permissivelist' ? 'ip_permissivelist' : 'ip_denylist'
     generatedContent.value = await adminApi.generatedRules(previewType)
   } catch (error) {
-    Message.error(errorMessage(error, t('common.loadFailed')))
+    notifyRequestError(error, t('common.loadFailed'))
   } finally {
     previewLoading.value = false
   }

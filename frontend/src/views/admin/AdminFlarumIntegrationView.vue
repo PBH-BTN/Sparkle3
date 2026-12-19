@@ -10,6 +10,7 @@ import {
 import PageHeader from '@/components/PageHeader.vue'
 import { adminApi } from '@/api/admin'
 import type { FlarumIntegrationSettings } from '@/api/adminTypes'
+import { notifyRequestError } from '@/api/http'
 import { errorMessage, useFormatters } from '@/utils/format'
 
 const { t } = useI18n()
@@ -37,7 +38,7 @@ async function load() {
     form.clearToken = false
   } catch (error) {
     loadError.value = errorMessage(error, t('common.loadFailed'))
-    Message.error(loadError.value)
+    notifyRequestError(error, loadError.value)
   } finally {
     loading.value = false
   }
@@ -66,7 +67,7 @@ async function save() {
     form.clearToken = false
     Message.success(t('admin.flarumIntegration.saved'))
   } catch (error) {
-    Message.error(errorMessage(error, t('common.requestFailed')))
+    notifyRequestError(error, t('common.requestFailed'))
   } finally {
     saving.value = false
   }

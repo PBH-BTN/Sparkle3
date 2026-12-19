@@ -21,7 +21,8 @@ import type {
   CommunityGroupInput,
   CommunityGroupsSettings,
 } from '@/api/adminTypes'
-import { errorMessage, useFormatters } from '@/utils/format'
+import { notifyRequestError } from '@/api/http'
+import { useFormatters } from '@/utils/format'
 
 const props = defineProps<{ scope: 'groups' | 'integration' }>()
 const { t } = useI18n()
@@ -65,7 +66,7 @@ async function load() {
   try {
     applySettings(await adminApi.communityGroups())
   } catch (error) {
-    Message.error(errorMessage(error, t('common.loadFailed')))
+    notifyRequestError(error, t('common.loadFailed'))
   } finally {
     loading.value = false
   }
@@ -91,7 +92,7 @@ async function saveSettings() {
     )
     Message.success(t('admin.communityGroups.settingsSaved'))
   } catch (error) {
-    Message.error(errorMessage(error, t('common.requestFailed')))
+    notifyRequestError(error, t('common.requestFailed'))
   } finally {
     savingSettings.value = false
   }
@@ -163,7 +164,7 @@ async function validateTeams() {
     }))
     Message.success(t('admin.communityGroups.teamsValidated', { count: result.teams.length }))
   } catch (error) {
-    Message.error(errorMessage(error, t('admin.communityGroups.validationFailed')))
+    notifyRequestError(error, t('admin.communityGroups.validationFailed'))
   } finally {
     validatingTeams.value = false
   }
@@ -213,12 +214,11 @@ async function saveGroup() {
       Message.success(t('admin.common.created'))
     } else {
       await adminApi.updateCommunityGroup(editingId.value, body)
-      Message.success(t('admin.common.updated'))
     }
     editorVisible.value = false
     await load()
   } catch (error) {
-    Message.error(errorMessage(error, t('common.requestFailed')))
+    notifyRequestError(error, t('common.requestFailed'))
   } finally {
     savingGroup.value = false
   }
@@ -235,7 +235,7 @@ function confirmDelete(group: CommunityGroupAdmin) {
         Message.success(t('admin.common.deleted'))
         await load()
       } catch (error) {
-        Message.error(errorMessage(error, t('common.requestFailed')))
+        notifyRequestError(error, t('common.requestFailed'))
       }
     },
   })

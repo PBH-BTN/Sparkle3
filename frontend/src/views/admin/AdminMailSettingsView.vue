@@ -9,7 +9,8 @@ import AdminRelatedLinks from '@/components/admin/AdminRelatedLinks.vue'
 import { adminApi } from '@/api/admin'
 import type { MailSettings, MailSettingsUpdate } from '@/api/adminTypes'
 import { useSessionStore } from '@/stores/session'
-import { errorMessage, useFormatters } from '@/utils/format'
+import { notifyRequestError } from '@/api/http'
+import { useFormatters } from '@/utils/format'
 const { t } = useI18n()
 const { formatDate, formatNumber } = useFormatters()
 const session = useSessionStore()
@@ -175,7 +176,7 @@ async function testMailSmtp() {
     const result = await adminApi.testSmtp(testRecipient.value.trim())
     Message.success(result.message)
   } catch (error) {
-    Message.error(errorMessage(error, t('common.requestFailed')))
+    notifyRequestError(error, t('common.requestFailed'))
   } finally {
     mailAction.value = null
   }
@@ -187,7 +188,7 @@ async function testMailPop3() {
     const result = await adminApi.testPop3()
     Message.success(result.message)
   } catch (error) {
-    Message.error(errorMessage(error, t('common.requestFailed')))
+    notifyRequestError(error, t('common.requestFailed'))
   } finally {
     mailAction.value = null
   }
@@ -199,7 +200,7 @@ async function scanMailNow() {
     mail.ingestion = await adminApi.scanMail()
     Message.success(t('admin.settings.mailScanComplete'))
   } catch (error) {
-    Message.error(errorMessage(error, t('common.requestFailed')))
+    notifyRequestError(error, t('common.requestFailed'))
   } finally {
     mailAction.value = null
   }
@@ -211,14 +212,14 @@ async function load() {
   loading.value = true
   failed.value = false
   try { applyMailSettings(await adminApi.mailSettings()); testRecipient.value ||= session.user?.email ?? '' }
-  catch (error) { failed.value = true; Message.error(errorMessage(error, t('common.loadFailed'))) }
+  catch (error) { failed.value = true; notifyRequestError(error, t('common.loadFailed')) }
   finally { loading.value = false }
 }
 async function save() {
   if (failed.value || loading.value || !validateMail()) return
   saving.value = true
-  try { await persistMailSettings(); Message.success(t('admin.common.updated')) }
-  catch (error) { Message.error(errorMessage(error, t('common.requestFailed'))) }
+  try { await persistMailSettings() }
+  catch (error) { notifyRequestError(error, t('common.requestFailed')) }
   finally { saving.value = false }
 }
 onMounted(load)

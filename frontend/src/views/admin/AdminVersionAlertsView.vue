@@ -20,7 +20,8 @@ import type {
   VersionAlertSeverity,
 } from '@/api/adminTypes'
 import { useSessionStore } from '@/stores/session'
-import { errorMessage, useFormatters } from '@/utils/format'
+import { notifyRequestError } from '@/api/http'
+import { useFormatters } from '@/utils/format'
 
 const { t } = useI18n()
 const session = useSessionStore()
@@ -91,7 +92,7 @@ async function load() {
     rules.value = ruleResult
     deliveries.value = deliveryResult
   } catch (error) {
-    Message.error(errorMessage(error, t('common.loadFailed')))
+    notifyRequestError(error, t('common.loadFailed'))
   } finally {
     loading.value = false
   }
@@ -158,7 +159,7 @@ async function saveRule() {
     editorVisible.value = false
     await load()
   } catch (error) {
-    Message.error(errorMessage(error, t('common.requestFailed')))
+    notifyRequestError(error, t('common.requestFailed'))
   } finally {
     editorSaving.value = false
   }
@@ -170,7 +171,7 @@ async function deleteRule(rule: VersionAlertRule) {
     Message.success(t('admin.versionAlerts.deleted'))
     await load()
   } catch (error) {
-    Message.error(errorMessage(error, t('common.requestFailed')))
+    notifyRequestError(error, t('common.requestFailed'))
   }
 }
 
@@ -191,7 +192,7 @@ async function checkMatch() {
       testForm.userAgent,
     )
   } catch (error) {
-    Message.error(errorMessage(error, t('common.requestFailed')))
+    notifyRequestError(error, t('common.requestFailed'))
   } finally {
     matchLoading.value = false
   }
@@ -210,7 +211,7 @@ async function sendTest() {
     testVisible.value = false
     await load()
   } catch (error) {
-    Message.error(errorMessage(error, t('common.requestFailed')))
+    notifyRequestError(error, t('common.requestFailed'))
   } finally {
     testSending.value = false
   }

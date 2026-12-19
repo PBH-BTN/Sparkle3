@@ -2,6 +2,7 @@ import { Message } from '@arco-design/web-vue'
 import i18n from '@/i18n'
 
 export class ApiError extends Error {
+  notified = false
   status: number
   payload: unknown
 
@@ -95,21 +96,38 @@ async function performRequest<T>(url: string, init: RequestInit = {}): Promise<T
   return payload as T
 }
 
-export async function request<T>(url: string, init: RequestInit = {}, { notifyOnError = true } = {}): Promise<T> {
+export function notifyRequestError(error: unknown, fallback: string) {
+  if (error instanceof ApiError) {
+    if (error.notified) return
+    error.notified = true
+  }
+  Message.error({
+    id: 'api-request-error',
+    content: error instanceof Error && error.message ? error.message : fallback,
+    duration: 5000,
+    closable: true,
+  })
+}
+
+interface RequestOptions {
+  notifyOnError?: boolean
+  notifyOnSuccess?: boolean
+}
+
+export async function request<T>(url: string, init: RequestInit = {}, options: RequestOptions = {}): Promise<T> {
+  let result: T
   try {
-    return await performRequest<T>(url, init)
+    result = await performRequest<T>(url, init)
   } catch (error) {
     const failure = error instanceof ApiError
       ? error
       : new ApiError(i18n.global.t('common.networkError'), 0)
-    if (notifyOnError) {
-      Message.error({
-        id: 'api-request-error',
-        content: failure.message,
-        duration: 5000,
-        closable: true,
-      })
-    }
+    if (options.notifyOnError !== false) notifyRequestError(failure, i18n.global.t('common.requestFailed'))
     throw failure
   }
+
+  // Admin POST actions include previews and connection tests with their own results.
+  const adminSave = url.startsWith('/api/admin/') && ['PUT', 'PATCH'].includes(init.method?.toUpperCase() ?? '')
+  if (options.notifyOnSuccess ?? adminSave) Message.success(i18n.global.t('admin.common.updated'))
+  return result
 }

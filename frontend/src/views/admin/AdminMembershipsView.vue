@@ -25,7 +25,8 @@ import type {
   MemberTransactionAdmin,
   MemberTransactionPage,
 } from '@/api/adminTypes'
-import { errorMessage, useFormatters } from '@/utils/format'
+import { notifyRequestError } from '@/api/http'
+import { useFormatters } from '@/utils/format'
 
 interface ProviderForm {
   enabled: boolean
@@ -179,7 +180,7 @@ async function load() {
     draft.accept()
   } catch (error) {
     failed.value = true
-    Message.error(errorMessage(error, t('common.loadFailed')))
+    notifyRequestError(error, t('common.loadFailed'))
   } finally { loading.value = false }
 }
 
@@ -194,9 +195,8 @@ async function saveSupporter() {
     const updated = await adminApi.updateSupporterSettings({ thresholdCny })
     supporterForm.thresholdCny = updated.thresholdCny
     draft.accept('supporter')
-    Message.success(t('admin.common.updated'))
   } catch (error) {
-    Message.error(errorMessage(error, t('common.requestFailed')))
+    notifyRequestError(error, t('common.requestFailed'))
   } finally {
     savingSupporter.value = false
   }
@@ -238,7 +238,7 @@ async function saveAfdian() {
     draft.accept('afdian')
     Message.success(t('admin.afdian.saved'))
   } catch (error) {
-    Message.error(errorMessage(error, t('common.requestFailed')))
+    notifyRequestError(error, t('common.requestFailed'))
   } finally {
     savingAfdian.value = false
   }
@@ -258,7 +258,7 @@ async function saveLicense() {
     draft.accept('license')
     Message.success(t('admin.memberships.licenseSaved'))
   } catch (error) {
-    Message.error(errorMessage(error, t('common.requestFailed')))
+    notifyRequestError(error, t('common.requestFailed'))
   } finally {
     savingLicense.value = false
   }
@@ -271,7 +271,7 @@ async function syncAfdianNow() {
     Message.success(t('admin.afdian.syncDone', { ...result }))
     await loadReconciliation()
   } catch (error) {
-    Message.error(errorMessage(error, t('admin.afdian.syncFailed')))
+    notifyRequestError(error, t('admin.afdian.syncFailed'))
   } finally {
     syncingProvider.value = ''
   }
@@ -309,7 +309,7 @@ async function saveProvider(provider: MemberPlatformConfig) {
     draft.accept(`provider-${provider.provider}`)
     Message.success(t('admin.memberships.providerSaved'))
   } catch (error) {
-    Message.error(errorMessage(error, t('common.requestFailed')))
+    notifyRequestError(error, t('common.requestFailed'))
   } finally {
     savingProvider.value = ''
   }
@@ -342,14 +342,9 @@ async function syncProvider(provider: MemberPlatformConfig) {
     if (props.scope === 'transactions') await loadTransactions()
     if (props.scope === 'reconciliation') await loadReconciliation()
   } catch (error) {
-    Message.error(
-      errorMessage(
-        error,
-        t('admin.memberships.syncOneFailed', {
-          provider: providerLabel(provider.provider),
-        }),
-      ),
-    )
+    notifyRequestError(error, t('admin.memberships.syncOneFailed', {
+      provider: providerLabel(provider.provider),
+    }))
   } finally {
     syncingProvider.value = ''
   }
@@ -376,7 +371,7 @@ async function saveCurrency() {
     )
     // Ledger and license lists reload when their dedicated pages are opened.
   } catch (error) {
-    Message.error(errorMessage(error, t('common.requestFailed')))
+    notifyRequestError(error, t('common.requestFailed'))
   } finally {
     savingCurrency.value = false
   }
@@ -432,7 +427,7 @@ async function searchTransactions() {
   try {
     await loadTransactions()
   } catch (error) {
-    Message.error(errorMessage(error, t('common.requestFailed')))
+    notifyRequestError(error, t('common.requestFailed'))
   }
 }
 
@@ -441,7 +436,7 @@ async function changePage(page: number) {
   try {
     await loadTransactions()
   } catch (error) {
-    Message.error(errorMessage(error, t('common.requestFailed')))
+    notifyRequestError(error, t('common.requestFailed'))
   }
 }
 
@@ -478,7 +473,7 @@ async function searchLicenses() {
   try {
     await loadLicenses()
   } catch (error) {
-    Message.error(errorMessage(error, t('common.requestFailed')))
+    notifyRequestError(error, t('common.requestFailed'))
   }
 }
 
@@ -487,7 +482,7 @@ async function changeLicensePage(page: number) {
   try {
     await loadLicenses()
   } catch (error) {
-    Message.error(errorMessage(error, t('common.requestFailed')))
+    notifyRequestError(error, t('common.requestFailed'))
   }
 }
 
@@ -503,7 +498,7 @@ async function changeProviderFilter(value: unknown) {
     if (props.scope === 'transactions') await loadTransactions()
     if (props.scope === 'reconciliation') await loadReconciliation()
   } catch (error) {
-    Message.error(errorMessage(error, t('common.requestFailed')))
+    notifyRequestError(error, t('common.requestFailed'))
   }
 }
 

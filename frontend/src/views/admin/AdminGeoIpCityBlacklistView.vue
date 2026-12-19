@@ -16,7 +16,8 @@ import type {
   GeoIpCityBlacklistGenerationStatus,
   GeoIpCityBlacklistInput,
 } from '@/api/adminTypes'
-import { errorMessage, useFormatters } from '@/utils/format'
+import { notifyRequestError } from '@/api/http'
+import { useFormatters } from '@/utils/format'
 
 const { t } = useI18n()
 const { formatDate, formatDuration, formatNumber } = useFormatters()
@@ -90,7 +91,7 @@ async function load() {
     status.value = generationStatus
     if (generationStatus.running) schedulePoll()
   } catch (error) {
-    Message.error(errorMessage(error, t('common.loadFailed')))
+    notifyRequestError(error, t('common.loadFailed'))
   } finally {
     loading.value = false
   }
@@ -155,7 +156,7 @@ async function save() {
     await load()
     schedulePoll()
   } catch (error) {
-    Message.error(errorMessage(error, t('common.requestFailed')))
+    notifyRequestError(error, t('common.requestFailed'))
   } finally {
     saving.value = false
   }
@@ -173,7 +174,7 @@ async function toggleEnabled(entry: GeoIpCityBlacklistEntry, value: string | num
     await load()
     schedulePoll()
   } catch (error) {
-    Message.error(errorMessage(error, t('common.requestFailed')))
+    notifyRequestError(error, t('common.requestFailed'))
     await load()
   }
 }
@@ -192,7 +193,7 @@ function remove(entry: GeoIpCityBlacklistEntry) {
         await load()
         schedulePoll()
       } catch (error) {
-        Message.error(errorMessage(error, t('common.requestFailed')))
+        notifyRequestError(error, t('common.requestFailed'))
         throw error
       }
     },
@@ -207,7 +208,7 @@ async function preview(entry: GeoIpCityBlacklistEntry) {
     const response = await adminApi.generatedGeoIpCityBlacklistContent(entry.id)
     generatedContent.value = response.content
   } catch (error) {
-    Message.error(errorMessage(error, t('common.loadFailed')))
+    notifyRequestError(error, t('common.loadFailed'))
   } finally {
     previewLoading.value = false
   }
@@ -220,7 +221,7 @@ async function refreshNow() {
     Message.success(t('admin.geoIpCityBlacklist.refreshStarted'))
     schedulePoll()
   } catch (error) {
-    Message.error(errorMessage(error, t('common.requestFailed')))
+    notifyRequestError(error, t('common.requestFailed'))
   } finally {
     refreshing.value = false
   }

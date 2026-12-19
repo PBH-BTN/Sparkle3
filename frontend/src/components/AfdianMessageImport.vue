@@ -4,7 +4,7 @@ import { useI18n } from 'vue-i18n'
 import { Message } from '@arco-design/web-vue'
 import { adminApi } from '@/api/admin'
 import type { AfdianMessageImportStatus, AfdianPendingLicense } from '@/api/adminTypes'
-import { errorMessage } from '@/utils/format'
+import { notifyRequestError } from '@/api/http'
 
 const { t } = useI18n()
 const emit = defineEmits<{ completed: [] }>()
@@ -27,7 +27,7 @@ async function refresh() {
     if (status.value.state !== 'RUNNING') pending.value = await adminApi.afdianPendingLicenses()
     if (status.value.state === 'RUNNING' && !disposed) timer = setTimeout(refresh, 2000)
   } catch (error) {
-    Message.error(errorMessage(error, t('common.loadFailed')))
+    notifyRequestError(error, t('common.loadFailed'))
   }
 }
 
@@ -40,7 +40,7 @@ async function resolve(licenseId: string) {
     emit('completed')
     Message.success(t('admin.afdianMessageImport.matched'))
   } catch (error) {
-    Message.error(errorMessage(error, t('admin.afdianMessageImport.failed')))
+    notifyRequestError(error, t('admin.afdianMessageImport.failed'))
   } finally {
     matching.value = ''
   }
@@ -52,7 +52,7 @@ async function selectKey(file: File): Promise<false> {
     privateKey.value = await file.text()
   } catch (error) {
     privateKey.value = ''
-    Message.error(errorMessage(error, t('admin.afdianMessageImport.invalidKey')))
+    notifyRequestError(error, t('admin.afdianMessageImport.invalidKey'))
   }
   // Read locally; the upload component must never send the private key file.
   return false
@@ -69,7 +69,7 @@ async function start() {
     privateKey.value = ''
     await refresh()
   } catch (error) {
-    Message.error(errorMessage(error, t('admin.afdianMessageImport.failed')))
+    notifyRequestError(error, t('admin.afdianMessageImport.failed'))
   } finally {
     starting.value = false
   }

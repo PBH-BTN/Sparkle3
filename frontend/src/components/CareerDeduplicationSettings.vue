@@ -4,6 +4,7 @@ import { useI18n } from 'vue-i18n'
 import { Message } from '@arco-design/web-vue'
 import { adminApi } from '@/api/admin'
 import type { DatabaseConfigEntry } from '@/api/adminTypes'
+import { notifyRequestError } from '@/api/http'
 import { errorMessage } from '@/utils/format'
 
 const { t } = useI18n()
@@ -40,7 +41,7 @@ async function save() {
     entry.value = await adminApi.updateDatabaseConfig(configKey, String(retentionDays.value))
     Message.success(t('admin.settings.careerDedupSaved'))
   } catch (error) {
-    Message.error(errorMessage(error, t('common.requestFailed')))
+    notifyRequestError(error, t('common.requestFailed'))
   } finally {
     saving.value = false
   }

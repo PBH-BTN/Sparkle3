@@ -16,6 +16,7 @@ import type {
   GithubSyncTarget,
   GithubSyncTargetInput,
 } from '@/api/adminTypes'
+import { notifyRequestError } from '@/api/http'
 import { errorMessage, useFormatters } from '@/utils/format'
 import { useSessionStore } from '@/stores/session'
 
@@ -60,7 +61,7 @@ async function load() {
     applySettings(await adminApi.githubSync())
   } catch (error) {
     loadError.value = errorMessage(error, t('common.loadFailed'))
-    Message.error(loadError.value)
+    notifyRequestError(error, loadError.value)
   } finally {
     loading.value = false
   }
@@ -88,7 +89,7 @@ async function saveSettings() {
     applySettings(updated)
     Message.success(t('admin.githubSync.settingsSaved'))
   } catch (error) {
-    Message.error(errorMessage(error, t('common.requestFailed')))
+    notifyRequestError(error, t('common.requestFailed'))
   } finally {
     savingSettings.value = false
   }
@@ -163,12 +164,11 @@ async function saveTarget() {
       Message.success(t('admin.githubSync.created'))
     } else {
       await adminApi.updateGithubSyncTarget(editingId.value, body)
-      Message.success(t('admin.common.updated'))
     }
     editorVisible.value = false
     await load()
   } catch (error) {
-    Message.error(errorMessage(error, t('common.requestFailed')))
+    notifyRequestError(error, t('common.requestFailed'))
   } finally {
     editorSaving.value = false
   }
@@ -185,7 +185,7 @@ function confirmDelete(target: GithubSyncTarget) {
         Message.success(t('admin.common.deleted'))
         await load()
       } catch (error) {
-        Message.error(errorMessage(error, t('common.requestFailed')))
+        notifyRequestError(error, t('common.requestFailed'))
       }
     },
   })
@@ -211,7 +211,7 @@ async function runAll() {
     }
     await load()
   } catch (error) {
-    Message.error(errorMessage(error, t('common.requestFailed')))
+    notifyRequestError(error, t('common.requestFailed'))
   } finally {
     runningAll.value = false
   }
@@ -228,7 +228,7 @@ async function runTarget(target: GithubSyncTarget) {
     }
     await load()
   } catch (error) {
-    Message.error(errorMessage(error, t('common.requestFailed')))
+    notifyRequestError(error, t('common.requestFailed'))
   } finally {
     runningTargetId.value = null
   }

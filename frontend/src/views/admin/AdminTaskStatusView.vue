@@ -25,7 +25,8 @@ import type {
   BackgroundTaskStatusResponse,
   TaskGroup,
 } from '@/api/adminTypes'
-import { errorMessage, useFormatters } from '@/utils/format'
+import { notifyRequestError } from '@/api/http'
+import { useFormatters } from '@/utils/format'
 import { useSessionStore } from '@/stores/session'
 
 type TaskTypeFilter = 'ALL' | 'SCHEDULED' | 'EVENT' | 'STARTUP'
@@ -245,7 +246,7 @@ async function saveCron(task: BackgroundTaskStatus) {
     Message.success(t('admin.tasks.cronSaved'))
     await load(true)
   } catch (error) {
-    Message.error(errorMessage(error, t('common.requestFailed')))
+    notifyRequestError(error, t('common.requestFailed'))
   } finally {
     savingCronId.value = null
   }
@@ -263,7 +264,7 @@ async function toggleModule(task: BackgroundTaskStatus, enabled: boolean) {
     )
     await load(true)
   } catch (error) {
-    Message.error(errorMessage(error, t('common.requestFailed')))
+    notifyRequestError(error, t('common.requestFailed'))
   } finally {
     togglingModuleId.value = null
   }
@@ -277,7 +278,7 @@ async function runNow(task: BackgroundTaskStatus) {
     Message.success(t('admin.tasks.runNowStarted'))
     window.setTimeout(() => load(true), 300)
   } catch (error) {
-    Message.error(errorMessage(error, t('common.requestFailed')))
+    notifyRequestError(error, t('common.requestFailed'))
   } finally {
     runningTaskId.value = null
   }
@@ -296,7 +297,7 @@ async function load(silent = false) {
       }
     }
   } catch (error) {
-    if (!silent) Message.error(errorMessage(error, t('common.loadFailed')))
+    if (!silent) notifyRequestError(error, t('common.loadFailed'))
   } finally {
     loading.value = false
     refreshing.value = false

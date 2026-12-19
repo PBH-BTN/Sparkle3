@@ -23,7 +23,8 @@ import type {
   AdminApplicationCredentials,
   AdminApplicationInput,
 } from '@/api/adminTypes'
-import { errorMessage, useFormatters } from '@/utils/format'
+import { notifyRequestError } from '@/api/http'
+import { useFormatters } from '@/utils/format'
 import { useSessionStore } from '@/stores/session'
 
 const { t, locale } = useI18n()
@@ -98,7 +99,7 @@ async function load() {
     pageSize.value = result.size
   } catch (error) {
     if (request !== latestRequest) return
-    Message.error(errorMessage(error, t('common.loadFailed')))
+    notifyRequestError(error, t('common.loadFailed'))
   } finally {
     if (request === latestRequest) loading.value = false
   }
@@ -168,12 +169,11 @@ async function saveApplication() {
       Message.success(t('admin.apps.createdSuccess'))
     } else {
       await adminApi.updateApplication(editingId.value, body)
-      Message.success(t('admin.common.updated'))
     }
     editorVisible.value = false
     await load()
   } catch (error) {
-    Message.error(errorMessage(error, t('common.requestFailed')))
+    notifyRequestError(error, t('common.requestFailed'))
   } finally {
     editorSaving.value = false
   }
@@ -186,7 +186,7 @@ async function resetSecret(application: AdminApplication) {
     Message.success(t('admin.apps.resetSuccess'))
     await load()
   } catch (error) {
-    Message.error(errorMessage(error, t('common.requestFailed')))
+    notifyRequestError(error, t('common.requestFailed'))
   }
 }
 
@@ -200,7 +200,7 @@ async function suspendApplication(reason: string, unbanAt: string | null) {
     banVisible.value = false
     await load()
   } catch (error) {
-    Message.error(errorMessage(error, t('common.requestFailed')))
+    notifyRequestError(error, t('common.requestFailed'))
   } finally {
     banSaving.value = false
   }
@@ -212,7 +212,7 @@ async function restoreApplication(application: AdminApplication) {
     Message.success(t('admin.common.updated'))
     await load()
   } catch (error) {
-    Message.error(errorMessage(error, t('common.requestFailed')))
+    notifyRequestError(error, t('common.requestFailed'))
   }
 }
 
@@ -222,7 +222,7 @@ async function deleteApplication(application: AdminApplication) {
     Message.success(t('admin.common.deleted'))
     await load()
   } catch (error) {
-    Message.error(errorMessage(error, t('common.requestFailed')))
+    notifyRequestError(error, t('common.requestFailed'))
   }
 }
 
