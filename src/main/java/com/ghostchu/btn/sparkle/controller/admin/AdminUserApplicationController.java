@@ -14,6 +14,7 @@ import com.ghostchu.btn.sparkle.service.AdminSuspensionService;
 import com.ghostchu.btn.sparkle.service.IUserService;
 import com.ghostchu.btn.sparkle.service.IUserappService;
 import com.ghostchu.btn.sparkle.util.SuspensionStatus;
+import com.google.common.primitives.Longs;
 import io.swagger.v3.oas.annotations.media.Content;
 import io.swagger.v3.oas.annotations.media.ExampleObject;
 import io.swagger.v3.oas.annotations.Operation;
@@ -56,7 +57,7 @@ public class AdminUserApplicationController {
 
     @GetMapping
     @Operation(summary = "Search BTN applications",
-            description = "Searches application ID, display name and installation ID. Results normally appear newest first. "
+            description = "Searches primary key, public application ID, display name and installation ID. Results normally appear newest first. "
                     + "With banDays, results are sorted by ban count in that window.")
     @ApiResponse(responseCode = "200", description = "Page of applications with owner, suspension and activity details.",
             useReturnTypeSchema = true)
@@ -70,7 +71,8 @@ public class AdminUserApplicationController {
                 description = "Requested page size. The effective size is between 1 and 100.")
             @RequestParam(defaultValue = "20") long size,
             @Parameter(name = "keyword", in = ParameterIn.QUERY,
-                description = "Partial match against the public application ID, display name or installation ID.")
+                description = "Partial match against the public application ID, display name or installation ID. "
+                        + "Numeric keywords also match the exact application primary key.")
             @RequestParam(required = false) String keyword,
             @Parameter(name = "ownerId", in = ParameterIn.QUERY,
                 description = "Numeric Sparkle user ID of the application owner.")
@@ -91,12 +93,15 @@ public class AdminUserApplicationController {
         QueryWrapper<Userapp> wrapper = new QueryWrapper<>();
         if (keyword != null && !keyword.isBlank()) {
             String term = keyword.trim();
+            Long id = Longs.tryParse(term);
             wrapper.and(condition -> condition
                     .like("app_id", term)
                     .or()
                     .like("comment", term)
                     .or()
-                    .like("installation_id", term));
+                    .like("installation_id", term)
+                    .or(id != null)
+                    .eq(id != null, "id", id));
         }
         if (ownerId != null) {
             wrapper.eq("owner", ownerId);
