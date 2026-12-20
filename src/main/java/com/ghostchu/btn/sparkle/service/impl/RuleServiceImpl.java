@@ -13,7 +13,6 @@ import org.springframework.stereotype.Service;
 
 import java.nio.charset.StandardCharsets;
 import java.util.List;
-import java.util.stream.Collectors;
 
 /**
  * <p>
@@ -34,10 +33,7 @@ public class RuleServiceImpl extends ServiceImpl<RuleMapper, Rule> implements IR
 
     @Nullable
     public String getIpDenyList() {
-        return this.baseMapper.selectList(new QueryWrapper<Rule>()
-                        .eq("type", "ip_denylist"))
-                .stream().map(rule -> "# [Sparkle3 手动规则] " + rule.getCategory() + "\n" + rule.getContent())
-                .collect(Collectors.joining("\n"));
+        return manualIpList("ip_denylist");
     }
 
     @Override
@@ -47,9 +43,6 @@ public class RuleServiceImpl extends ServiceImpl<RuleMapper, Rule> implements IR
 
     @Override
     public String getContent() {
-        return this.baseMapper.selectList(new QueryWrapper<Rule>()
-                        .eq("type", "ip_denylist"))
-                .stream().map(rule -> "# [Sparkle3 手动规则] " + rule.getCategory() + "\n" + rule.getContent())
-                .collect(Collectors.joining("\n"));
+        return getIpDenyList();
     }
 }

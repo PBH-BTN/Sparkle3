@@ -7,7 +7,6 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
 import java.nio.charset.StandardCharsets;
-import java.util.stream.Collectors;
 
 @Service
 @RequiredArgsConstructor
@@ -21,8 +20,6 @@ public class ManualIpPermissiveListRuleProvider implements IPPermissiveListRuleP
 
     @Override
     public String getContent() {
-        return ruleService.getRulesByType("ip_permissivelist").stream()
-                .map(rule -> "# [Sparkle3 手动规则] " + rule.getCategory() + "\n" + rule.getContent())
-                .collect(Collectors.joining("\n"));
+        return ruleService.manualIpList("ip_permissivelist");
     }
 }

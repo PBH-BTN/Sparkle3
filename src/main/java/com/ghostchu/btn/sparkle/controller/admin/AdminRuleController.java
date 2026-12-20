@@ -30,7 +30,6 @@ import org.springframework.web.server.ResponseStatusException;
 
 import java.util.List;
 import java.util.Set;
-import java.util.StringJoiner;
 import static com.ghostchu.btn.sparkle.controller.admin.dto.OperationAuditModels.Module.CONFIGURATION;
 import static com.ghostchu.btn.sparkle.controller.admin.dto.OperationAuditModels.Operation.CREATE;
 import static com.ghostchu.btn.sparkle.controller.admin.dto.OperationAuditModels.Operation.DELETE;
@@ -101,7 +100,7 @@ public class AdminRuleController {
 
     @GetMapping("/generated-content")
     @Operation(summary = "Download the generated manual IP list",
-            description = "Each rule section begins with a category comment followed by the saved rule text for ip_denylist or ip_permissivelist.")
+            description = "For both manual IP lists, each address or CIDR is immediately preceded by its category comment.")
     @ApiResponse(responseCode = "200", description = "Generated manual IP list as plain text.",
             content = @Content(mediaType = "text/plain", schema = @Schema(type = "string"),
                     examples = @ExampleObject(value = "# [Sparkle3 手动规则] Documentation ranges\n192.0.2.0/24")))
@@ -115,11 +114,7 @@ public class AdminRuleController {
         if (!"ip_denylist".equals(type) && !"ip_permissivelist".equals(type)) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Unsupported generated rule type");
         }
-        StringJoiner joiner = new StringJoiner("\n\n");
-        for (Rule rule : ruleService.getRulesByType(type)) {
-            joiner.add("# [Sparkle3 手动规则] " + rule.getCategory() + "\n" + rule.getContent());
-        }
-        return joiner.toString();
+        return ruleService.manualIpList(type);
     }
 
     @AuditWrite(module = CONFIGURATION, operation = CREATE, target = Target.RULE)
