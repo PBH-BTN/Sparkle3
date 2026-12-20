@@ -8,6 +8,7 @@ import com.ghostchu.btn.sparkle.service.impl.BanRankingService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.media.Content;
+import io.swagger.v3.oas.annotations.media.ExampleObject;
 import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import jakarta.servlet.http.HttpServletResponse;
@@ -29,14 +30,24 @@ public class AdminBanRankingController {
     private final BanRankingExport export;
 
     @PostMapping("/query")
-    @Operation(summary = "Rank banned /24 and /56 networks over the last 24 hours (admin only)")
+    @Operation(summary = "Rank banned /24 and /56 networks over the last 24 hours (admin only)",
+            description = "Filters records before aggregation. Matching queries reuse a 15-minute snapshot unless refresh is true. "
+                    + "For subsequent pages send the snapshot ID without filters.")
     @AuditWrite(module = DATA, operation = IGNORE)
-    public Page query(@RequestBody Query query) {
+    public Page query(
+            @io.swagger.v3.oas.annotations.parameters.RequestBody(required = true,
+                    content = @Content(mediaType = "application/json", schema = @Schema(implementation = Query.class),
+                            examples = @ExampleObject(name = "allModules", value = """
+                                    {"filters":{"modules":[],"peerIp":"192.0.2.0/24"},"page":1,"size":25}
+                                    """)))
+            @RequestBody Query query) {
         return rankings.query(query);
     }
 
     @PostMapping("/export/{id}")
-    @Operation(summary = "Download the full ranking snapshot (admin only)")
+    @Operation(summary = "Download the full ranking snapshot (admin only)",
+            description = "Downloads all matching networks from the specified snapshot in a ZIP containing one UTF-8 CSV. "
+                    + "Run the query again if the snapshot expired.")
     @ApiResponse(responseCode = "200", content = @Content(mediaType = "application/zip",
             schema = @Schema(type = "string", format = "binary")))
     @ApiResponse(responseCode = "410", description = "Snapshot expired")
