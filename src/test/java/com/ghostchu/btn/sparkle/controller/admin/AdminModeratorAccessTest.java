@@ -82,6 +82,8 @@ class AdminModeratorAccessTest {
             "DELETE, /api/admin/ip-query-comments/42, 200",
             "POST, /api/admin/ip-query-comments/42/restore, 200",
             "POST, /api/admin/ip-query-comments/42/reaudit, 200",
+            "POST, /api/admin/ban-ranking/query, 403",
+            "POST, /api/admin/ban-ranking/export/42, 403",
             "GET, /api/admin/geoip-permissive, 403",
             "PUT, /api/admin/geoip-permissive/toggles, 403",
             "GET, /api/admin/tasks-preview, 403"

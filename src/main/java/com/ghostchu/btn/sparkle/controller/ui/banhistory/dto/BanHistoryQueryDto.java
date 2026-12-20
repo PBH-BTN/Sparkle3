@@ -44,6 +44,8 @@ public class BanHistoryQueryDto {
     private TextMatchMode peerClientNameMatchMode;
     @Schema(description = "Exact ban module name. Obtain available values from GET /api/banhistory/options.")
     private String moduleName;
+    @Schema(description = "Match any listed module. An empty list imposes no restriction.")
+    private java.util.List<String> modules;
     @Schema(description = "Literal rule name text. N/A also matches missing values.")
     private String rule;
     @Schema(description = "Case-insensitive when specified. Omit for legacy case-sensitive prefix matching.")

@@ -121,6 +121,14 @@ final class PeerRecordFilters {
         return text.replace("!", "!!").replace("%", "!%").replace("_", "!_");
     }
 
+    static void applyModules(QueryWrapper<?> q, java.util.List<String> names) {
+        if (names == null) return;
+        if (names.size() > 500 || names.stream().anyMatch(s -> s == null || s.isBlank() || s.length() > 512)) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
+        }
+        if (!names.isEmpty()) q.in("module_name", names.stream().map(String::strip).distinct().sorted().toList());
+    }
+
     static void address(QueryWrapper<?> query, String ip, Integer port, Long torrentId) {
         if ((port != null && (port < 0 || port > 65535)) || (torrentId != null && torrentId < 0)) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "peer_filter_number_invalid");

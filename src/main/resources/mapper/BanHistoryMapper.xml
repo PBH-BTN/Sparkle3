@@ -50,4 +50,31 @@
         FROM ban_history
         WHERE populate_time > NOW() - INTERVAL '30 days';
     </select>
+    <!-- ew is built exclusively from fixed peer predicates and bound values. -->
+    <select id="rankNetworks" resultType="com.ghostchu.btn.sparkle.mapper.BanHistoryMapper$NetworkCount"
+            fetchSize="500" resultSetType="FORWARD_ONLY">
+        WITH buckets AS (
+            SELECT network(set_masklen(peer_ip, CASE family(peer_ip) WHEN 4 THEN 24 ELSE 56 END)) AS subnet,
+                   peer_geoip AS geo, count(*) AS hits, min(host(peer_ip)) AS sample
+            FROM ban_history
+            ${ew.customSqlSegment}
+            GROUP BY 1, 2
+        ), locations AS (
+            SELECT *, COALESCE(geo #>> '{country,iso}', geo ->> 'country') AS country,
+                   NULLIF(COALESCE(geo #>> '{city,iso}', geo ->> 'city'), '0') AS city
+            FROM buckets
+        ), totals AS (
+            SELECT *, sum(hits) OVER (PARTITION BY subnet) AS bans,
+                   sum(hits) OVER (PARTITION BY subnet, country, city) AS city_hits
+            FROM locations
+        ), ranked AS (
+            SELECT DISTINCT ON (subnet) subnet, bans, geo, sample
+            FROM totals
+            ORDER BY subnet, (city IS NOT NULL) DESC, (geo IS NOT NULL) DESC,
+                     city_hits DESC, country, city, hits DESC, geo
+        )
+        SELECT subnet::text AS network, family(subnet) AS version, bans::bigint AS bans,
+               geo::text AS geo, sample
+        FROM ranked ORDER BY bans DESC, subnet
+    </select>
 </mapper>
