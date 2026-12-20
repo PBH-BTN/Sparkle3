@@ -90,19 +90,18 @@ public class RulePreviewService {
     }
 
     List<RulePreviewEntry> ipDenyEntries(boolean separateManualRules, boolean requireComplete) {
-        List<RulePreviewEntry> denyEntries = new ArrayList<>(providerEntries(
-                separateManualRules
-                        ? denyListProviders.stream()
-                                .filter(provider -> !"manual".equals(providerSource(provider)))
-                                .toList()
-                        : denyListProviders,
-                requireComplete
-        ));
+        List<RulePreviewEntry> denyEntries = new ArrayList<>(separateManualRules
+                ? dynamicDenyEntries(requireComplete) : providerEntries(denyListProviders, requireComplete));
         if (separateManualRules) {
             ruleService.getRulesByType("ip_denylist").forEach(rule ->
                     denyEntries.add(new RulePreviewEntry("manual", rule.getCategory(), rule.getContent())));
         }
         return List.copyOf(denyEntries);
+    }
+
+    List<RulePreviewEntry> dynamicDenyEntries(boolean requireComplete) {
+        return providerEntries(denyListProviders.stream()
+                .filter(provider -> !"manual".equals(providerSource(provider))).toList(), requireComplete);
     }
 
     List<RulePreviewEntry> providerEntries(List<? extends Object> providers) {
