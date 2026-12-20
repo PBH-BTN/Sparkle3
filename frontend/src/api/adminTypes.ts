@@ -17,6 +17,11 @@ export interface BanRankingRow extends Pick<BanHistoryRecord, 'peerGeoip'> {
   bans: number
 }
 
+export interface BanRuleCoverage {
+  choices: { id: string; category: string }[]
+  matches: Record<string, { source: string; category?: string | null }[]>
+}
+
 export interface BanRankingPage {
   snapshot: { id: string; start: string; end: string; bans: number; ipv4: number; ipv6: number }
   cached: boolean

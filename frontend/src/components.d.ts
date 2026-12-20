@@ -81,6 +81,7 @@ declare module 'vue' {
     ATooltip: typeof import('@arco-design/web-vue')['Tooltip']
     AUpload: typeof import('@arco-design/web-vue')['Upload']
     BanHistoryTimescaleRetentionSettings: typeof import('./components/admin/BanHistoryTimescaleRetentionSettings.vue')['default']
+    BanRuleAction: typeof import('./components/admin/BanRuleAction.vue')['default']
     CareerDeduplicationSettings: typeof import('./components/CareerDeduplicationSettings.vue')['default']
     CareerMetricCard: typeof import('./components/CareerMetricCard.vue')['default']
     DataExportButton: typeof import('./components/DataExportButton.vue')['default']

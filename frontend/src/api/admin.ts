@@ -1,5 +1,6 @@
 import { request } from './http'
 import type {
+  BanRuleCoverage,
   BanRankingFilters,
   BanRankingPage,
   OperationAuditEntry,
@@ -121,6 +122,14 @@ function queryString(values: object) {
 export const adminApi = {
   banRanking: (body: { filters?: BanRankingFilters; snapshot?: string; refresh?: boolean; page?: number }) =>
     request<BanRankingPage>('/api/admin/ban-ranking/query', { method: 'POST', body: JSON.stringify(body) }, { notifyOnError: false }),
+  banRuleCoverage: (networks: string[]) =>
+    request<BanRuleCoverage>('/api/admin/ban-ranking/rules/coverage', {
+      method: 'POST', body: JSON.stringify({ networks }),
+    }, { notifyOnError: false }),
+  addBanRule: (networks: string[], target: { id: string } | { category: string }) =>
+    request<{ id: string; added: number }>('/api/admin/ban-ranking/rules' + ('id' in target ? '/' + target.id : ''), {
+      method: 'POST', body: JSON.stringify('id' in target ? { networks } : { networks, category: target.category }),
+    }, { notifyOnError: false }),
   exportBanRanking: (id: string) =>
     request<Blob>('/api/admin/ban-ranking/export/' + id, { method: 'POST' }, { responseType: 'blob', notifyOnError: false }),
   operationAudit: (query: OperationAuditQuery) =>

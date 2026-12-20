@@ -7,11 +7,12 @@ import { Message, type FormInstance } from '@arco-design/web-vue'
 import { IconCopy, IconDownload, IconRefresh, IconSearch } from '@arco-design/web-vue/es/icon'
 import { historyApi } from '@/api'
 import { adminApi } from '@/api/admin'
-import type { BanRankingFilters, BanRankingPage } from '@/api/adminTypes'
+import type { BanRuleCoverage, BanRankingFilters, BanRankingPage, BanRankingRow } from '@/api/adminTypes'
 import type { GeoIpFilter } from '@/api/types'
 import { ApiError, peerQueryError } from '@/api/http'
 import EChart from '@/components/EChart.vue'
 import PageHeader from '@/components/PageHeader.vue'
+import BanRuleAction from '@/components/admin/BanRuleAction.vue'
 import GeoIpCell from '@/components/GeoIpCell.vue'
 import GeoIpFilters from '@/components/GeoIpFilters.vue'
 import PeerTextInput from '@/components/PeerTextInput.vue'
@@ -40,6 +41,85 @@ const top = ref(20)
 const leaders = computed(() => result.value?.leaders.filter(row => !family.value || row.version === family.value).slice(0, top.value) ?? [])
 let applied: BanRankingFilters = {}
 
+const coverage = shallowRef<BanRuleCoverage>()
+const checking = ref(false)
+const selected = ref<string[]>([])
+const visible = ref(false)
+const saving = ref(false)
+const pending = ref<string[]>([])
+const mode = ref<'existing' | 'create'>('existing')
+const target = ref('')
+const category = ref('')
+const saveError = ref('')
+const canSave = computed(() => mode.value === 'create' ? !!category.value.trim() : !!target.value)
+let requestId = 0
+
+async function checkRules() {
+  const data = result.value
+  const id = ++requestId
+  coverage.value = undefined
+  checking.value = !!data?.total
+  if (!data?.total) return
+  try {
+    const networks = [...new Set([...data.leaders, ...data.records].map(row => row.network))]
+    const response = await adminApi.banRuleCoverage(networks)
+    if (id === requestId) coverage.value = response
+  } catch {
+    // Show a retry action instead of treating missing results as an empty denylist.
+  } finally {
+    if (id === requestId) checking.value = false
+  }
+}
+
+function toggle(networks: string[], checked: boolean) {
+  const next = new Set(selected.value)
+  for (const network of networks) {
+    if (checked) next.add(network)
+    else next.delete(network)
+  }
+  if (next.size > 500) return Message.warning(t('banRanking.limit'))
+  selected.value = [...next]
+}
+
+function allChecked(rows: BanRankingRow[]) {
+  return rows.length > 0 && rows.every(row => selected.value.includes(row.network))
+}
+
+function toggleRows(rows: BanRankingRow[], checked: boolean) {
+  toggle(rows.map(row => row.network), checked)
+}
+
+function openRule(networks: string[]) {
+  if (!coverage.value || !networks.length) return
+  pending.value = [...networks]
+  mode.value = coverage.value.choices.length ? 'existing' : 'create'
+  target.value = ''
+  category.value = ''
+  saveError.value = ''
+  visible.value = true
+}
+
+async function saveRule() {
+  if (!canSave.value || saving.value) return false
+  saving.value = true
+  saveError.value = ''
+  try {
+    const { added } = await adminApi.addBanRule(pending.value, mode.value === 'existing'
+      ? { id: target.value } : { category: category.value.trim() })
+    Message.success(t('banRanking.saved', { added, skipped: pending.value.length - added }))
+    toggle(pending.value, false)
+    void checkRules()
+    return true
+  } catch {
+    saveError.value = t('banRanking.saveFailed')
+    void checkRules()
+    target.value = ''
+    return false
+  } finally {
+    saving.value = false
+  }
+}
+
 function filters(): BanRankingFilters {
   return {
     torrentId: form.torrentId.trim() || undefined, peerIp: form.peerIp.trim() || undefined,
@@ -61,6 +141,8 @@ async function search(refresh = false, page?: number) {
     const draft = page ? applied : filters()
     result.value = await adminApi.banRanking(page ? { snapshot: snapshot.value?.id, page } : { filters: draft, refresh })
     applied = draft
+    if (!page) selected.value = []
+    void checkRules()
   } catch (error) {
     failure.value = errorText(error)
     result.value = undefined
@@ -122,7 +204,7 @@ function share(count: number) {
 }
 
 const chart = computed<EChartsCoreOption>(() => ({
-  grid: { left: 250, right: 85, top: 8, bottom: 8 },
+  grid: { left: 0, right: 85, top: 8, bottom: 8 },
   tooltip: {
     trigger: 'item', renderMode: 'richText', confine: true,
     formatter: ({ dataIndex }: { dataIndex: number }) => {
@@ -133,7 +215,7 @@ const chart = computed<EChartsCoreOption>(() => ({
   xAxis: { type: 'value', show: false },
   yAxis: {
     type: 'category', inverse: true, axisLine: { show: false }, axisTick: { show: false },
-    axisLabel: { interval: 0, width: 234, overflow: 'truncate', lineHeight: 17, color: '#4e5969' },
+    axisLabel: { show: false },
     data: leaders.value.map(row => row.network + '\n' + geoIp(row)),
   },
   series: [{
@@ -239,6 +321,23 @@ onMounted(() => {
       </a-form>
     </a-card>
     <a-alert v-if="failure" type="error">{{ failure }}</a-alert>
+    <a-modal v-model:visible="visible" :title="t('banRanking.quick')" :on-before-ok="saveRule"
+      :ok-button-props="{ disabled: !canSave }" :mask-closable="false" :closable="!saving"
+      :cancel-button-props="{ disabled: saving }" width="min(540px, 94vw)">
+      <div class="page-stack">
+        <a-radio-group v-model="mode" :disabled="saving">
+          <a-radio value="existing" :disabled="!coverage?.choices.length">{{ t('banRanking.existing') }}</a-radio>
+          <a-radio value="create">{{ t('banRanking.create') }}</a-radio>
+        </a-radio-group>
+        <a-select v-if="mode === 'existing'" v-model="target" allow-search :placeholder="t('banRanking.choose')" :disabled="saving">
+          <a-option v-for="rule in coverage?.choices" :key="rule.id" :value="rule.id">{{ rule.category }}</a-option>
+        </a-select>
+        <a-input v-else v-model="category" :max-length="255" :placeholder="t('banRanking.category')" :disabled="saving" />
+        <div>{{ t('banRanking.confirm', { n: pending.length }) }}</div>
+        <div class="pending"><code v-for="network in pending" :key="network">{{ network }}</code></div>
+        <a-alert v-if="saveError" type="error">{{ saveError }}</a-alert>
+      </div>
+    </a-modal>
     <a-spin :loading="loading" style="width: 100%">
       <div v-if="snapshot && result" class="page-stack">
         <div class="window">
@@ -266,14 +365,53 @@ onMounted(() => {
                 <a-option v-for="n in [10, 20, 50, 100]" :key="n" :value="n">{{ t('banRanking.top', { n }) }}</a-option>
               </a-select>
             </a-space>
+            <div class="selection">
+              <a-checkbox :model-value="allChecked(leaders)" :disabled="!leaders.length"
+                @change="toggleRows(leaders, !!$event)">{{ t('banRanking.selectChart') }}</a-checkbox>
+              <span v-if="checking" class="muted">{{ t('banRanking.checking') }}</span>
+              <template v-else-if="!coverage">
+                <span>{{ t('banRanking.unavailable') }}</span>
+                <a-link @click="checkRules">{{ t('banRanking.reload') }}</a-link>
+              </template>
+              <a-button type="primary" size="small" :disabled="!coverage || !selected.length" @click="openRule(selected)">
+                {{ t('banRanking.quick') }} ({{ selected.length }})
+              </a-button>
+              <a-link v-if="selected.length" @click="selected = []">{{ t('banRanking.clear') }}</a-link>
+            </div>
             <div v-if="leaders.length" class="chart-scroll">
-              <EChart :option="chart" :height="(leaders.length * 44 + 16) + 'px'" style="min-width: 580px" />
+              <div class="chart-labels">
+                <div v-for="row in leaders" :key="row.network" class="network-row">
+                  <a-checkbox :model-value="selected.includes(row.network)" :aria-label="t('banRanking.select', { network: row.network })"
+                    @change="toggle([row.network], !!$event)" />
+                  <div class="network-name">
+                    <a-link @click="inspect(row.network)">{{ row.network }}</a-link>
+                    <GeoIpCell :record="row" />
+                  </div>
+                  <BanRuleAction :hits="coverage?.matches[row.network]" :disabled="!coverage" @add="openRule([row.network])" />
+                </div>
+              </div>
+              <EChart class="bars" :option="chart" :height="(leaders.length * 60 + 16) + 'px'" />
             </div>
             <a-empty v-else :description="t('banHistory.emptyTitle')" />
           </a-card>
           <a-card class="surface-card table-card">
-            <a-table :data="result.records" row-key="network" :scroll="{ x: 850 }" :pagination="false">
+            <div class="selection">
+              <a-checkbox :model-value="allChecked(result.records)" @change="toggleRows(result.records, !!$event)">
+                {{ t('banRanking.selectPage') }}
+              </a-checkbox>
+              <a-button type="primary" size="small" :disabled="!coverage || !selected.length" @click="openRule(selected)">
+                {{ t('banRanking.quick') }} ({{ selected.length }})
+              </a-button>
+              <a-link v-if="selected.length" @click="selected = []">{{ t('banRanking.clear') }}</a-link>
+            </div>
+            <a-table :data="result.records" row-key="network" :scroll="{ x: 1140 }" :pagination="false">
               <template #columns>
+                <a-table-column :width="44">
+                  <template #cell="{ record }">
+                    <a-checkbox :model-value="selected.includes(record.network)" :aria-label="t('banRanking.select', { network: record.network })"
+                      @change="toggle([record.network], !!$event)" />
+                  </template>
+                </a-table-column>
                 <a-table-column :title="t('banRanking.rank')" :width="85">
                   <template #cell="{ rowIndex }">{{ (result.current - 1) * result.size + rowIndex + 1 }}</template>
                 </a-table-column>
@@ -294,6 +432,11 @@ onMounted(() => {
                 <a-table-column :title="t('banRanking.share')" align="right">
                   <template #cell="{ record }">{{ share(record.bans) }}</template>
                 </a-table-column>
+                <a-table-column :title="t('banRanking.manual')" :width="255">
+                  <template #cell="{ record }">
+                    <BanRuleAction :hits="coverage?.matches[record.network]" :disabled="!coverage" @add="openRule([record.network])" />
+                  </template>
+                </a-table-column>
               </template>
             </a-table>
             <a-pagination :total="result.total" :page-size="result.size" :current="result.current"
@@ -309,7 +452,23 @@ onMounted(() => {
 .totals { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; }
 .totals strong { display: block; font-size: 24px; margin-top: 6px; font-variant-numeric: tabular-nums; }
 .window { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; color: var(--color-text-2); }
-.chart-scroll { max-height: 620px; overflow: auto; margin-top: 16px; }
+.selection { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 16px; margin: 12px 0; }
+.pending { display: grid; gap: 4px; max-height: 32vh; overflow: auto; }
+.chart-scroll { display: flex; max-height: 620px; overflow: auto; }
+.chart-labels { flex: 0 0 475px; padding: 8px 0; }
+.network-row { display: flex; align-items: center; gap: 8px; height: 60px; padding-right: 8px; }
+.network-row:hover { background: var(--color-fill-1); }
+.network-name { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: start; }
+.network-name :deep(.geo-summary) { max-width: 100%; color: var(--color-text-3); }
+.network-name :deep(.arco-link) { padding: 0; overflow-wrap: anywhere; }
+.bars { flex: 1; min-width: 240px; }
+@media (max-width: 980px) {
+  .chart-labels { flex-basis: 300px; }
+  .network-row { display: grid; grid-template-columns: 20px 1fr; grid-template-rows: 32px 26px; gap: 0 4px; }
+  .network-row > :first-child { grid-row: 1 / 3; }
+  .network-name { font-size: 12px; }
+  .network-name :deep(.arco-link) { font-size: 12px; }
+}
 .arco-pagination { margin-top: 16px; overflow-x: auto; }
 @media (max-width: 980px) { .totals { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (max-width: 720px) {
