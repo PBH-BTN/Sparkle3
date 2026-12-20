@@ -1,10 +1,32 @@
 import type {
+  BanHistoryQuery,
+  BanHistoryRecord,
   AvatarVisibility,
   NavigationIcon,
   PointsVisibility,
   UserRole,
   UsernameVisibility,
 } from './types'
+
+export type BanRankingFilters = Pick<BanHistoryQuery, 'torrentId' | 'peerIp' | 'peerPort' | 'peerId' |
+  'peerIdMatchMode' | 'peerClientName' | 'peerClientNameMatchMode' | 'modules' | 'rule' | 'description' | 'geoIp'>
+
+export interface BanRankingRow extends Pick<BanHistoryRecord, 'peerGeoip'> {
+  network: string
+  version: 4 | 6
+  bans: number
+}
+
+export interface BanRankingPage {
+  snapshot: { id: string; start: string; end: string; bans: number; ipv4: number; ipv6: number }
+  cached: boolean
+  leaders: BanRankingRow[]
+  records: BanRankingRow[]
+  current: number
+  size: number
+  total: number
+  pages: number
+}
 
 export interface OperationAuditQuery {
   from?: string

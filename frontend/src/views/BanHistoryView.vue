@@ -60,7 +60,7 @@ const defaults = {
   peerIp: '',
   peerPort: undefined as number | undefined,
   ...defaultPeerText(),
-  moduleName: '',
+  modules: [] as string[],
   rule: '',
   description: '',
 }
@@ -81,7 +81,7 @@ function buildQuery(): BanQueryFilters {
     geoIp: geoIpFilters(form.geoIp),
     peerPort: form.peerPort,
     ...peerTextFilters(form),
-    moduleName: form.moduleName || undefined,
+    modules: form.modules.length ? [...form.modules] : undefined,
     rule,
     ruleMatchMode: rule ? 'CONTAINS' : undefined,
     description,
@@ -250,6 +250,12 @@ async function loadPeerInsights() {
 }
 
 onMounted(async () => {
+  const ranking = window.history.state?.banRanking
+  if (ranking && typeof ranking === 'object' && typeof ranking.peerIp === 'string') {
+    Object.assign(form, ranking)
+    const { banRanking, ...state } = window.history.state
+    window.history.replaceState(state, '')
+  }
   loadPeerInsights()
   const [optionsResult] = await Promise.allSettled([
     historyApi.banHistoryOptions(),
@@ -332,7 +338,8 @@ onMounted(async () => {
           <a-col :xs="24" :sm="12" :lg="6">
             <a-form-item :label="t('banHistory.moduleName')">
               <a-select
-                v-model="form.moduleName"
+                v-model="form.modules"
+                multiple
                 :placeholder="t('banHistory.allModules')"
                 allow-search
                 allow-clear

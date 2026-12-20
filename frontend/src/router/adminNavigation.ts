@@ -265,6 +265,16 @@ export const adminPages: AdminPage[] = [
     'props': {}
   },
   {
+    'id': 'ban-ranking',
+    'category': 'btn',
+    'path': '/admin/ban-ranking',
+    'name': 'admin-ban-ranking',
+    'label': 'admin.organization.pages.ban-ranking',
+    'view': 'AdminBanRankingView',
+    'moderator': false,
+    'props': {}
+  },
+  {
     'id': 'geoip-permissive',
     'category': 'btn',
     'path': '/admin/geoip-permissive',

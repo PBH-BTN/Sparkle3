@@ -40,9 +40,9 @@ function readCookie(name: string) {
   return entry ? entry.slice(prefix.length) : null
 }
 
-async function performRequest<T>(url: string, init: RequestInit = {}): Promise<T> {
+async function performRequest<T>(url: string, init: RequestInit = {}, responseType?: RequestOptions['responseType']): Promise<T> {
   const headers = new Headers(init.headers)
-  headers.set('Accept', 'application/json')
+  headers.set('Accept', responseType === 'blob' ? 'application/zip, application/json' : 'application/json')
   if (init.body && !headers.has('Content-Type')) {
     headers.set('Content-Type', 'application/json')
   }
@@ -62,6 +62,13 @@ async function performRequest<T>(url: string, init: RequestInit = {}): Promise<T
 
   if (response.status === 401) {
     window.dispatchEvent(new CustomEvent('sparkle:unauthorized'))
+  }
+
+  if (response.ok && responseType === 'blob') {
+    if (!response.headers.get('content-type')?.includes('application/zip')) {
+      throw new ApiError(i18n.global.t('common.invalidResponse'), response.status)
+    }
+    return await response.blob() as T
   }
 
   let payload: unknown = null
@@ -110,6 +117,7 @@ export function notifyRequestError(error: unknown, fallback: string) {
 }
 
 interface RequestOptions {
+  responseType?: 'blob'
   notifyOnError?: boolean
   notifyOnSuccess?: boolean
 }
@@ -117,7 +125,7 @@ interface RequestOptions {
 export async function request<T>(url: string, init: RequestInit = {}, options: RequestOptions = {}): Promise<T> {
   let result: T
   try {
-    result = await performRequest<T>(url, init)
+    result = await performRequest<T>(url, init, options.responseType)
   } catch (error) {
     const failure = error instanceof ApiError
       ? error
