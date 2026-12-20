@@ -275,6 +275,7 @@ public class BanHistoryServiceImpl extends ServiceImpl<BanHistoryMapper, BanHist
         TimeRange range = resolveTimeRange(queryDto, now);
         QueryWrapper<BanHistory> queryWrapper = new QueryWrapper<>();
         queryWrapper.eq(queryDto.getModuleName() != null && !queryDto.getModuleName().isBlank(), "module_name", queryDto.getModuleName());
+        PeerRecordFilters.applyModules(queryWrapper, queryDto.getModules());
         PeerRecordFilters.address(queryWrapper, queryDto.getPeerIp(), queryDto.getPeerPort(), queryDto.getTorrentId());
         GeoIpPredicates.apply(queryWrapper, queryDto.getGeoIp());
         Text.PEER_ID.match(queryWrapper, queryDto.getPeerId(), queryDto.getPeerIdMatchMode(), PREFIX);

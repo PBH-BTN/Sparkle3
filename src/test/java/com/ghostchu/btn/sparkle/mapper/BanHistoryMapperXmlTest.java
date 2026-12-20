@@ -43,6 +43,22 @@ class BanHistoryMapperXmlTest {
         assertTrue(sql.contains("SUM("));
     }
 
+    @Test
+    void rankingFiltersBeforeGroupingAndCountsAllCities() throws Exception {
+        var filters = new com.baomidou.mybatisplus.core.conditions.query.QueryWrapper<>()
+                .in("module_name", java.util.List.of("first", "second"))
+                .ge("populate_time", OffsetDateTime.now().minusHours(24))
+                .lt("populate_time", OffsetDateTime.now());
+        var statement = configuration().getMappedStatement(BanHistoryMapper.class.getName() + ".rankNetworks");
+        var bound = statement.getBoundSql(Map.of("ew", filters));
+        var sql = normalize(bound.getSql());
+        assertTrue(sql.contains("WHEN 4 THEN 24 ELSE 56"));
+        assertTrue(sql.contains("MODULE_NAME IN") && sql.indexOf("WHERE") < sql.indexOf("GROUP BY"));
+        assertTrue(sql.contains("SUM(HITS) OVER (PARTITION BY SUBNET)"));
+        assertTrue(sql.contains("ORDER BY BANS DESC, SUBNET"));
+        assertTrue(bound.getParameterMappings().size() == 4);
+    }
+
     private Configuration configuration() throws Exception {
         String resource = "mapper/BanHistoryMapper.xml";
         Configuration configuration = new Configuration();

@@ -689,6 +689,7 @@ interface PeerTextQuery {
 }
 
 export interface BanHistoryQuery extends PeerTextQuery {
+  modules?: string[]
   geoIp?: GeoIpFilter
   skipCount?: boolean
   populateTimeStart?: string

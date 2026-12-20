@@ -4,6 +4,7 @@ import lombok.Getter;
 
 @Getter
 public enum RedisKeyConstant {
+    BAN_RANKING("sparkle:admin:ban-ranking:v1:"),
     CAREER_SNAPSHOT("sparkle:career:snapshot:v2"),
     CAREER_REPORTED("sparkle:career:reported:v1"),
     MAIL_UNSUBSCRIBE("sparkle:mail:unsubscribe"),

@@ -831,3 +831,11 @@ V78 补齐 BTN IP 查询的六个数据库配置默认值。已有配置保留�
   - **自定义条件保留规则**：管理员专属接口 `/api/admin/retention-rules`，支持为 `ban_history`（可筛选 `peer_id`、`peer_client_name`、`module_name`、`rule`）和 `swarm_tracker`（可筛选 `peer_id`、`peer_client_name`、`to_peer_traffic`、`from_peer_traffic`、`to_peer_traffic_offset`、`from_peer_traffic_offset`）配置支持嵌套 `AND`/`OR` 组合的独立保留时长（留空条件表示匹配全部记录），用于按条件提前清理占空间记录。
   - **分段清理执行参数**：支持热更新配置单批最大删除条数（`sparkle.retention.cleanup-batch-size`，默认 `5000`）、单次最长运行时长（`sparkle.retention.cleanup-max-duration-ms`，默认 8 小时）、批次间等待间隔（`sparkle.retention.cleanup-batch-delay-ms`，默认 `100` ms）、是否同时清理已压缩分块（`sparkle.retention.cleanup-include-compressed-chunks`，默认 `false`）及封禁记录条件清理 Cron（`sparkle.ping.sync-banhistory.data-retention-cron`）。同一清理活动同时仅运行一个实例，不同活动互不影响。全仓其余周期批量清理任务已统一通过 `BatchDeleteExecutor` 执行分段删除。
 - 数据库迁移：V99 新建 `public.data_retention_rules` 表及索引并初始化上述配置默认值；V101 补充 `sparkle.retention.cleanup-include-compressed-chunks` 默认值。均不修改或扫描 `ban_history`、`swarm_tracker` 等大表，无需维护窗口。
+
+## BTN 封禁排行榜
+
+管理员在「BTN → 封禁排行榜」查看最近 24 小时的封禁记录。按记录发生时间统计，起点包含、终点不包含。先应用前台封禁记录的筛选条件，再按 IPv4 /24、IPv6 /56 分组。每条记录计一次，次数相同按网段排序。GeoIP 取出现最多的已知国家与城市代码组合，再选其中最常见的 GeoIP 信息，隐藏主机地址。
+
+- `POST /api/admin/ban-ranking/query` 接收 filters、refresh、page、size。省略 filters.modules 时默认选择 com.ghostchu.peerbanhelper.module.impl.rule.ProgressCheatBlocker 和 com.ghostchu.peerbanhelper.module.impl.rule.MultiDialingBlocker，空数组表示全部。前台封禁记录接口也支持 modules 数组，多个模块满足其一即可，原 moduleName 参数仍可用。
+- 相同条件共享 15 分钟 Redis 缓存。强制刷新以当前时间重新统计。翻页只传 snapshot（首次结果的 snapshot.id）、page 和 size，快照过期返回 HTTP 410。
+- `POST /api/admin/ban-ranking/export/{id}` 使用快照 ID 下载所有匹配网段的 UTF-8 CSV 压缩包，百分比以全部匹配记录为分母。图表的协议和显示数量只影响图表。点击网段可跳转到前台查看对应记录。

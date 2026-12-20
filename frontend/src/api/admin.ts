@@ -1,5 +1,7 @@
 import { request } from './http'
 import type {
+  BanRankingFilters,
+  BanRankingPage,
   OperationAuditEntry,
   OperationAuditQuery,
   LicenseRevocationInput,
@@ -117,6 +119,10 @@ function queryString(values: object) {
 }
 
 export const adminApi = {
+  banRanking: (body: { filters?: BanRankingFilters; snapshot?: string; refresh?: boolean; page?: number }) =>
+    request<BanRankingPage>('/api/admin/ban-ranking/query', { method: 'POST', body: JSON.stringify(body) }, { notifyOnError: false }),
+  exportBanRanking: (id: string) =>
+    request<Blob>('/api/admin/ban-ranking/export/' + id, { method: 'POST' }, { responseType: 'blob', notifyOnError: false }),
   operationAudit: (query: OperationAuditQuery) =>
     request<AdminPage<OperationAuditEntry>>(`/api/admin/audit-logs${queryString(query)}`),
   btnConfigEditors: () => request<Record<string, string>>('/api/admin/btn/editors'),

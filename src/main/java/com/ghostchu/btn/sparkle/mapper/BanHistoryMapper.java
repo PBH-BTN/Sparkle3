@@ -25,6 +25,11 @@ public interface BanHistoryMapper extends BaseMapper<BanHistory> {
 
     long countPeerTorrents(@Param("afterTimestamp") OffsetDateTime afterTimestamp, @Param("peerIp") String peerIp);
 
+    record NetworkCount(String network, int version, long bans, String geo, String sample) {}
+
+    void rankNetworks(@Param("ew") com.baomidou.mybatisplus.core.conditions.query.QueryWrapper<BanHistory> filters,
+                      org.apache.ibatis.session.ResultHandler<NetworkCount> handler);
+
     long estimateCountAll();
 
     @NotNull

@@ -108,7 +108,7 @@ final class XzCsvWriter {
         return csv(values);
     }
 
-    private static String protectFormula(String value) {
+    static String protectFormula(String value) {
         String trimmed = value.stripLeading();
         if ((!trimmed.isEmpty() && "=+-@＝＋－＠".indexOf(trimmed.charAt(0)) >= 0)
                 || (!value.isEmpty() && "\t\r\n".indexOf(value.charAt(0)) >= 0)) {
@@ -117,7 +117,7 @@ final class XzCsvWriter {
         return value;
     }
 
-    private static byte[] csv(List<String> values) {
+    static byte[] csv(List<String> values) {
         return (String.join(",", values.stream().map(value -> "\"" + value.replace("\"", "\"\"") + "\"").toList())
                 + "\r\n").getBytes(StandardCharsets.UTF_8);
     }

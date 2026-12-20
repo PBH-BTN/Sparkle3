@@ -10,6 +10,8 @@ BTN 行为配置、客户端特征收集、用户应用、版本提醒和用户�
 
 「BTN → 心跳 IP 查询」（`/admin/heartbeat-lookup`）供管理员按 IP 或 CIDR 查找心跳关联的应用和所属用户。
 
+「BTN → 封禁排行榜」（`/admin/ban-ranking`）仅限管理员。查询、刷新和导出同样由服务端校验管理员权限。
+
 「BTN → Geo IP 宽容」（`/admin/geoip-permissive`）为管理员专属入口，用于管理参与 IP 宽容列表（`ip_permissivelist`）自动生成的 GeoIP 地区，并提供宽容列表下发开关、模块生成开关及单条地区开关。
 
 唯一前端注册表为 `frontend/src/router/adminNavigation.ts`：
