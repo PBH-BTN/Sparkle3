@@ -839,3 +839,15 @@ V78 补齐 BTN IP 查询的六个数据库配置默认值。已有配置保留�
 - `POST /api/admin/ban-ranking/query` 接收 filters、refresh、page、size。省略 filters.modules 时默认选择 com.ghostchu.peerbanhelper.module.impl.rule.ProgressCheatBlocker 和 com.ghostchu.peerbanhelper.module.impl.rule.MultiDialingBlocker，空数组表示全部。前台封禁记录接口也支持 modules 数组，多个模块满足其一即可，原 moduleName 参数仍可用。
 - 相同条件共享 15 分钟 Redis 缓存。强制刷新以当前时间重新统计。翻页只传 snapshot（首次结果的 snapshot.id）、page 和 size，快照过期返回 HTTP 410。
 - `POST /api/admin/ban-ranking/export/{id}` 使用快照 ID 下载所有匹配网段的 UTF-8 CSV 压缩包，百分比以全部匹配记录为分母。图表的协议和显示数量只影响图表。点击网段可跳转到前台查看对应记录。
+
+### 从封禁排行榜添加手动规则
+
+管理员可在图表或明细表点击「快速添加到手动规则」，也可勾选多个网段（最多 500 个），追加到已有 IP 黑名单或新建一条 IP 黑名单。确认前可核对所有网段。追加会锁定目标规则，保留已有内容，跳过目标规则已覆盖的网段。勾选范围在同一快照的图表和表格间共享，重新查询时清空。
+
+「已封禁」表示某条手动或动态 IP 黑名单条目完整覆盖该网段。悬停可查看命中的规则。只封禁其中部分 IP 不会标记整个网段。规则状态在查询、翻页和保存后单独读取，不使用排行榜的 15 分钟缓存。
+
+- `POST /api/admin/ban-ranking/rules/coverage` 接收 networks 数组，返回可选的手动 IP 黑名单和匹配规则来源。
+- `POST /api/admin/ban-ranking/rules` 接收 category 和 networks，创建手动 IP 黑名单。
+- `POST /api/admin/ban-ranking/rules/{id}` 接收 networks，追加到指定 IP 黑名单。写接口返回规则 ID 和新增条数，仅接受 IPv4 /24 和 IPv6 /56 的网络地址。
+
+手动 IP 黑名单和宽容列表的预览及 PBH 下发文本均在每个 IP 或 CIDR 的上一行输出对应的分类注释，原规则正文保持不变。
