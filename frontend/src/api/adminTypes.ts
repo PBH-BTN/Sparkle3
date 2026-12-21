@@ -1428,11 +1428,12 @@ export type IpTagInfo = import('./types').IpTag & {
   ruleCount: number
   updatedAt: string | null
 }
-export type IpTagSubscription = { id: number; host: string; count: number }
+export type IpTagSubscription = { id: number; host: string; count: number; type?: 'url' | 'asn' }
 export type IpTagEdit = import('./types').IpTag & {
   networks: string[]
   revision?: number
   subscriptionUrls?: string[]
+  subscriptionAsns?: string[]
   keepSubscriptions?: number[]
 }
 export type IpTagDetail = IpTagEdit & { subscriptions: IpTagSubscription[] }

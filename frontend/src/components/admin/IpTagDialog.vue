@@ -22,8 +22,16 @@ const name = ref('')
 const color = ref('#165dff')
 const content = ref('')
 const urls = ref('')
+const asns = ref('')
 const subscriptions = ref<IpTagSubscription[]>([])
+const urlSubscriptions = computed(() => subscriptions.value.filter(s => s.type !== 'asn'))
+const asnSubscriptions = computed(() => subscriptions.value.filter(s => s.type === 'asn'))
 const disabled = computed(() => busy.value || saving.value || (existing.value ? !target.value : !name.value.trim()))
+
+function removeSubscription(id: number) {
+  const index = subscriptions.value.findIndex(s => s.id === id)
+  if (index >= 0) subscriptions.value.splice(index, 1)
+}
 
 async function more() {
   busy.value = true
@@ -46,6 +54,7 @@ async function open(networks?: string[], id?: number) {
   name.value = ''
   color.value = '#165dff'
   urls.value = ''
+  asns.value = ''
   subscriptions.value = []
   content.value = networks?.join('\n') ?? ''
   choices.value = []
@@ -82,6 +91,7 @@ async function save() {
       await adminApi.saveIpTag({
         name: name.value.trim(), color: color.value, networks, revision: revision.value,
         subscriptionUrls: quick.value ? undefined : urls.value.split(/\r?\n/).map(line => line.trim()).filter(Boolean),
+        subscriptionAsns: quick.value ? undefined : asns.value.split(/[\r\n,\s]+/).map(item => item.trim()).filter(Boolean),
         keepSubscriptions: quick.value ? undefined : subscriptions.value.map(source => source.id),
       }, editing.value)
     }
@@ -136,11 +146,22 @@ defineExpose({ open })
         </a-form-item>
         <a-form-item v-if="!quick" :label="t('ipTags.sources')" :extra="t('ipTags.sourceHint')">
           <a-space direction="vertical" fill style="width: 100%; min-width: 0">
-            <a-tag v-for="(source, index) in subscriptions" :key="source.id" closable
-              style="max-width: 100%; height: auto; overflow-wrap: anywhere" @close="subscriptions.splice(index, 1)">
+            <a-tag v-for="source in urlSubscriptions" :key="source.id" closable
+              style="max-width: 100%; height: auto; overflow-wrap: anywhere" @close="removeSubscription(source.id)">
               {{ t('ipTags.source', { host: source.host, count: source.count }) }}
             </a-tag>
             <a-textarea v-model="urls" :auto-size="{ minRows: 2, maxRows: 5 }" :placeholder="t('ipTags.sourcePlaceholder')" />
+          </a-space>
+        </a-form-item>
+        <a-form-item v-if="!quick" :label="t('ipTags.asns')" :extra="t('ipTags.asnHint')">
+          <a-space direction="vertical" fill style="width: 100%; min-width: 0">
+            <a-space wrap>
+              <a-tag v-for="source in asnSubscriptions" :key="source.id" closable
+                @close="removeSubscription(source.id)">
+                {{ t('ipTags.source', { host: source.host, count: source.count }) }}
+              </a-tag>
+            </a-space>
+            <a-textarea v-model="asns" :auto-size="{ minRows: 2, maxRows: 4 }" :placeholder="t('ipTags.asnPlaceholder')" />
           </a-space>
         </a-form-item>
       </a-form>
