@@ -2248,7 +2248,10 @@ export default {
       generated: 'Generated IP denylist',
       preview: 'Preview generated content',
       deleteConfirm: 'Delete this manual rule?',
+      tagHint: 'While this rule is active, addresses in the tag join the IP denylist. Each address is annotated with the current tag name.',
+      removedTag: 'Tag deleted',
       types: {
+        ip_tag: 'IP tag',
         ip_denylist: 'IP denylist',
         ip_permissivelist: 'IP permissive list',
         peer_id: 'Peer ID',

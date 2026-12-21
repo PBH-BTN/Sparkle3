@@ -18,7 +18,7 @@ import { useSessionStore } from '@/stores/session'
 import TablePager from '@/components/TablePager.vue'
 import AdminGeoIpCityBlacklistView from '@/views/admin/AdminGeoIpCityBlacklistView.vue'
 import { adminApi } from '@/api/admin'
-import type { ManualRule, RuleInput, RuleSummary, RuleType } from '@/api/adminTypes'
+import type { IpTagInfo, ManualRule, RuleInput, RuleSummary, RuleType } from '@/api/adminTypes'
 import { notifyRequestError } from '@/api/http'
 import { useFormatters } from '@/utils/format'
 
@@ -41,6 +41,7 @@ const activeTab = computed({
 })
 const ruleTypes: RuleType[] = [
   'ip_denylist',
+  'ip_tag',
   'ip_permissivelist',
   'peer_id',
   'client_name',
@@ -129,7 +130,51 @@ function filterByType(type: string) {
   search()
 }
 
+const tags = ref<IpTagInfo[]>([])
+const tagTotal = ref(0)
+const loadingTags = ref(false)
+const tagError = ref(false)
+const originalTag = ref<{ id: string; name: string }>()
+const showOriginalTag = computed(() =>
+  originalTag.value && !tags.value.some(tag => String(tag.id) === originalTag.value?.id),
+)
+
+async function loadTags(reset = false) {
+  if (loadingTags.value) return
+  loadingTags.value = true
+  tagError.value = false
+  if (reset) tags.value = []
+  try {
+    const result = await adminApi.ipTags(Math.floor(tags.value.length / 100) + 1)
+    tags.value.push(...result.records)
+    tagTotal.value = result.total
+  } catch {
+    tagError.value = true
+  } finally {
+    loadingTags.value = false
+  }
+}
+
+function selectTag(value: unknown) {
+  if (!editor.category.trim()) {
+    editor.category = tags.value.find(tag => String(tag.id) === value)?.name ?? ''
+  }
+}
+
+function changeType(value: unknown) {
+  const type = value as RuleType
+  if (editor.type === 'ip_tag' || type === 'ip_tag') editor.content = ''
+  editor.type = type
+  if (type === 'ip_tag') loadTags(true)
+}
+
+function ruleContent(rule: ManualRule) {
+  return rule.type === 'ip_tag' ? (rule.tagName || t('admin.rules.removedTag')) : rule.content
+}
+
 function openCreate() {
+  originalTag.value = undefined
+  if (filters.type === 'ip_tag') loadTags(true)
   editingId.value = null
   Object.assign(editor, {
     type: filters.type || 'ip_denylist',
@@ -142,11 +187,13 @@ function openCreate() {
 }
 
 function openEdit(rule: ManualRule) {
+  originalTag.value = rule.type === 'ip_tag' && rule.tagName ? { id: rule.content, name: rule.tagName } : undefined
+  if (rule.type === 'ip_tag') loadTags(true)
   editingId.value = rule.id
   Object.assign(editor, {
     type: rule.type,
     category: rule.category,
-    content: rule.content,
+    content: rule.type === 'ip_tag' && !rule.tagName ? '' : rule.content,
     startsAt: rule.startsAt ?? null,
     endsAt: rule.endsAt ?? null,
   })
@@ -193,7 +240,7 @@ async function openPreview() {
   previewVisible.value = true
   previewLoading.value = true
   try {
-    const previewType = filters.type === 'ip_permissivelist' ? 'ip_permissivelist' : 'ip_denylist'
+    const previewType = filters.type === 'ip_permissivelist' || filters.type === 'ip_tag' ? filters.type : 'ip_denylist'
     generatedContent.value = await adminApi.generatedRules(previewType)
   } catch (error) {
     notifyRequestError(error, t('common.loadFailed'))
@@ -312,9 +359,9 @@ onMounted(load)
           </template>
         </template>
         <template #content="{ record }">
-          <a-tooltip :content="record.content">
+          <a-tooltip :content="ruleContent(record)">
             <code class="content-preview table-cell-ellipsis">
-              {{ record.content }}
+              {{ ruleContent(record) }}
             </code>
           </a-tooltip>
         </template>
@@ -353,7 +400,7 @@ onMounted(load)
         <a-row :gutter="16">
           <a-col :xs="24" :md="8">
             <a-form-item :label="t('admin.rules.type')" required>
-              <a-select v-model="editor.type">
+              <a-select :model-value="editor.type" @change="changeType">
                 <a-option v-for="type in ruleTypes" :key="type" :value="type">
                   {{ typeLabel(type) }}
                 </a-option>
@@ -366,7 +413,20 @@ onMounted(load)
             </a-form-item>
           </a-col>
           <a-col :xs="24">
-            <a-form-item :label="t('admin.rules.content')" required>
+            <a-form-item v-if="editor.type === 'ip_tag'" :label="t('admin.rules.types.ip_tag')"
+              :extra="t('admin.rules.tagHint')" required>
+              <a-select v-model="editor.content" allow-search :loading="loadingTags" :placeholder="t('ipTags.choose')"
+                @change="selectTag">
+                <a-option v-if="showOriginalTag && originalTag" :value="originalTag.id" :label="originalTag.name" />
+                <a-option v-for="tag in tags" :key="tag.id" :value="String(tag.id)" :label="tag.name">
+                  <a-tag :color="tag.color">{{ tag.name }}</a-tag>
+                </a-option>
+              </a-select>
+              <a-button v-if="tagError || tags.length < tagTotal" :disabled="loadingTags" @click="loadTags()">
+                {{ t(tagError ? 'common.retry' : 'ipTags.more') }}
+              </a-button>
+            </a-form-item>
+            <a-form-item v-else :label="t('admin.rules.content')" required>
               <a-textarea
                 v-model="editor.content"
                 :auto-size="{ minRows: 10, maxRows: 24 }"
@@ -411,7 +471,7 @@ onMounted(load)
 <style scoped>
 .summary-grid {
   display: grid;
-  grid-template-columns: repeat(6, minmax(0, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(155px, 1fr));
   gap: 12px;
 }
 

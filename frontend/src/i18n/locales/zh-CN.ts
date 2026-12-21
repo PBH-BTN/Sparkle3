@@ -2214,7 +2214,10 @@ export default {
       generated: '生成的 IP 黑名单',
       preview: '预览生成内容',
       deleteConfirm: '确定删除该手动规则吗？',
+      tagHint: '生效期间，标签中的地址会自动加入 IP 黑名单。每条地址的注释使用当前标签名。',
+      removedTag: '标签已删除',
       types: {
+        ip_tag: 'IP 标签',
         ip_denylist: 'IP 黑名单',
         ip_permissivelist: 'IP 宽容列表',
         peer_id: 'Peer ID',

@@ -294,6 +294,7 @@ export interface AdminApplicationCredentials {
 }
 
 export interface ManualRule extends RuleWindow {
+  tagName?: string | null
   id: number
   type: RuleType
   category: string
@@ -302,6 +303,7 @@ export interface ManualRule extends RuleWindow {
 
 export type RuleType =
   | 'ip_denylist'
+  | 'ip_tag'
   | 'ip_permissivelist'
   | 'peer_id'
   | 'client_name'

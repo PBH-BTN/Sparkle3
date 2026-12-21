@@ -274,7 +274,7 @@ export const adminApi = {
     request<void>(`/api/admin/rules/${id}`, {
       method: 'DELETE',
     }),
-  generatedRules: (type?: 'ip_denylist' | 'ip_permissivelist') =>
+  generatedRules: (type?: 'ip_denylist' | 'ip_tag' | 'ip_permissivelist') =>
     request<string>(
       type ? `/api/admin/rules/generated-content?type=${encodeURIComponent(type)}` : '/api/admin/rules/generated-content',
     ),
