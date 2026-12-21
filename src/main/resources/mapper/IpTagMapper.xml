@@ -4,13 +4,26 @@
     <select id="lookup" resultType="com.ghostchu.btn.sparkle.mapper.IpTagMapper$Match">
         SELECT DISTINCT q.address, t.name, t.color
         FROM unnest(string_to_array(#{addresses}, ',')) AS q(address)
-        JOIN ip_tag_members m ON m.subnet >>= q.address::inet
+        CROSS JOIN LATERAL (
+            SELECT tag_id FROM ip_tag_members WHERE subnet >>= q.address::inet
+            UNION ALL
+            SELECT s.tag_id FROM ip_tag_subscription_members m
+            JOIN ip_tag_subscriptions s ON s.id = m.subscription_id
+            WHERE m.subnet >>= q.address::inet
+        ) m
         JOIN ip_tags t ON t.id = m.tag_id
         ORDER BY q.address, t.name, t.color
     </select>
 
     <insert id="append">
         INSERT INTO ip_tag_members(tag_id, subnet)
+        SELECT #{id}, network(v::inet)::inet
+        FROM unnest(string_to_array(#{addresses}, ',')) AS input(v)
+        ON CONFLICT DO NOTHING
+    </insert>
+
+    <insert id="importMembers">
+        INSERT INTO ip_tag_subscription_members(subscription_id, subnet)
         SELECT #{id}, network(v::inet)::inet
         FROM unnest(string_to_array(#{addresses}, ',')) AS input(v)
         ON CONFLICT DO NOTHING

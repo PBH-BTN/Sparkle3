@@ -20,16 +20,24 @@ public class IpTagService {
     private static final Pattern PREFIX = Pattern.compile("0|[1-9][0-9]{0,2}");
     private static final Pattern COLOR = Pattern.compile("#[a-fA-F0-9]{6}");
     private final IpTagMapper mapper;
+    private final IpTagCache cache;
 
     public Map<String, List<IpTag>> lookup(Collection<String> addresses) {
         var result = new LinkedHashMap<String, List<IpTag>>();
         var distinct = addresses.stream().filter(Objects::nonNull).distinct().toList();
-        if (!distinct.isEmpty()) {
-            for (var match : mapper.lookup(String.join(",", distinct))) {
+        if (distinct.isEmpty()) return result;
+        var cached = cache.read(distinct);
+        var missing = distinct.stream().filter(address -> !cached.containsKey(address)).toList();
+        if (!missing.isEmpty()) {
+            for (var match : mapper.lookup(String.join(",", missing))) {
                 result.computeIfAbsent(match.address(), ignored -> new ArrayList<>())
                         .add(new IpTag(match.name(), match.color()));
             }
+            cache.write(missing, result);
         }
+        cached.forEach((address, tags) -> {
+            if (!tags.isEmpty()) result.put(address, tags);
+        });
         return result;
     }
 
@@ -39,10 +47,13 @@ public class IpTagService {
     }
 
     @Transactional
-    public TagEdit detail(long id) {
+    public TagDetail detail(long id) {
         var info = mapper.find(id);
         if (info == null) throw new ResponseStatusException(NOT_FOUND);
-        return new TagEdit(info.name(), info.color(), mapper.members(id), info.revision());
+        var sources = mapper.summaries(id).stream()
+                .map(source -> new Subscription(source.id(), okhttp3.HttpUrl.get(source.url()).host(), source.total()))
+                .toList();
+        return new TagDetail(info.name(), info.color(), mapper.members(id), info.revision(), sources);
     }
 
     @Transactional
@@ -66,6 +77,27 @@ public class IpTagService {
             throw new ResponseStatusException(CONFLICT);
         }
         insert(id, values);
+        if (edit.keepSubscriptions() != null) {
+            for (var source : mapper.sources(id)) {
+                if (!edit.keepSubscriptions().contains(source.id())) mapper.unsubscribe(id, source.id());
+            }
+        }
+        if (edit.subscriptionUrls() != null) {
+            if (edit.subscriptionUrls().size() > 20) throw new ResponseStatusException(BAD_REQUEST);
+            for (String url : edit.subscriptionUrls()) mapper.subscribe(id, IpTagSubscriptions.normalize(url));
+            if (mapper.sources(id).size() > 20) throw new ResponseStatusException(BAD_REQUEST);
+        }
+    }
+
+    @Transactional
+    public void replaceSource(long id, List<String> networks) {
+        var values = validate(networks);
+        if (values.isEmpty()) throw new ResponseStatusException(BAD_REQUEST);
+        if (mapper.lockSource(id) == null) return;
+        mapper.clearSource(id);
+        for (int i = 0; i < values.size(); i += 500) {
+            mapper.importMembers(id, String.join(",", values.subList(i, Math.min(i + 500, values.size()))));
+        }
     }
 
     @Transactional

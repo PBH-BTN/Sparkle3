@@ -90,6 +90,10 @@ public class AnalyseModuleConfigService {
                     cron("schedule", "schedule", "0 */5 * * * *"),
                     field("recipient-uids", "recipient-uids", "uid-list", "")
             ),
+            module(IpTagSubscriptions.MODULE, IpTagSubscriptions.MODULE,
+                    bool("enabled", "enabled", true),
+                    cron("schedule", "schedule", "0 0 * * * *")
+            ),
             module(BtnReportVolumeService.HEARTBEAT_SCAN_MODULE, BtnReportVolumeService.HEARTBEAT_SCAN_MODULE,
                     bool("enabled", "enabled", true),
                     cron("schedule", "schedule", "0 */5 * * * *")

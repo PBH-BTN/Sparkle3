@@ -23,6 +23,11 @@ import com.ghostchu.btn.sparkle.entity.Rule;
 import com.ghostchu.btn.sparkle.entity.SwarmTracker;
 import com.ghostchu.btn.sparkle.entity.Userapp;
 import com.ghostchu.btn.sparkle.mapper.BanSubmissionGuardMapper;
+import com.ghostchu.btn.sparkle.mapper.IpTagMapper;
+import com.ghostchu.btn.sparkle.service.IpTagService;
+import com.ghostchu.btn.sparkle.service.IpTagCache;
+import com.ghostchu.btn.sparkle.controller.admin.AdminIpTagController;
+import com.ghostchu.btn.sparkle.security.AdminAccessInterceptor;
 import com.ghostchu.btn.sparkle.mapper.BanReplaySuspensionMapper;
 import com.ghostchu.btn.sparkle.mapper.ContentModerationMapper;
 import com.ghostchu.btn.sparkle.mapper.HomepageIpFlagMapper;
@@ -791,6 +796,60 @@ class FlywayMigrationIntegrationTest {
         assertTrue(second.contains(", 198.51.100.28 "));
         assertFalse(second.contains("198.51.100.29"));
         assertEquals(2, jdbc.queryForObject("SELECT count(*) FROM user_messages", Integer.class));
+    }
+
+    @Test
+    @EnabledIfEnvironmentVariable(named = "SPARKLE_BTN_VOLUME_TEST_REDIS_PORT", matches = "[0-9]+")
+    void ipTagSourcesAndCachedInetCoverage() throws Exception {
+        configureFlyway().dataSource(url, username, password).load().migrate();
+        var configuration = new Configuration(new Environment("ip-tags", new SpringManagedTransactionFactory(),
+                new DriverManagerDataSource(url, username, password)));
+        String resource = "mapper/IpTagMapper.xml";
+        try (var input = getClass().getResourceAsStream("/" + resource)) {
+            new XMLMapperBuilder(input, configuration, resource, configuration.getSqlFragments()).parse();
+        }
+        var mapper = new SqlSessionTemplate(new SqlSessionFactoryBuilder().build(configuration)).getMapper(IpTagMapper.class);
+        var config = new RedisStandaloneConfiguration("127.0.0.1",
+                Integer.parseInt(System.getenv("SPARKLE_BTN_VOLUME_TEST_REDIS_PORT")));
+        config.setDatabase(9);
+        var factory = new LettuceConnectionFactory(config);
+        factory.afterPropertiesSet();
+        var redis = new RedisConfig().stringStringRedisTemplate(factory);
+        redis.afterPropertiesSet();
+        var keys = List.of("sparkle:ip-tags:v1:192.0.2.1", "sparkle:ip-tags:v1:2001:db8::/32", "sparkle:ip-tags:v1:2001:db8::/64");
+        try {
+            redis.delete(keys);
+            var service = new IpTagService(mapper, new IpTagCache(redis));
+            var mvc = MockMvcBuilders.standaloneSetup(new AdminIpTagController(service)).build();
+            for (boolean admin : List.of(false, true)) {
+                var response = mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders
+                        .post("/api/admin/ip-tags").requestAttr(AdminAccessInterceptor.ADMINISTRATOR, admin)
+                        .contentType("application/json").content("""
+                                {"name":"Example","color":"#123abc","networks":["192.0.2.1"],
+                                 "subscriptionUrls":["https://example.org/a","https://example.org/b"]}
+                                """)).andReturn().getResponse();
+                assertEquals(admin ? 204 : 403, response.getStatus());
+            }
+            long id = mapper.list(0).getFirst().id();
+            var sources = mapper.sources(id);
+            assertEquals(2, sources.size());
+            service.replaceSource(sources.getFirst().id(), List.of("192.0.2.0/24", "2001:db8::/48"));
+            service.replaceSource(sources.getLast().id(), List.of("192.0.2.1"));
+            assertEquals(2, service.detail(id).subscriptions().getFirst().count());
+            var input = List.of("192.0.2.1", "2001:db8::/32", "2001:db8::/64");
+            var result = service.lookup(input);
+            assertEquals(1, result.get("192.0.2.1").size());
+            assertFalse(result.containsKey("2001:db8::/32"));
+            assertEquals(1, result.get("2001:db8::/64").size());
+            for (String key : keys) {
+                long ttl = redis.getExpire(key);
+                assertTrue(ttl > 290 && ttl <= 300);
+            }
+            assertEquals(result, service.lookup(input));
+        } finally {
+            redis.delete(keys);
+            factory.destroy();
+        }
     }
 
     private UserAppsHeartbeatMapper heartbeatMapper(DriverManagerDataSource dataSource) throws Exception {
@@ -1980,11 +2039,12 @@ class FlywayMigrationIntegrationTest {
                 .locations("classpath:db/migration").validateOnMigrate(true).load();
         latest.migrate();
         latest.validate();
-        assertEquals("106", latest.info().current().getVersion().getVersion());
+        assertEquals("107", latest.info().current().getVersion().getVersion());
         try (var connection = connect(url, username, password);
              var statement = connection.createStatement()) {
             try (var result = statement.executeQuery("""
                     SELECT to_regclass('public.geoip_permissive_entries') IS NOT NULL
+                      AND to_regclass('public.ip_tag_subscription_members_idx') IS NOT NULL
                       AND to_regclass('public.ip_tag_members_subnet_idx') IS NOT NULL
                       AND (SELECT count(*) FROM information_schema.columns
                           WHERE table_schema = 'public' AND table_name = 'rules' AND column_name IN ('starts_at', 'ends_at')
