@@ -20,6 +20,8 @@ import java.util.List;
  */
 public interface IClientDiscoveryService extends IService<ClientDiscovery> {
 
+    int deleteUnknown(long operatorId);
+
     void handleClientDiscovery(long userAppId, List<Pair<String, String>> data);
 
     @NotNull

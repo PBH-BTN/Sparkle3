@@ -864,6 +864,10 @@ export default {
     noInsights: 'The aggregation job has not generated chart data yet.',
   },
   clientDiscovery: {
+    cleanup: 'Clear Unknown',
+    cleanupConfirm: 'Delete all client discovery records with names starting with “Unknown [”, including those outside the current filters? This cannot be undone.',
+    cleaned: 'Client discovery records deleted: {count}',
+    cleanupFailed: 'Could not confirm the cleanup result. Refresh and try again.',
     title: 'Client discovery',
     description: 'Identify and inspect client signatures observed on the network.',
     peerId: 'Peer ID',
