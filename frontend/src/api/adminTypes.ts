@@ -6,8 +6,13 @@ import type {
   UsernameVisibility,
 } from './types'
 
+export interface RuleWindow {
+  startsAt: string | null
+  endsAt: string | null
+}
+
 export interface BanRuleCoverage {
-  choices: { id: string; category: string }[]
+  choices: (RuleWindow & { id: string; category: string })[]
   matches: Record<string, { source: string; category?: string | null }[]>
 }
 
@@ -288,7 +293,7 @@ export interface AdminApplicationCredentials {
   appSecret: string
 }
 
-export interface ManualRule {
+export interface ManualRule extends RuleWindow {
   id: number
   type: RuleType
   category: string
@@ -315,7 +320,7 @@ export interface AdminRuleQuery {
   type?: string
 }
 
-export interface RuleInput {
+export interface RuleInput extends RuleWindow {
   type: RuleType
   category: string
   content: string

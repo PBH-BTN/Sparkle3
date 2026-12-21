@@ -13,6 +13,7 @@ import type { BanRankingFilters, BanRankingPage, BanRankingRow, GeoIpFilter } fr
 import { ApiError, peerQueryError } from '@/api/http'
 import EChart from '@/components/EChart.vue'
 import PageHeader from '@/components/PageHeader.vue'
+import RuleWindowFields from '@/components/admin/RuleWindowFields.vue'
 import BanRuleAction from '@/components/admin/BanRuleAction.vue'
 import GeoIpCell from '@/components/GeoIpCell.vue'
 import GeoIpFilters from '@/components/GeoIpFilters.vue'
@@ -54,8 +55,12 @@ const pending = ref<string[]>([])
 const mode = ref<'existing' | 'create'>('existing')
 const target = ref('')
 const category = ref('')
+const schedule = reactive<{ startsAt: string | null; endsAt: string | null }>({ startsAt: null, endsAt: null })
+const choice = computed(() => coverage.value?.choices.find(rule => rule.id === target.value))
 const saveError = ref('')
-const canSave = computed(() => mode.value === 'create' ? !!category.value.trim() : !!target.value)
+const canSave = computed(() => mode.value === 'create'
+  ? !!category.value.trim() && (!schedule.startsAt || !schedule.endsAt || Date.parse(schedule.startsAt) < Date.parse(schedule.endsAt))
+  : !!choice.value)
 let requestId = 0
 
 async function checkRules() {
@@ -106,6 +111,7 @@ function openRule(networks: string[]) {
   mode.value = coverage.value.choices.length ? 'existing' : 'create'
   target.value = ''
   category.value = ''
+  schedule.startsAt = schedule.endsAt = null
   saveError.value = ''
   visible.value = true
 }
@@ -116,7 +122,7 @@ async function saveRule() {
   saveError.value = ''
   try {
     const { added } = await adminApi.addBanRule(pending.value, mode.value === 'existing'
-      ? { id: target.value } : { category: category.value.trim() })
+      ? { id: target.value } : { category: category.value.trim(), ...schedule })
     Message.success(t('banRanking.saved', { added, skipped: pending.value.length - added }))
     toggle(pending.value, false)
     void checkRules()
@@ -344,6 +350,11 @@ onMounted(() => {
           <a-option v-for="rule in coverage?.choices" :key="rule.id" :value="rule.id">{{ rule.category }}</a-option>
         </a-select>
         <a-input v-else v-model="category" :max-length="255" :placeholder="t('banRanking.category')" :disabled="saving" />
+        <RuleWindowFields v-if="mode === 'create'" v-model:starts-at="schedule.startsAt" v-model:ends-at="schedule.endsAt" />
+        <span v-else-if="choice" class="muted">
+          {{ t('ruleWindow.period') }} · {{ choice.startsAt ? formatDate(choice.startsAt) : t('ruleWindow.now') }}
+          → {{ choice.endsAt ? formatDate(choice.endsAt) : t('ruleWindow.forever') }}
+        </span>
         <div>{{ t('banRanking.confirm', { n: pending.length }) }}</div>
         <div class="pending"><code v-for="network in pending" :key="network">{{ network }}</code></div>
         <a-alert v-if="saveError" type="error">{{ saveError }}</a-alert>

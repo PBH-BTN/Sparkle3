@@ -12,6 +12,7 @@ import {
   IconRefresh,
   IconSearch,
 } from '@arco-design/web-vue/es/icon'
+import RuleWindowFields from '@/components/admin/RuleWindowFields.vue'
 import PageHeader from '@/components/PageHeader.vue'
 import { useSessionStore } from '@/stores/session'
 import TablePager from '@/components/TablePager.vue'
@@ -22,7 +23,7 @@ import { notifyRequestError } from '@/api/http'
 import { useFormatters } from '@/utils/format'
 
 const { t } = useI18n()
-const { formatNumber } = useFormatters()
+const { formatNumber, formatDate } = useFormatters()
 const session = useSessionStore()
 const route = useRoute()
 const router = useRouter()
@@ -64,6 +65,8 @@ const editor = reactive<RuleInput>({
   type: 'ip_denylist',
   category: '',
   content: '',
+  startsAt: null,
+  endsAt: null,
 })
 const previewVisible = ref(false)
 const previewLoading = ref(false)
@@ -73,6 +76,7 @@ const columns = computed<TableColumnData[]>(() => [
   { title: 'ID', dataIndex: 'id', width: 90 },
   { title: t('admin.rules.type'), slotName: 'type', width: 150 },
   { title: t('admin.rules.category'), slotName: 'category', width: 240, ellipsis: true },
+  { title: t('ruleWindow.period'), slotName: 'period', width: 205 },
   { title: t('admin.rules.content'), slotName: 'content', width: 560, ellipsis: true },
   { title: t('admin.common.actions'), slotName: 'actions', width: 190, fixed: 'right' },
 ])
@@ -131,6 +135,8 @@ function openCreate() {
     type: filters.type || 'ip_denylist',
     category: '',
     content: '',
+    startsAt: null,
+    endsAt: null,
   })
   editorVisible.value = true
 }
@@ -141,6 +147,8 @@ function openEdit(rule: ManualRule) {
     type: rule.type,
     category: rule.category,
     content: rule.content,
+    startsAt: rule.startsAt ?? null,
+    endsAt: rule.endsAt ?? null,
   })
   editorVisible.value = true
 }
@@ -148,6 +156,10 @@ function openEdit(rule: ManualRule) {
 async function saveRule() {
   if (!editor.category.trim() || !editor.content.trim()) {
     Message.warning(t('admin.common.requiredFields'))
+    return
+  }
+  if (editor.startsAt && editor.endsAt && Date.parse(editor.startsAt) >= Date.parse(editor.endsAt)) {
+    Message.warning(t('ruleWindow.invalid'))
     return
   }
   editorSaving.value = true
@@ -279,7 +291,7 @@ onMounted(load)
         :data="records"
         :loading="loading"
         :pagination="false"
-        :scroll="{ x: 1220 }"
+        :scroll="{ x: 1450 }"
         row-key="id"
         stripe
       >
@@ -291,6 +303,13 @@ onMounted(load)
           <span class="table-cell-ellipsis" :title="record.category">
             {{ record.category }}
           </span>
+        </template>
+        <template #period="{ record }">
+          <span v-if="!record.startsAt && !record.endsAt">{{ t('ruleWindow.permanent') }}</span>
+          <template v-else>
+            <div>{{ record.startsAt ? formatDate(record.startsAt) : t('ruleWindow.now') }}</div>
+            <div>→ {{ record.endsAt ? formatDate(record.endsAt) : t('ruleWindow.forever') }}</div>
+          </template>
         </template>
         <template #content="{ record }">
           <a-tooltip :content="record.content">
@@ -328,7 +347,7 @@ onMounted(load)
       v-model:visible="editorVisible"
       :title="editingId == null ? t('admin.rules.create') : t('admin.rules.edit')"
       :footer="false"
-      width="760px"
+      width="min(760px, 95vw)"
     >
       <a-form :model="editor" layout="vertical">
         <a-row :gutter="16">
@@ -354,6 +373,7 @@ onMounted(load)
                 class="rule-editor"
               />
             </a-form-item>
+            <RuleWindowFields v-model:starts-at="editor.startsAt" v-model:ends-at="editor.endsAt" />
           </a-col>
         </a-row>
         <div class="modal-actions">

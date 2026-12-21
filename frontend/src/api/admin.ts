@@ -1,6 +1,7 @@
 import { request } from './http'
 import type {
   BanRuleCoverage,
+  RuleWindow,
   OperationAuditEntry,
   OperationAuditQuery,
   LicenseRevocationInput,
@@ -122,9 +123,9 @@ export const adminApi = {
     request<BanRuleCoverage>('/api/admin/ban-ranking/rules/coverage', {
       method: 'POST', body: JSON.stringify({ networks }),
     }, { notifyOnError: false }),
-  addBanRule: (networks: string[], target: { id: string } | { category: string }) =>
+  addBanRule: (networks: string[], target: { id: string } | (RuleWindow & { category: string })) =>
     request<{ id: string; added: number }>('/api/admin/ban-ranking/rules' + ('id' in target ? '/' + target.id : ''), {
-      method: 'POST', body: JSON.stringify('id' in target ? { networks } : { networks, category: target.category }),
+      method: 'POST', body: JSON.stringify('id' in target ? { networks } : { networks, ...target }),
     }, { notifyOnError: false }),
   operationAudit: (query: OperationAuditQuery) =>
     request<AdminPage<OperationAuditEntry>>(`/api/admin/audit-logs${queryString(query)}`),

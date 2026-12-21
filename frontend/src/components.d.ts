@@ -105,6 +105,7 @@ declare module 'vue' {
     RetentionFilterNodeEditor: typeof import('./components/admin/RetentionFilterNodeEditor.vue')['default']
     RouterLink: typeof import('vue-router')['RouterLink']
     RouterView: typeof import('vue-router')['RouterView']
+    RuleWindowFields: typeof import('./components/admin/RuleWindowFields.vue')['default']
     SuspensionModal: typeof import('./components/admin/SuspensionModal.vue')['default']
     TablePager: typeof import('./components/TablePager.vue')['default']
     ThemeSwitcher: typeof import('./components/ThemeSwitcher.vue')['default']

@@ -1,4 +1,8 @@
 export default {
+  ruleWindow: {
+    start: 'Start time', end: 'End time', period: 'Active period', permanent: 'Permanent', now: 'Immediately', forever: 'No expiry',
+    hint: 'Times are local. Leave the start blank to activate immediately and the end blank for no expiry.', invalid: 'End time must be after start time.',
+  },
   banRanking: {
     ladder: 'Ban ladder',
     quick: 'Quick add to manual rules',

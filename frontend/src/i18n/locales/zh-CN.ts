@@ -1,4 +1,8 @@
 export default {
+  ruleWindow: {
+    start: '开始时间', end: '结束时间', period: '生效时间', permanent: '永久', now: '立即生效', forever: '长期有效',
+    hint: '按本地时间设置。不填开始时间则立即生效，不填结束时间则永久有效。', invalid: '结束时间必须晚于开始时间。',
+  },
   banRanking: {
     ladder: '封禁天梯',
     quick: '快速添加到手动规则',
