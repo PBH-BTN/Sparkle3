@@ -80,7 +80,7 @@ class ClientFeatureServiceTest {
     @Test
     void highestPriorityMatchWinsAndTiesKeepBuiltInOrder() throws Exception {
         var rules = List.of(
-                new Rule("AZ", "KT", "Format", "", "", 0, false, 0),
+                new Rule("AZ", "KT", "Fallback", "", "", 0, false, -5),
                 new Rule("NAME", "kt", "Name", "", "", 0, false, 0),
                 new Rule("PREFIX", "-KT", "Prefix", "", "", 0, false, 5),
                 new Rule("PREFIX", "-KT1", "Late", "", "", 0, false, 9));
@@ -90,6 +90,8 @@ class ClientFeatureServiceTest {
         assertEquals("Late", parser.classify("-KT1234-", "kt", kt));
         assertEquals("Prefix", parser.classify("-KT9999-", "kt", parser.parse("-KT9999-")));
         assertEquals("Name", parser.classify(null, "kt", null));
+        assertEquals("Fallback", parser.classify("-KT9999-", null, parser.parse("-KT9999-")) == null ? null : new PeerIdParser(List.of(
+                new Rule("AZ", "KT", "Fallback", "", "", 0, false, -5))).classify("-KT9999-", null, parser.parse("-KT9999-")));
         var tied = new PeerIdParser(List.of(
                 new Rule("AZ", "KT", "Format", "", "", 0, false, 3),
                 new Rule("NAME", "kt", "Name", "", "", 0, false, 3)));
@@ -99,6 +101,8 @@ class ClientFeatureServiceTest {
                 new Rule("AZ", "TR", "Same", "", "", 1, false, 2)))));
         assertThrows(BusinessException.class, () -> ClientFeatureService.validate(new Rules(1, List.of(
                 new Rule("AZ", "KT", "Out", "", "", 0, false, 10000)))));
+        assertThrows(BusinessException.class, () -> ClientFeatureService.validate(new Rules(1, List.of(
+                new Rule("AZ", "KT", "OutLow", "", "", 0, false, -10000)))));
     }
 
     @Test

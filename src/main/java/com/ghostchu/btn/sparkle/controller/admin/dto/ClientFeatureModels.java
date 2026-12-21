@@ -15,7 +15,7 @@ public final class ClientFeatureModels {
             @Schema(description = "Required case-insensitive reported name fragment, empty to ignore") String requiredName,
             @Schema(description = "Group number within this client type") int group,
             @Schema(description = "Require all features in this group instead of any one") boolean matchAll,
-            @Schema(description = "Client priority from 0 to 9999. When several rules match, the highest priority wins; ties keep the built-in matching order") int priority
+            @Schema(description = "Client priority from -9999 to 9999. When several rules match, the highest priority wins; ties keep the built-in matching order") int priority
     ) {}
 
     public record Rules(
