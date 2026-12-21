@@ -413,7 +413,10 @@ onMounted(() => {
                   <a-checkbox v-if="canManage" :model-value="selected.includes(row.network)" :aria-label="t('banRanking.select', { network: row.network })"
                     @change="toggle([row.network], !!$event)" />
                   <div class="network-name">
-                    <a-link @click="inspect(row.network)">{{ row.network }}</a-link>
+                    <div class="network-head">
+                      <a-link @click="inspect(row.network)">{{ row.network }}</a-link>
+                      <IpTags :tags="result.ipTags?.[row.network]" />
+                    </div>
                     <GeoIpCell :record="row" />
                   </div>
                   <div v-if="canManage" class="network-actions">
@@ -505,6 +508,9 @@ onMounted(() => {
 .network-row { display: flex; align-items: center; gap: 8px; height: 60px; padding-right: 8px; }
 .network-row:hover { background: var(--color-fill-1); }
 .network-name { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: start; }
+.network-head { display: flex; align-items: center; gap: 6px; max-width: 100%; min-width: 0; }
+.network-head :deep(.ip-tags) { flex-wrap: nowrap; min-width: 0; }
+.network-head :deep(.arco-tag) { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .network-name :deep(.geo-summary) { max-width: 100%; color: var(--color-text-3); }
 .network-name :deep(.arco-link) { padding: 0; overflow-wrap: anywhere; }
 .bars { flex: 1; min-width: 240px; }
