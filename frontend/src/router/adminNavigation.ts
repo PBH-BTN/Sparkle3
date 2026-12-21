@@ -409,7 +409,7 @@ export const adminPages: AdminPage[] = [
     'name': 'admin-auto-accounts',
     'label': 'admin.organization.pages.auto-accounts',
     'view': 'AdminBtnConfigView',
-    'moderator': true,
+    'moderator': false,
     'props': {
       'group': 'auto-accounts'
     }
