@@ -2,12 +2,19 @@ package com.ghostchu.btn.sparkle.service;
 
 import com.ghostchu.btn.sparkle.controller.admin.dto.IpTagModels.TagEdit;
 import com.ghostchu.btn.sparkle.mapper.IpTagMapper;
+import com.ghostchu.btn.sparkle.service.tasks.MonitoredTaskOutcome;
+import com.ghostchu.btn.sparkle.service.tasks.TaskStatusService.TaskExecution;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.web.server.ResponseStatusException;
 
+import java.io.IOException;
 import java.util.List;
+import okhttp3.Protocol;
+import okhttp3.Request;
+import okhttp3.Response;
+import okhttp3.ResponseBody;
 import java.util.stream.IntStream;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -15,7 +22,74 @@ import static org.mockito.Mockito.*;
 
 class IpTagServiceTest {
     private final IpTagMapper mapper = mock(IpTagMapper.class);
-    private final IpTagService service = new IpTagService(mapper);
+    private final IpTagCache cache = mock(IpTagCache.class);
+    private final IpTagService service = new IpTagService(mapper, cache);
+
+    @Test
+    void onlyQueriesCacheMisses() {
+        when(cache.read(anyList())).thenReturn(java.util.Map.of("::1", List.of()));
+        service.lookup(List.of("::1", "192.0.2.1"));
+        verify(mapper).lookup("192.0.2.1");
+        verify(cache).write(List.of("192.0.2.1"), java.util.Map.of());
+    }
+
+    @Test
+    void skipsWhenNoSubscriptionsExist() {
+        var execution = mock(TaskExecution.class);
+        try (var outcome = new MonitoredTaskOutcome()) {
+            new IpTagSubscriptions(mapper, service).refresh();
+            outcome.finish(execution);
+        }
+        verify(execution).skipped(anyString());
+        verifyNoMoreInteractions(execution);
+    }
+
+    private Response response(int status, String body) {
+        return new Response.Builder().request(new Request.Builder().url("https://example.org/").build())
+                .protocol(Protocol.HTTP_1_1).code(status).message("").body(ResponseBody.create(body, null)).build();
+    }
+
+    @ParameterizedTest
+    @ValueSource(ints = {201, 204, 206, 301, 304, 404, 500})
+    void requiresExactly200(int status) {
+        assertThrows(IOException.class, () -> IpTagSubscriptions.read(response(status, "192.0.2.1")));
+    }
+
+    @Test
+    void rejectsEmptyAndInvalidListsBeforeClearing() {
+        assertThrows(IOException.class, () -> IpTagSubscriptions.read(response(200, "")));
+        for (String body : List.of(" # empty", "192.0.2.1\nbad")) {
+            assertThrows(ResponseStatusException.class, () -> service.replaceSource(1,
+                    IpTagSubscriptions.read(response(200, body))));
+        }
+        verifyNoInteractions(mapper);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"file:///tmp/test", "http://127.0.0.1", "https://[::1]", "http://169.254.169.254", "https://user@example.org"})
+    void rejectsUnsafeUrls(String url) {
+        assertThrows(ResponseStatusException.class, () -> IpTagSubscriptions.normalize(url));
+    }
+
+    @Test
+    void failedSourceDoesNotBlockAnotherOrClearManualEntries() throws IOException {
+        var task = spy(new IpTagSubscriptions(mapper, service));
+        when(mapper.nextSources(0)).thenReturn(List.of(new IpTagMapper.Source(1, "a"), new IpTagMapper.Source(2, "b")));
+        when(mapper.lockSource(2)).thenReturn(2L);
+        doThrow(new IOException()).when(task).download("a");
+        doReturn(IpTagSubscriptions.read(response(200, "# header\r\n192.0.2.1\n2001:db8::/48"))).when(task).download("b");
+        var execution = mock(TaskExecution.class);
+        try (var outcome = new MonitoredTaskOutcome()) {
+            task.refresh();
+            outcome.finish(execution);
+        }
+        verify(execution).failure(any(Throwable.class));
+        verifyNoMoreInteractions(execution);
+        verify(mapper, never()).clearSource(1);
+        verify(mapper, never()).clear(anyLong());
+        verify(mapper).clearSource(2);
+        verify(mapper).importMembers(2, "192.0.2.1,2001:db8::/48");
+    }
 
     @Test
     void queriesDistinctPageAddressesTogether() {
@@ -47,7 +121,7 @@ class IpTagServiceTest {
     @Test
     void staleEditorCannotOverwriteQuickAdditions() {
         var error = assertThrows(ResponseStatusException.class,
-                () -> service.save(1L, new TagEdit("A", "#123456", List.of(), 2L)));
+                () -> service.save(1L, new TagEdit("A", "#123456", List.of(), 2L, null, null)));
         assertEquals(409, error.getStatusCode().value());
         verify(mapper, never()).clear(anyLong());
     }

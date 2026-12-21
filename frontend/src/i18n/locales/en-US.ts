@@ -23,11 +23,15 @@ export default {
     existing: 'Existing tag',
     name: 'Tag name',
     color: 'Color',
+    sources: 'Subscription URLs',
+    source: '{host} · {count} entries',
+    sourcePlaceholder: 'One public HTTP or HTTPS URL per line, up to 20',
+    sourceHint: 'Each source refreshes independently. Failed updates keep the previous list. Removing a source and saving deletes its entries and leaves manual entries intact.',
     networks: 'IP or CIDR',
     hint: 'One IPv4 or IPv6 address or subnet per line, up to 50,000 lines. Subnets are normalized to the network address.',
     saved: 'Tag saved',
     conflict: 'Name taken or list changed. Reopen the editor and try again.',
-    invalid: 'Check the name, addresses and list size.',
+    invalid: 'Check the tag name, IP list, subscription URLs and limits.',
     edit: 'Edit tag',
     remove: 'Delete tag',
     confirm: 'This removes the tag from all associated addresses. Delete it?',
@@ -2476,6 +2480,10 @@ export default {
         'btnbypass-conflict-alert': {
           name: 'BTN Bypass conflict alerts',
           description: 'Sends an inbox message to the configured recipients when a BTN Bypass app IP matches a deny rule.',
+        },
+        'ip-tag-subscriptions': {
+          name: 'Refresh IP tag subscriptions',
+          description: 'Refresh each source independently. Only nonempty lists of valid addresses returned with HTTP 200 are accepted.',
         },
         'btn-heartbeat-ip-scan': {
           name: 'Check unique heartbeat IPs',

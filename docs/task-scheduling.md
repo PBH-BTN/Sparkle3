@@ -227,6 +227,8 @@ runners.put("example-sync", exampleSyncService::runScheduled);
 
 模块化 Cron 任务同样出现在“计划任务”分类中，并支持从任务页立即执行。手动触发会复用模块执行器；模块已停用或执行器正在运行时，请求会被拒绝。
 
+IP 打标订阅使用模块 `ip-tag-subscriptions`，默认启用，Cron 为 `0 0 * * * *`。在「BTN → IP 打标」添加来源后，可从页面跳转到任务中心立即执行或调整计划。任务按来源分页读取，在事务外下载，每个来源独立提交。无来源时跳过，任一来源失败则该轮标记失败，其余来源继续处理。停用任务保留已导入的地址。格式和上限见 README 的「手动规则有效期与 IP 打标」。
+
 心跳来源 IP 扫描使用模块 `btn-heartbeat-ip-scan`。计划默认启用，配置项为
 `sparkle.analyse.btn-heartbeat-ip-scan.enabled` 和 `sparkle.analyse.btn-heartbeat-ip-scan.schedule`，
 默认 Cron 为 `0 */5 * * * *`。自动封禁关闭且没有启用带收件人的预警时，扫描会跳过。

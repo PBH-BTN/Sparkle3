@@ -8,6 +8,7 @@ import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.media.Content;
 import io.swagger.v3.oas.annotations.media.ExampleObject;
 import io.swagger.v3.oas.annotations.media.Schema;
+import com.ghostchu.btn.sparkle.security.AdminAccessInterceptor;
 import lombok.RequiredArgsConstructor;
 import org.springframework.web.bind.annotation.*;
 
@@ -29,8 +30,8 @@ public class AdminIpTagController {
     }
 
     @GetMapping("/{id}")
-    @Operation(summary = "Read a tag", description = "Returns the complete list of addresses and its edit version.")
-    public TagEdit detail(
+    @Operation(summary = "Read a tag", description = "Returns manual addresses, subscription summaries and edit version.")
+    public TagDetail detail(
             @Parameter(description = "Tag ID") @PathVariable long id) {
         return service.detail(id);
     }
@@ -45,12 +46,16 @@ public class AdminIpTagController {
                             examples = @ExampleObject(name = "create", value = """
                                     {"name":"Example","color":"#165DFF","networks":["192.0.2.1","2001:db8::/56"]}
                                     """)))
-            @RequestBody TagEdit request) {
+            @RequestBody TagEdit request,
+            @Parameter(hidden = true) @RequestAttribute(AdminAccessInterceptor.ADMINISTRATOR) boolean administrator) {
+        if (!administrator && request.subscriptionUrls() != null && !request.subscriptionUrls().isEmpty()) {
+            throw new org.springframework.web.server.ResponseStatusException(org.springframework.http.HttpStatus.FORBIDDEN);
+        }
         service.save(null, request);
     }
 
     @PutMapping("/{id}")
-    @Operation(summary = "Replace an IP tag", description = "Replaces metadata and all members if the revision still matches.")
+    @Operation(summary = "Replace an IP tag", description = "Replaces metadata, manual members and selected sources if the revision still matches.")
     @ResponseStatus(org.springframework.http.HttpStatus.NO_CONTENT)
     @AuditWrite(module = CONFIGURATION, operation = UPDATE, target = RULE, targetVariable = "id")
     public void replace(

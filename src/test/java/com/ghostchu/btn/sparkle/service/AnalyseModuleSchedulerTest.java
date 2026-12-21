@@ -4,6 +4,8 @@ import com.ghostchu.btn.sparkle.exception.BusinessException;
 import com.ghostchu.btn.sparkle.service.points.PointToggleService;
 import com.ghostchu.btn.sparkle.service.tasks.TaskStatusService;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.mock.env.MockEnvironment;
 import org.springframework.scheduling.TaskScheduler;
 import org.springframework.scheduling.support.CronTrigger;
@@ -28,16 +30,16 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 class AnalyseModuleSchedulerTest {
-    @Test
-    void heartbeatIpScanReplacesItsCronAndStopsWhenDisabled() throws Exception {
-        String module = "btn-heartbeat-ip-scan";
+    @ParameterizedTest
+    @CsvSource({"btn-heartbeat-ip-scan, 0 */5 * * * *", "ip-tag-subscriptions, 0 0 * * * *"})
+    void replacesCronAndStopsWhenDisabled(String module, String schedule) throws Exception {
         String task = "analysis-" + module;
         var database = mock(DatabaseConfigService.class);
         var config = new AnalyseModuleConfigService(database, null);
         var execution = mock(AnalyseModuleExecutionService.class);
-        var scanner = mock(BtnReportVolumeService.class);
+        var scanner = mock(Runnable.class);
         when(execution.moduleIds()).thenReturn(Set.of(module));
-        when(execution.runner(module)).thenReturn(scanner::scanHeartbeatIps);
+        when(execution.runner(module)).thenReturn(scanner);
         var timer = mock(TaskScheduler.class);
         var original = mock(ScheduledFuture.class);
         var updated = mock(ScheduledFuture.class);
@@ -46,12 +48,12 @@ class AnalyseModuleSchedulerTest {
         var scheduler = new AnalyseModuleScheduler(timer, config, execution, mock(PointToggleService.class), status);
 
         scheduler.initialize();
-        assertEquals("CRON 0 */5 * * * *", status.task(task).schedule());
+        assertEquals("CRON " + schedule, status.task(task).schedule());
         assertTrue(status.task(task).manualExecutable());
         assertNotNull(status.task(task).nextRunAt());
         assertThrows(BusinessException.class, () -> config.update(module, Map.of("schedule", "bad"), 1L));
 
-        when(database.getRawValues(anyList())).thenReturn(Map.of("sparkle.analyse.btn-heartbeat-ip-scan.schedule", "0 */15 * * * *"));
+        when(database.getRawValues(anyList())).thenReturn(Map.of("sparkle.analyse." + module + ".schedule", "0 */15 * * * *"));
         config.invalidateCache();
         scheduler.refreshSchedules();
         verify(original).cancel(false);
@@ -62,7 +64,7 @@ class AnalyseModuleSchedulerTest {
             started.countDown();
             finish.await(5, TimeUnit.SECONDS);
             return null;
-        }).when(scanner).scanHeartbeatIps();
+        }).when(scanner).run();
         try {
             scheduler.triggerNow(module);
             assertTrue(started.await(2, TimeUnit.SECONDS));
@@ -72,7 +74,7 @@ class AnalyseModuleSchedulerTest {
             finish.countDown();
         }
 
-        when(database.getRawValues(anyList())).thenReturn(Map.of("sparkle.analyse.btn-heartbeat-ip-scan.enabled", "false"));
+        when(database.getRawValues(anyList())).thenReturn(Map.of("sparkle.analyse." + module + ".enabled", "false"));
         config.invalidateCache();
         scheduler.refreshSchedules();
         verify(updated).cancel(false);

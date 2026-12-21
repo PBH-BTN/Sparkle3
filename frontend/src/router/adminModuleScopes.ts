@@ -6,6 +6,7 @@ export const pointsModuleIds = [
 ] as const
 
 export const taskManagedModuleIds = [
+  'ip-tag-subscriptions',
   'btn-heartbeat-ip-scan',
   'swarm-peer-distribution',
   'ban-peer-distribution',

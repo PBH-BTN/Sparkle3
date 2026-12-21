@@ -44,6 +44,9 @@ onMounted(() => load())
   <div class="page-stack">
     <PageHeader :title="t('ipTags.title')">
       <template #actions>
+        <router-link :to="{ path: '/admin/tasks', query: { module: 'ip-tag-subscriptions' } }">
+          {{ t('admin.organization.taskSettings') }}
+        </router-link>
         <a-button type="primary" @click="dialog?.open()">{{ t('ipTags.create') }}</a-button>
       </template>
     </PageHeader>
