@@ -665,7 +665,7 @@ export const adminPages: AdminPage[] = [
     'name': 'admin-tasks',
     'label': 'admin.organization.pages.tasks',
     'view': 'AdminTaskStatusView',
-    'moderator': false,
+    'moderator': true,
     'props': {}
   },
   {
