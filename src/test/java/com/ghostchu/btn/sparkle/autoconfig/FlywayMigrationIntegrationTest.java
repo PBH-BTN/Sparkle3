@@ -132,6 +132,21 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @EnabledIfEnvironmentVariable(named = "SPARKLE_FLYWAY_TEST_URL", matches = ".+")
 @EnabledIfEnvironmentVariable(named = "SPARKLE_FLYWAY_TEST_ALLOW_DESTRUCTIVE", matches = "true")
 class FlywayMigrationIntegrationTest {
+    private void verifyClientFeatures(String url) throws Exception {
+        var configuration = new Configuration(new Environment("client-features", new JdbcTransactionFactory(),
+                new DriverManagerDataSource(url, username, password)));
+        configuration.addMapper(com.ghostchu.btn.sparkle.mapper.ClientFeatureMapper.class);
+        try (var session = new SqlSessionFactoryBuilder().build(configuration).openSession(true)) {
+            var service = new com.ghostchu.btn.sparkle.service.ClientFeatureService(
+                    session.getMapper(com.ghostchu.btn.sparkle.mapper.ClientFeatureMapper.class), JacksonConfig.objectMapper);
+            var original = service.read();
+            assertEquals("KTorrent", service.parser().classify("-KT1234-", null, service.parser().parse("-KT1234-")));
+            var updated = service.save(original, 1);
+            assertEquals(updated, service.read());
+            assertThrows(com.ghostchu.btn.sparkle.exception.BusinessException.class, () -> service.save(original, 2));
+        }
+    }
+
     private final String sourceUrl = System.getenv("SPARKLE_FLYWAY_TEST_URL");
     private final String username = System.getenv().getOrDefault("SPARKLE_FLYWAY_TEST_USER", "postgres");
     private final String password = System.getenv().getOrDefault("SPARKLE_FLYWAY_TEST_PASSWORD", "");
@@ -1980,11 +1995,13 @@ class FlywayMigrationIntegrationTest {
                 .locations("classpath:db/migration").validateOnMigrate(true).load();
         latest.migrate();
         latest.validate();
-        assertEquals("106", latest.info().current().getVersion().getVersion());
+        assertEquals("107", latest.info().current().getVersion().getVersion());
+        verifyClientFeatures(url);
         try (var connection = connect(url, username, password);
              var statement = connection.createStatement()) {
             try (var result = statement.executeQuery("""
-                    SELECT to_regclass('public.geoip_permissive_entries') IS NOT NULL
+                    SELECT (SELECT jsonb_array_length(rules) FROM client_features) = 141
+                       AND to_regclass('public.geoip_permissive_entries') IS NOT NULL
                       AND to_regclass('public.ip_tag_members_subnet_idx') IS NOT NULL
                       AND (SELECT count(*) FROM information_schema.columns
                           WHERE table_schema = 'public' AND table_name = 'rules' AND column_name IN ('starts_at', 'ends_at')

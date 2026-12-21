@@ -745,6 +745,7 @@ export interface ClientDiscoveryRecord {
   peerClientName: string | null
   foundAt: string
   foundUserappsId: number | null
+  suspicious: boolean
   clientType: string | null
   clientSemver: string | null
 }

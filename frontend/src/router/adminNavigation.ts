@@ -275,6 +275,16 @@ export const adminPages: AdminPage[] = [
     'props': {}
   },
   {
+    'id': 'client-features',
+    'category': 'btn',
+    'path': '/admin/btn/client-features',
+    'name': 'admin-client-features',
+    'label': 'admin.organization.pages.client-features',
+    'view': 'AdminClientFeaturesView',
+    'moderator': true,
+    'props': {}
+  },
+  {
     'id': 'ip-tags',
     'category': 'btn',
     'path': '/admin/ip-tags',

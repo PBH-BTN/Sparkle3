@@ -1,4 +1,20 @@
 export default {
+  clientFeatures: {
+    warning: '客户端报告的特征存疑',
+    create: '新增客户端', search: '搜索客户端或特征', add: '添加识别特征',
+    identify: '识别特征', required: '必要共同特征',
+    hint: '任一识别组成立即可识别。必要共同特征可留空，填写后须全部满足，否则客户端类型会显示黄色警告。',
+    history: '识别规则用于新发现的记录。必要共同特征也会检查已有的同名客户端。',
+    prefix: 'Peer ID 前缀', name: '报告名称包含（忽略大小写）',
+    any: '单一', all: '组合', addGroup: '添加识别组', removeGroup: '删除组',
+    anyHint: '命中组内任一特征即可识别。', allHint: '必须命中组内全部特征才能识别。',
+    priority: '组合模式优先，先检查条件更多的组。单一模式下，优先匹配保存的 Peer ID 前缀，然后匹配报告名称，最后使用协议格式。前缀和名称优先匹配较长的特征。',
+    modes: { PREFIX: 'Peer ID 前缀', NAME: '报告名称包含', AZ: 'Azureus 代码', SHADOW: 'Shadow 代码', MAINLINE: 'Mainline 代码', SIMPLE: '其他 Peer ID 包含', SPECIAL: '特殊格式' },
+    invalid: '请填写客户端类型和特征。Azureus 代码为 2–3 位字母或数字，Shadow 和 Mainline 为单个字母。',
+    duplicate: '客户端类型或识别特征重复，请检查后重试。',
+    conflict: '其他人已修改规则，请刷新页面后再试。',
+    confirm: '确认删除 {client} 的全部识别规则和必要共同特征？',
+  },
   ipTags: {
     title: 'IP 打标',
     column: '标签',
@@ -1241,6 +1257,7 @@ export default {
         'reporting': '数据上报',
         'rule-delivery': '规则下发',
         'rules': '规则管理',
+        'client-features': '客户端特征识别',
         'ip-tags': 'IP 打标',
         'ban-ranking': '封禁排行榜',
         'geoip-permissive': 'Geo IP 宽容',

@@ -1419,3 +1419,18 @@ export interface SaveDataRetentionRuleInput {
 
 export type IpTagInfo = import('./types').IpTag & { id: number; revision: number }
 export type IpTagEdit = import('./types').IpTag & { networks: string[]; revision?: number }
+
+export interface ClientFeature {
+  group: number
+  matchAll: boolean
+  mode: 'AZ' | 'MAINLINE' | 'SHADOW' | 'SPECIAL' | 'SIMPLE' | 'PREFIX' | 'NAME'
+  feature: string
+  client: string
+  requiredPeer: string
+  requiredName: string
+}
+
+export interface ClientFeatures {
+  revision: number
+  rules: ClientFeature[]
+}

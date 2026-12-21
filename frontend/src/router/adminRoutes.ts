@@ -13,6 +13,7 @@ const views: Record<string, NonNullable<RouteRecordRaw['component']>> = {
   AdminDatabaseConfigView: () => import('@/views/admin/AdminDatabaseConfigView.vue'),
   AdminFlarumIntegrationView: () => import('@/views/admin/AdminFlarumIntegrationView.vue'),
   AdminFooterSettingsView: () => import('@/views/admin/AdminFooterSettingsView.vue'),
+  AdminClientFeaturesView: () => import('@/views/admin/AdminClientFeaturesView.vue'),
   AdminIpTagsView: () => import('@/views/admin/AdminIpTagsView.vue'),
   AdminBanRankingView: () => import('@/views/admin/AdminBanRankingView.vue'),
   AdminGeoIpPermissiveView: () => import('@/views/admin/AdminGeoIpPermissiveView.vue'),
