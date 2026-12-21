@@ -72,7 +72,7 @@ class AdminModeratorAccessTest {
             "GET, /api/admin/notices, 403",
             "POST, /api/admin/messages, 403",
             "GET, /api/admin/btn/groups/communication, 403",
-            "PUT, /api/admin/btn/groups/auto-accounts, 200",
+            "PUT, /api/admin/btn/groups/auto-accounts, 403",
             "GET, /api/admin/dashboard, 200",
             "GET, /api/admin/ai-moderation, 200",
             "PUT, /api/admin/ai-moderation/comments, 200",

@@ -22,15 +22,14 @@ public final class AdminPolicy {
             "/admin/geoip-permissive", "/admin/modules", "/admin/ban-submissions", "/admin/heartbeat-lookup",
             "/admin/userapps", "/admin/users", "/admin/ip-query-comments", "/admin/moderation-queue",
             "/admin/comment-policy", "/admin/content-moderation", "/admin/ai-moderation",
-            "/admin/btn/client-features", "/admin/btn/auto-accounts"
+            "/admin/btn/client-features"
     );
     private static final String[] MODERATOR_MODULES = {
             "/api/admin/dashboard", "/api/admin/rules", "/api/admin/ban-ranking", "/api/ui/ban-ladder",
             "/api/admin/ip-tags", "/api/admin/geoip-permissive", "/api/admin/geoip-city-blacklist",
             "/api/admin/modules", "/api/admin/ban-submissions", "/api/admin/heartbeat-lookup",
             "/api/admin/userapps", "/api/admin/ip-query-comments", "/api/admin/ai-moderation",
-            "/api/admin/content-moderation", "/api/admin/client-features", "/api/admin/client-discovery",
-            "/api/admin/btn/groups/auto-accounts"
+            "/api/admin/content-moderation", "/api/admin/client-features", "/api/admin/client-discovery"
     };
     private AdminPolicy() {
     }
