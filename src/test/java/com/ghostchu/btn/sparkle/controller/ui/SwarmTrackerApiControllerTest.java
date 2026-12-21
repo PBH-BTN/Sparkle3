@@ -1,5 +1,6 @@
 package com.ghostchu.btn.sparkle.controller.ui;
 
+import com.ghostchu.btn.sparkle.service.IpTagService;
 import com.ghostchu.btn.sparkle.controller.ui.swarmtracker.SwarmTrackerApiController;
 import com.ghostchu.btn.sparkle.service.ISwarmTrackerService;
 import com.ghostchu.btn.sparkle.service.ITorrentService;
@@ -19,6 +20,7 @@ class SwarmTrackerApiControllerTest {
     void unknownInfoHashReturnsAnEmptyResultWithoutSearchingAllTorrents() throws Exception {
         var tracker = mock(ISwarmTrackerService.class);
         var controller = new SwarmTrackerApiController();
+        ReflectionTestUtils.setField(controller, "ipTags", mock(IpTagService.class));
         ReflectionTestUtils.setField(controller, "swarmTrackerService", tracker);
         ReflectionTestUtils.setField(controller, "torrentService", mock(ITorrentService.class));
 

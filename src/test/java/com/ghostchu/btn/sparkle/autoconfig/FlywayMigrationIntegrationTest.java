@@ -1980,11 +1980,12 @@ class FlywayMigrationIntegrationTest {
                 .locations("classpath:db/migration").validateOnMigrate(true).load();
         latest.migrate();
         latest.validate();
-        assertEquals("105", latest.info().current().getVersion().getVersion());
+        assertEquals("106", latest.info().current().getVersion().getVersion());
         try (var connection = connect(url, username, password);
              var statement = connection.createStatement()) {
             try (var result = statement.executeQuery("""
                     SELECT to_regclass('public.geoip_permissive_entries') IS NOT NULL
+                      AND to_regclass('public.ip_tag_members_subnet_idx') IS NOT NULL
                       AND (SELECT count(*) FROM information_schema.columns
                           WHERE table_schema = 'public' AND table_name = 'rules' AND column_name IN ('starts_at', 'ends_at')
                             AND is_nullable = 'YES' AND data_type = 'timestamp with time zone') = 2

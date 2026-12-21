@@ -46,6 +46,7 @@ public final class BanRankingModels {
                        @Schema(description = "Served from cache") boolean cached,
                        @Schema(description = "First 100 networks per family in global order") List<Row> leaders,
                        @Schema(description = "Current page") List<Row> records,
+                       @Schema(description = "Live tags covering entire ranked networks") java.util.Map<String, List<IpTagModels.IpTag>> ipTags,
                        @Schema(description = "Page number") int current,
                        @Schema(description = "Page size") int size,
                        @Schema(description = "Network count") int total,

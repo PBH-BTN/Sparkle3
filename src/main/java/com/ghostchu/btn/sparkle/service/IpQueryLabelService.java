@@ -15,6 +15,7 @@ import java.util.Objects;
 @Service
 @RequiredArgsConstructor
 public class IpQueryLabelService {
+    private final IpTagService ipTags;
     private final RulePreviewService rulePreview;
     private final UserAppsHeartbeatMapper heartbeats;
     private final UserPublicProfileService profiles;
@@ -39,6 +40,10 @@ public class IpQueryLabelService {
             String nickname = network.isMultiple() ? null : profiles.publicNickname(user);
             labels.add(new Label("btn_user", null, nickname));
         }
+        String address = network.toCanonicalString();
+        for (var tag : ipTags.lookup(List.of(address)).getOrDefault(address, List.of())) {
+            labels.add(new Label("ip_tag", null, tag.name(), tag.color()));
+        }
         return List.copyOf(labels);
     }
 
@@ -49,15 +54,21 @@ public class IpQueryLabelService {
 
     public record Label(
             @Schema(description = "Kind of matching rule or BTN membership label.",
-                    allowableValues = {"ip_denylist", "ip_allowlist", "ip_permissivelist", "btn_user", "btn_bypass"}) String type,
+                    allowableValues = {"ip_denylist", "ip_allowlist", "ip_permissivelist", "btn_user", "btn_bypass", "ip_tag"}) String type,
             @Schema(description = "Rule source key, such as manual, overdownload or btn-bypass. Null when the label has no rule source.",
                     nullable = true) String source,
             @Schema(description = "Rule category or publicly visible BTN account nickname. Null when unnamed or hidden.",
-                    nullable = true) String name
+                    nullable = true) String name,
+            @Schema(description = "RGB hex color for IP tags", nullable = true) String color
     ) {
+        public Label(String type, String source, String name) {
+            this(type, source, name, null);
+        }
+
         @JsonIgnore
         public String text() {
             return switch (type) {
+                case "ip_tag" -> name;
                 case "btn_bypass" -> "BTN Bypass";
                 case "btn_user" -> name == null || name.isBlank() ? "BTN用户" : "BTN用户->" + name;
                 default -> (switch (type) {

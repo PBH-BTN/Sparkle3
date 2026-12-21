@@ -1,5 +1,6 @@
 package com.ghostchu.btn.sparkle.controller.ui;
 
+import com.ghostchu.btn.sparkle.service.IpTagService;
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.ghostchu.btn.sparkle.controller.ui.banhistory.BanHistoryApiController;
@@ -49,6 +50,7 @@ class BanHistoryApiControllerTest {
         var service = new BanHistoryServiceImpl();
         ReflectionTestUtils.setField(service, "baseMapper", mapper);
         var controller = new BanHistoryApiController();
+        ReflectionTestUtils.setField(controller, "ipTags", mock(IpTagService.class));
         ReflectionTestUtils.setField(controller, "banHistoryService", service);
         var mvc = MockMvcBuilders.standaloneSetup(controller).build();
 
@@ -66,6 +68,7 @@ class BanHistoryApiControllerTest {
         var service = new BanHistoryServiceImpl();
         ReflectionTestUtils.setField(service, "baseMapper", mapper);
         var controller = new BanHistoryApiController();
+        ReflectionTestUtils.setField(controller, "ipTags", mock(IpTagService.class));
         ReflectionTestUtils.setField(controller, "banHistoryService", service);
         var mvc = MockMvcBuilders.standaloneSetup(controller)
                 .setControllerAdvice(new GlobalExceptionHandler()).build();

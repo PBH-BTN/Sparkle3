@@ -78,7 +78,7 @@ final class OpenApiHttpConventions {
             }
         }
         if (path.startsWith("/api/admin/") || path.startsWith("/debug/")) {
-            String policyPath = path.equals("/api/admin/ban-ranking/rules/{id}") ? path.replace("{id}", "1") : path;
+            String policyPath = (path.equals("/api/admin/ban-ranking/rules/{id}") || path.equals("/api/admin/ip-tags/{id}/members")) ? path.replace("{id}", "1") : path;
             String access = AdminPolicy.canAccessModeratorModule(method.name(), policyPath) ? "an administrator or moderator" : "an administrator";
             String note = "Requires " + access + ".";
             String description = operation.getDescription();

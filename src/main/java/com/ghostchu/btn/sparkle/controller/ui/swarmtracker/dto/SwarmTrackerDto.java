@@ -1,5 +1,6 @@
 package com.ghostchu.btn.sparkle.controller.ui.swarmtracker.dto;
 
+import com.ghostchu.btn.sparkle.controller.admin.dto.IpTagModels.IpTag;
 import io.swagger.v3.oas.annotations.media.Schema;
 import java.io.Serializable;
 import java.time.OffsetDateTime;
@@ -23,6 +24,9 @@ public class SwarmTrackerDto implements Serializable {
     private Object torrentId;
     @Schema(description = "Peer Ip.")
     private String peerIp;
+
+    @Schema(description = "Tags covering this peer address")
+    private java.util.List<IpTag> ipTags;
     @Schema(description = "Location, autonomous system and network data at observation time.",
             types = {"object", "null"}, schemaResolution = Schema.SchemaResolution.INLINE)
     private IPGeoData peerGeoip;

@@ -1,5 +1,6 @@
 package com.ghostchu.btn.sparkle.controller.ui.banhistory;
 
+import com.ghostchu.btn.sparkle.service.IpTagService;
 import com.ghostchu.btn.sparkle.service.audit.AuditWrite;
 import com.baomidou.mybatisplus.core.metadata.IPage;
 import com.ghostchu.btn.sparkle.controller.ui.banhistory.dto.BanHistoryQueryDto;
@@ -31,6 +32,9 @@ import static com.ghostchu.btn.sparkle.controller.admin.dto.OperationAuditModels
 @Tag(name = "Ban history")
 @RequestMapping("/api/banhistory")
 public class BanHistoryApiController {
+
+    @Autowired
+    private IpTagService ipTags;
 
     @Autowired
     private IBanHistoryService banHistoryService;
@@ -75,6 +79,10 @@ public class BanHistoryApiController {
                         geoIpHydrationService == null ? null : geoIpHydrationService.hydrate(record.getPeerGeoip(), record.getPeerIp())
                 ))
                 .toList();
+        if (!records.isEmpty()) {
+            var tags = ipTags.lookup(records.stream().map(BanHistoryResponseDto::getPeerIp).toList());
+            records.forEach(record -> record.setIpTags(tags.getOrDefault(record.getPeerIp(), List.of())));
+        }
         
         return new BanHistoryPageResponse(
                 records,

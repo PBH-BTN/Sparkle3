@@ -1,5 +1,6 @@
 package com.ghostchu.btn.sparkle.service.impl;
 
+import com.ghostchu.btn.sparkle.service.IpTagService;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.ghostchu.btn.sparkle.controller.admin.dto.BanRankingModels.*;
 import com.ghostchu.btn.sparkle.mapper.BanHistoryMapper;
@@ -25,7 +26,7 @@ class BanRankingServiceTest {
     private final BanHistoryMapper mapper = mock(BanHistoryMapper.class);
     private final RedisTemplate<String, String> redis = mock(RedisTemplate.class);
     private final TransactionTemplate tx = mock(TransactionTemplate.class);
-    private final BanRankingService service = new BanRankingService(mapper, null, redis, new ObjectMapper(), tx);
+    private final BanRankingService service = new BanRankingService(mapper, null, redis, new ObjectMapper(), tx, mock(IpTagService.class));
 
     private Filters modules(String... names) {
         return new Filters(null, null, null, null, null, null, null, List.of(names), null, null, null);

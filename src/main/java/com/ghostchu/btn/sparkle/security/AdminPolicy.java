@@ -78,14 +78,16 @@ public final class AdminPolicy {
         }
         if (read) {
             return switch (path) {
-                case "/api/admin/tasks", "/api/admin/modules", "/api/admin/github-sync", "/api/admin/userapps",
+                case "/api/admin/ip-tags", "/api/admin/tasks", "/api/admin/modules", "/api/admin/github-sync", "/api/admin/userapps",
                      "/api/admin/users/moderation", "/api/admin/ai-moderation/queue", "/api/admin/ban-submissions",
                      "/api/admin/ban-submissions/ranking", "/api/admin/ip-query-comments" -> true;
                 default -> PATHS.match("/api/admin/ip-query-comments/{id}", path);
             };
         }
         return switch (method) {
-            case "POST" -> path.equals("/api/admin/ban-ranking/rules")
+            case "POST" -> path.equals("/api/admin/ip-tags")
+                    || PATHS.match("/api/admin/ip-tags/{id:[0-9]+}/members", path)
+                    || path.equals("/api/admin/ban-ranking/rules")
                     || path.equals("/api/admin/ban-ranking/rules/coverage")
                     || PATHS.match("/api/admin/ban-ranking/rules/{id:[0-9]+}", path)
                     || path.equals("/api/admin/github-sync/run")

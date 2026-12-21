@@ -20,8 +20,20 @@ class IpQueryLabelServiceTest {
     private final UserAppsHeartbeatMapper heartbeats = mock(UserAppsHeartbeatMapper.class);
     private final UserPrivacyService privacy = mock(UserPrivacyService.class);
     private final UserPublicProfileService profiles = new UserPublicProfileService(null, null, privacy);
-    private final IpQueryLabelService service = new IpQueryLabelService(rules, heartbeats, profiles);
+    private final IpTagService tags = mock(IpTagService.class);
+    private final IpQueryLabelService service = new IpQueryLabelService(tags, rules, heartbeats, profiles);
     private final OffsetDateTime since = OffsetDateTime.now();
+
+    @Test
+    void customTagsRetainColorAndLegacyText() {
+        var address = new IPAddressString("203.0.113.7").getAddress();
+        var tag = new com.ghostchu.btn.sparkle.controller.admin.dto.IpTagModels.IpTag("Example", "#abcdef");
+        when(tags.lookup(List.of("203.0.113.7"))).thenReturn(java.util.Map.of("203.0.113.7", List.of(tag)));
+        var label = service.labels(address, since).getFirst();
+        assertEquals("ip_tag", label.type());
+        assertEquals("#abcdef", label.color());
+        assertEquals("Example", label.text());
+    }
 
     @Test
     void matchesAllRuleSourcesAndAddsSeparateBypassLabel() {

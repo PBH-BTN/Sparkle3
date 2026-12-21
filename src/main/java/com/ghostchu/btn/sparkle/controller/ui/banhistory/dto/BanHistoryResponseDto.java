@@ -1,5 +1,6 @@
 package com.ghostchu.btn.sparkle.controller.ui.banhistory.dto;
 
+import com.ghostchu.btn.sparkle.controller.admin.dto.IpTagModels.IpTag;
 import com.ghostchu.btn.sparkle.entity.BanHistory;
 import com.ghostchu.btn.sparkle.util.ipdb.IPGeoData;
 import io.swagger.v3.oas.annotations.media.Schema;
@@ -29,6 +30,9 @@ public class BanHistoryResponseDto {
     @Schema(description = "IPv4 or IPv6 address of the banned peer.",
             implementation = String.class, nullable = true, example = "192.0.2.42")
     private String peerIp;
+
+    @Schema(description = "Tags covering this peer address")
+    private java.util.List<IpTag> ipTags;
     @Schema(description = "Port reported for the peer connection.")
     private Integer peerPort;
     @Schema(description = "BitTorrent peer ID.", nullable = true)

@@ -1,5 +1,6 @@
 package com.ghostchu.btn.sparkle.controller.ui.swarmtracker;
 
+import com.ghostchu.btn.sparkle.service.IpTagService;
 import com.ghostchu.btn.sparkle.service.audit.AuditWrite;
 import com.baomidou.mybatisplus.core.metadata.IPage;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
@@ -34,6 +35,9 @@ import static com.ghostchu.btn.sparkle.controller.admin.dto.OperationAuditModels
 @Tag(name = "Swarm Tracker")
 @RequestMapping("/api/swarmtracker")
 public class SwarmTrackerApiController {
+
+    @Autowired
+    private IpTagService ipTags;
 
     @Autowired
     private ISwarmTrackerService swarmTrackerService;
@@ -102,6 +106,10 @@ public class SwarmTrackerApiController {
                         geoIpHydrationService == null ? null : geoIpHydrationService.hydrate(record.getPeerGeoip(), record.getPeerIp())
                 ))
                 .toList();
+        if (!records.isEmpty()) {
+            var tags = ipTags.lookup(records.stream().map(SwarmTrackerDto::getPeerIp).toList());
+            records.forEach(record -> record.setIpTags(tags.getOrDefault(record.getPeerIp(), List.of())));
+        }
 
         return new SwarmTrackerPageResponse(
                 records,

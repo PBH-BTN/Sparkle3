@@ -1,5 +1,6 @@
 package com.ghostchu.btn.sparkle.service.impl;
 
+import com.ghostchu.btn.sparkle.service.IpTagService;
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -38,6 +39,7 @@ public class BanRankingService {
             "com.ghostchu.peerbanhelper.module.impl.rule.ProgressCheatBlocker",
             "com.ghostchu.peerbanhelper.module.impl.rule.MultiDialingBlocker");
     private final Striped<Lock> locks = Striped.lock(128);
+    private final IpTagService ipTags;
     private final BanHistoryMapper mapper;
     private final PeerGeoIpHydrationService hydration;
     private final RedisTemplate<String, String> redis;
@@ -46,7 +48,8 @@ public class BanRankingService {
 
     public BanRankingService(BanHistoryMapper mapper, PeerGeoIpHydrationService hydration,
                              @Qualifier("stringStringRedisTemplate") RedisTemplate<String, String> redis,
-                             ObjectMapper json, TransactionTemplate transaction) {
+                             ObjectMapper json, TransactionTemplate transaction, IpTagService ipTags) {
+        this.ipTags = ipTags;
         this.mapper = mapper;
         this.hydration = hydration;
         this.redis = redis;
@@ -161,8 +164,10 @@ public class BanRankingService {
         int total = snapshot.ipv4() + snapshot.ipv6();
         String leaders = redis.opsForValue().get(PREFIX_KEY + snapshot.id() + ":leaders");
         if (leaders == null) throw new ResponseStatusException(HttpStatus.GONE);
-        return new Page(snapshot, cached, Arrays.asList(decode(leaders, Row[].class)),
-                rows(snapshot, (page - 1L) * size, size), page, size, total, Math.ceilDiv(total, size));
+        var top = Arrays.asList(decode(leaders, Row[].class));
+        var records = rows(snapshot, (page - 1L) * size, size);
+        var tags = ipTags.lookup(java.util.stream.Stream.concat(top.stream(), records.stream()).map(Row::network).toList());
+        return new Page(snapshot, cached, top, records, tags, page, size, total, Math.ceilDiv(total, size));
     }
 
     public List<Row> rows(Snapshot snapshot, long offset, int size) {
