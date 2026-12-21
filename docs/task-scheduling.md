@@ -229,6 +229,8 @@ runners.put("example-sync", exampleSyncService::runScheduled);
 
 IP 打标订阅使用模块 `ip-tag-subscriptions`，默认启用，Cron 为 `0 0 * * * *`。在「BTN → IP 打标」添加来源后，可从页面跳转到任务中心立即执行或调整计划。任务按来源分页读取，在事务外下载，每个来源独立提交。无来源时跳过，任一来源失败则该轮标记失败，其余来源继续处理。停用任务保留已导入的地址。格式和上限见 README 的「手动规则有效期与 IP 打标」。
 
+「更新单个 IP 标签」为事件任务 `ip-tag-refresh`。管理员保存带订阅的标签或点击「立即更新」后，事务提交才触发该标签的异步更新。该入口独立于全量定时计划的启停。同一实例内同一标签运行中收到的请求会合并为下一轮，同一来源的定时和按需下载串行执行。
+
 心跳来源 IP 扫描使用模块 `btn-heartbeat-ip-scan`。计划默认启用，配置项为
 `sparkle.analyse.btn-heartbeat-ip-scan.enabled` 和 `sparkle.analyse.btn-heartbeat-ip-scan.schedule`，
 默认 Cron 为 `0 */5 * * * *`。自动封禁关闭且没有启用带收件人的预警时，扫描会跳过。
