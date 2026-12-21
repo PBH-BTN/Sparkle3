@@ -21,7 +21,7 @@ public class PeerIdParser {
     public record ParsedPeerId(String peerId, int major, int minor, int patch, int hotpatch,
                                String format, String code) {}
 
-    private final Map<String, Map<String, String>> formats = new HashMap<>();
+    private final Map<String, Map<String, Rule>> formats = new HashMap<>();
     private final Map<String, Rule> requirements = new HashMap<>();
     private final List<Rule> simple;
     private final List<Rule> overrides;
@@ -34,7 +34,7 @@ public class PeerIdParser {
             if (rule.matchAll()) {
                 groups.computeIfAbsent(new Group(rule.client(), rule.group()), ignored -> new ArrayList<>()).add(rule);
             } else {
-                formats.computeIfAbsent(rule.mode(), ignored -> new HashMap<>()).put(rule.feature(), rule.client());
+                formats.computeIfAbsent(rule.mode(), ignored -> new HashMap<>()).put(rule.feature(), rule);
             }
             requirements.put(rule.client(), rule);
         }
@@ -60,32 +60,44 @@ public class PeerIdParser {
         return name != null && name.toLowerCase(Locale.ROOT).contains(part.toLowerCase(Locale.ROOT));
     }
 
+    /**
+     * Collects the best match across every stage. A higher priority wins; on equal priority the
+     * earlier stage (combinations, prefix/name, simple, protocol format) keeps the result.
+     */
     public String classify(String peer, String name, ParsedPeerId parsed) {
-        outer:
+        Rule best = null;
         for (var group : combinations) {
-            for (var rule : group) {
-                if (!matches(rule, peer, name, parsed)) continue outer;
+            if (group.stream().allMatch(rule -> matches(rule, peer, name, parsed)) && outranks(group.getFirst(), best)) {
+                best = group.getFirst();
             }
-            return group.getFirst().client();
         }
         for (Rule rule : overrides) {
-            if (matches(rule, peer, name, parsed)) return rule.client();
+            if (outranks(rule, best) && matches(rule, peer, name, parsed)) best = rule;
         }
-        if (parsed == null) return null;
-        if (parsed.format().equals("SIMPLE")) {
-            for (var rule : simple) {
-                if (!rule.matchAll() && parsed.code().contains(rule.feature())) return rule.client();
+        if (parsed != null) {
+            Rule found = null;
+            if (parsed.format().equals("SIMPLE")) {
+                for (var rule : simple) {
+                    if (!rule.matchAll() && parsed.code().contains(rule.feature())) {
+                        found = rule;
+                        break;
+                    }
+                }
+            } else {
+                var codes = formats.getOrDefault(parsed.format(), Map.of());
+                found = codes.get(parsed.code());
+                if (found == null && parsed.format().equals("AZ") && parsed.peerId().length() > 4) {
+                    found = codes.get(parsed.peerId().substring(1, 4));
+                }
             }
-            return null;
+            if (found != null && outranks(found, best)) best = found;
         }
-        var codes = formats.getOrDefault(parsed.format(), Map.of());
-        String client = codes.get(parsed.code());
-        if (client == null && parsed.format().equals("AZ") && parsed.peerId().length() > 4) {
-            client = codes.get(parsed.peerId().substring(1, 4));
-        }
-        return client;
+        return best == null ? null : best.client();
     }
 
+    private static boolean outranks(Rule candidate, Rule current) {
+        return current == null || candidate.priority() > current.priority();
+    }
     public boolean suspicious(String client, String peer, String name) {
         Rule rule = requirements.get(client);
         if (rule == null) return false;

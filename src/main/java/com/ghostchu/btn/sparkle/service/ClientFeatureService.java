@@ -72,7 +72,8 @@ public class ClientFeatureService {
         for (var rule : input.rules()) {
             if (rule == null || rule.mode() == null || !valid(rule.client(), 100) || rule.client().isEmpty()
                     || !valid(rule.requiredName(), 100) || !valid(rule.requiredPeer(), 20)
-                    || !valid(rule.feature(), 100) || rule.feature().isEmpty()) throw invalid();
+                    || !valid(rule.feature(), 100) || rule.feature().isEmpty()
+                    || rule.priority() < 0 || rule.priority() > 9999) throw invalid();
             String key = rule.feature();
             boolean supported = switch (rule.mode()) {
                 case "AZ" -> key.matches("[a-zA-Z0-9]{2,3}");
@@ -92,7 +93,8 @@ public class ClientFeatureService {
                     || (!rule.matchAll() && !singles.add(feature))) throw invalid();
             Rule prior = clients.put(rule.client(), rule);
             if (prior != null && (!prior.requiredName().equals(rule.requiredName())
-                    || !prior.requiredPeer().equals(rule.requiredPeer()))) throw invalid();
+                    || !prior.requiredPeer().equals(rule.requiredPeer())
+                    || prior.priority() != rule.priority())) throw invalid();
         }
         var combinations = new HashSet<Set<String>>();
         for (var entry : conditions.entrySet()) {

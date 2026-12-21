@@ -36,8 +36,8 @@ class ClientFeatureServiceTest {
 
     @Test
     void missingAnySharedRequirementWarnsWithoutChangingType() {
-        var parser = new PeerIdParser(List.of(new Rule("PREFIX", "-KT", "KTorrent", "-KT", "KTorrent", 0, false),
-                new Rule("NAME", "ktorrent", "KTorrent", "-KT", "KTorrent", 0, false)));
+        var parser = new PeerIdParser(List.of(new Rule("PREFIX", "-KT", "KTorrent", "-KT", "KTorrent", 0, false, 0),
+                new Rule("NAME", "ktorrent", "KTorrent", "-KT", "KTorrent", 0, false, 0)));
         assertEquals("KTorrent", parser.classify("-KT1234-", null, null));
         assertEquals("KTorrent", parser.classify(null, "KTorrent 5", null));
         assertTrue(parser.suspicious("KTorrent", "-KT1234-", null));
@@ -49,13 +49,13 @@ class ClientFeatureServiceTest {
     @Test
     void combinationsRequireEveryConditionAndGroupsAreAlternatives() throws Exception {
         var rules = List.of(
-                new Rule("AZ", "KT", "Base", "", "", 0, false),
-                new Rule("AZ", "KT", "Variant", "", "verified", 0, true),
-                new Rule("NAME", "custom", "Variant", "", "verified", 0, true),
-                new Rule("PREFIX", "-XX", "Variant", "", "verified", 1, true),
-                new Rule("NAME", "other", "Variant", "", "verified", 1, true),
-                new Rule("PREFIX", "-YY", "Variant", "", "verified", 2, false),
-                new Rule("NAME", "alternative", "Variant", "", "verified", 2, false));
+                new Rule("AZ", "KT", "Base", "", "", 0, false, 0),
+                new Rule("AZ", "KT", "Variant", "", "verified", 0, true, 0),
+                new Rule("NAME", "custom", "Variant", "", "verified", 0, true, 0),
+                new Rule("PREFIX", "-XX", "Variant", "", "verified", 1, true, 0),
+                new Rule("NAME", "other", "Variant", "", "verified", 1, true, 0),
+                new Rule("PREFIX", "-YY", "Variant", "", "verified", 2, false, 0),
+                new Rule("NAME", "alternative", "Variant", "", "verified", 2, false, 0));
         ClientFeatureService.validate(new Rules(1, rules));
         var parser = new PeerIdParser(rules);
         var kt = parser.parse("-KT1234-");
@@ -71,10 +71,34 @@ class ClientFeatureServiceTest {
     @Test
     void combinationCanCheckTwoFragmentsOfTheSamePeerId() {
         var parser = new PeerIdParser(List.of(
-                new Rule("SIMPLE", "token1", "Custom", "", "", 0, true),
-                new Rule("SIMPLE", "token2", "Custom", "", "", 0, true)));
+                new Rule("SIMPLE", "token1", "Custom", "", "", 0, true, 0),
+                new Rule("SIMPLE", "token2", "Custom", "", "", 0, true, 0)));
         assertNull(parser.classify("token1", null, parser.parse("token1")));
         assertEquals("Custom", parser.classify("token1", null, parser.parse("token1token2")));
+    }
+
+    @Test
+    void highestPriorityMatchWinsAndTiesKeepBuiltInOrder() throws Exception {
+        var rules = List.of(
+                new Rule("AZ", "KT", "Format", "", "", 0, false, 0),
+                new Rule("NAME", "kt", "Name", "", "", 0, false, 0),
+                new Rule("PREFIX", "-KT", "Prefix", "", "", 0, false, 5),
+                new Rule("PREFIX", "-KT1", "Late", "", "", 0, false, 9));
+        ClientFeatureService.validate(new Rules(1, rules));
+        var parser = new PeerIdParser(rules);
+        var kt = parser.parse("-KT1234-");
+        assertEquals("Late", parser.classify("-KT1234-", "kt", kt));
+        assertEquals("Prefix", parser.classify("-KT9999-", "kt", parser.parse("-KT9999-")));
+        assertEquals("Name", parser.classify(null, "kt", null));
+        var tied = new PeerIdParser(List.of(
+                new Rule("AZ", "KT", "Format", "", "", 0, false, 3),
+                new Rule("NAME", "kt", "Name", "", "", 0, false, 3)));
+        assertEquals("Name", tied.classify("-KT1234-", "kt", kt));
+        assertThrows(BusinessException.class, () -> ClientFeatureService.validate(new Rules(1, List.of(
+                new Rule("AZ", "KT", "Same", "", "", 0, false, 1),
+                new Rule("AZ", "TR", "Same", "", "", 1, false, 2)))));
+        assertThrows(BusinessException.class, () -> ClientFeatureService.validate(new Rules(1, List.of(
+                new Rule("AZ", "KT", "Out", "", "", 0, false, 10000)))));
     }
 
     @Test
@@ -82,7 +106,7 @@ class ClientFeatureServiceTest {
         var mapper = mock(ClientFeatureMapper.class);
         var json = new ObjectMapper();
         var service = new ClientFeatureService(mapper, json);
-        var rule = new Rule("AZ", "KT", "KTorrent", "", "", 0, false);
+        var rule = new Rule("AZ", "KT", "KTorrent", "", "", 0, false, 0);
         var first = new Rules(1, List.of(rule));
         var second = new Rules(2, List.of());
         when(mapper.snapshot()).thenReturn(json.writeValueAsString(first), json.writeValueAsString(second));
