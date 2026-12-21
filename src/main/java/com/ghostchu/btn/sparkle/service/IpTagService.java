@@ -17,7 +17,6 @@ import static org.springframework.http.HttpStatus.*;
 @Service
 @RequiredArgsConstructor
 public class IpTagService {
-    private static final int LIMIT = 50_000;
     private static final Pattern PREFIX = Pattern.compile("0|[1-9][0-9]{0,2}");
     private static final Pattern COLOR = Pattern.compile("#[a-fA-F0-9]{6}");
     private final IpTagMapper mapper;
@@ -122,7 +121,6 @@ public class IpTagService {
         if (values.isEmpty()) throw new ResponseStatusException(BAD_REQUEST);
         if (mapper.lockForAppend(id) == 0) throw new ResponseStatusException(NOT_FOUND);
         insert(id, values);
-        if (mapper.size(id) > LIMIT) throw new ResponseStatusException(BAD_REQUEST);
         mapper.updateStats(id, true);
     }
 
@@ -133,7 +131,7 @@ public class IpTagService {
     }
 
     private List<String> validate(List<String> networks) {
-        if (networks == null || networks.size() > LIMIT) throw new ResponseStatusException(BAD_REQUEST);
+        if (networks == null) throw new ResponseStatusException(BAD_REQUEST);
         var values = new LinkedHashSet<String>();
         for (String input : networks) {
             String value = Objects.toString(input, "").strip();

@@ -34,7 +34,6 @@ import java.util.List;
 @RequiredArgsConstructor
 public class IpTagSubscriptions {
     static final String MODULE = "ip-tag-subscriptions";
-    private static final int MAX_BYTES = 4 * 1024 * 1024;
     private static final IPAddressStringParameters PARSE_PARAMS = new IPAddressStringParameters.Builder()
             .getIPv4AddressParametersBuilder()
             .allowLeadingZeros(true)
@@ -46,7 +45,8 @@ public class IpTagSubscriptions {
     private final IpTagService tags;
     private final OkHttpClient client = new OkHttpClient.Builder()
             .proxy(Proxy.NO_PROXY)
-            .followRedirects(false)
+            .followRedirects(true)
+            .followSslRedirects(true)
             .connectTimeout(Duration.ofSeconds(5))
             .readTimeout(Duration.ofSeconds(10))
             .callTimeout(Duration.ofSeconds(30))
@@ -113,7 +113,7 @@ public class IpTagSubscriptions {
                 tags.replaceSource(source.id(), download(source.url()));
             } catch (IOException | RuntimeException ex) {
                 failed++;
-                log.warn("IP tag subscription {} refresh failed ({})", source.id(), ex.getClass().getSimpleName());
+                log.warn("IP tag subscription {} refresh failed ({}: {})", source.id(), ex.getClass().getSimpleName(), ex.getMessage());
             } finally {
                 lock.unlock();
             }
@@ -129,19 +129,14 @@ public class IpTagSubscriptions {
 
     static List<String> read(Response response) throws IOException {
         if (response.code() != 200) throw new IOException("Unexpected HTTP status");
-        byte[] bytes = response.body().byteStream().readNBytes(MAX_BYTES + 1);
-        if (bytes.length == 0 || bytes.length > MAX_BYTES) throw new IOException("Invalid subscription size");
+        byte[] bytes = response.body().bytes();
+        if (bytes.length == 0) throw new IOException("Empty subscription");
         List<String> result = new ArrayList<>();
         for (String rawLine : new String(bytes, StandardCharsets.UTF_8).replaceFirst("^\uFEFF", "").lines().toList()) {
             String line = rawLine.strip();
             if (line.isEmpty() || line.startsWith("#") || line.startsWith("//")) continue;
             try {
-                for (String network : parseRuleLine(line)) {
-                    result.add(network);
-                    if (result.size() >= 50_001) {
-                        return result;
-                    }
-                }
+                result.addAll(parseRuleLine(line));
             } catch (RuntimeException ex) {
                 log.debug("Unable to parse IP tag subscription rule line: {}", line, ex);
             }
