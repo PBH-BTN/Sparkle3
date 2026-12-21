@@ -2,6 +2,7 @@ package com.ghostchu.btn.sparkle.controller.ui;
 
 import com.ghostchu.btn.sparkle.controller.ui.dto.UiModels.RankingEntry;
 import com.ghostchu.btn.sparkle.controller.ui.dto.UiModels.RankingResponse;
+import com.ghostchu.btn.sparkle.controller.ui.dto.UiModels.TrafficRank;
 import com.ghostchu.btn.sparkle.controller.ui.dto.UiModels.PointsRankingEntry;
 import com.ghostchu.btn.sparkle.controller.ui.dto.UiModels.PointsRankingResponse;
 import com.ghostchu.btn.sparkle.exception.BusinessException;
@@ -41,6 +42,21 @@ public class RankingApiController {
     private final IUserSwarmStatisticsService userSwarmStatisticsService;
     private final AdminConfigService adminConfigService;
     private final UserPrivacyService privacyService;
+
+    @GetMapping("/self")
+    @Operation(summary = "Read the signed-in user's traffic rank",
+            description = "Uses the same weights and window as the personal entry on the traffic leaderboard. "
+                    + "Returns a null rank when the caller has no eligible statistics.")
+    @ApiResponse(responseCode = "200", description = "OK", useReturnTypeSchema = true)
+    @ApiResponse(responseCode = "404", description = "The instance has disabled swarm statistics.",
+            content = @Content(mediaType = "application/json", schema = @Schema(ref = "#/components/schemas/ApiError")))
+    public TrafficRank self(@AuthenticationPrincipal SparkleUserDetails userDetails) throws BusinessException {
+        if (!adminConfigService.get().swarmStatisticsEnabled()) {
+            throw new BusinessException(HttpStatus.NOT_FOUND, "Swarm statistics are disabled");
+        }
+        var ranking = userSwarmStatisticsService.getUserRanking(userDetails.getUserId());
+        return new TrafficRank(ranking == null ? null : ranking.getRank());
+    }
 
     @GetMapping
     @Operation(summary = "Read the traffic contributor leaderboard",
