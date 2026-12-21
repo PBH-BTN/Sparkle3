@@ -834,6 +834,8 @@ V78 补齐 BTN IP 查询的六个数据库配置默认值。已有配置保留�
 
 ## BTN 封禁排行榜
 
+登录用户在「封禁天梯」查看排行，导航栏控制中可调整该入口（`/ban-ladder`）。前台使用 `POST /api/ui/ban-ladder/query` 和 `POST /api/ui/ban-ladder/export/{id}`，与后台共享查询条件、快照和导出格式。
+
 管理员在「BTN → 封禁排行榜」查看最近 24 小时的封禁记录。按记录发生时间统计，起点包含、终点不包含。先应用前台封禁记录的筛选条件，再按 IPv4 /24、IPv6 /56 分组。每条记录计一次，次数相同按网段排序。GeoIP 取出现最多的已知国家与城市代码组合，再选其中最常见的 GeoIP 信息，隐藏主机地址。
 
 - `POST /api/admin/ban-ranking/query` 接收 filters、refresh、page、size。省略 filters.modules 时默认选择 com.ghostchu.peerbanhelper.module.impl.rule.ProgressCheatBlocker 和 com.ghostchu.peerbanhelper.module.impl.rule.MultiDialingBlocker，空数组表示全部。前台封禁记录接口也支持 modules 数组，多个模块满足其一即可，原 moduleName 参数仍可用。
@@ -842,12 +844,23 @@ V78 补齐 BTN IP 查询的六个数据库配置默认值。已有配置保留�
 
 ### 从封禁排行榜添加手动规则
 
-管理员可在图表或明细表点击「快速添加到手动规则」，也可勾选多个网段（最多 500 个），追加到已有 IP 黑名单或新建一条 IP 黑名单。确认前可核对所有网段。追加会锁定目标规则，保留已有内容，跳过目标规则已覆盖的网段。勾选范围在同一快照的图表和表格间共享，重新查询时清空。
+管理员和协管可在图表或明细表点击「快速添加到手动规则」，也可勾选多个网段（最多 500 个），追加到已有 IP 黑名单或新建一条 IP 黑名单。确认前可核对所有网段。追加会锁定目标规则，保留已有内容，跳过目标规则已覆盖的网段。勾选范围在同一快照的图表和表格间共享，重新查询时清空。
 
 「已封禁」表示某条手动或动态 IP 黑名单条目完整覆盖该网段。悬停可查看命中的规则。只封禁其中部分 IP 不会标记整个网段。规则状态在查询、翻页和保存后单独读取，不使用排行榜的 15 分钟缓存。
 
 - `POST /api/admin/ban-ranking/rules/coverage` 接收 networks 数组，返回可选的手动 IP 黑名单和匹配规则来源。
-- `POST /api/admin/ban-ranking/rules` 接收 category 和 networks，创建手动 IP 黑名单。
+- `POST /api/admin/ban-ranking/rules` 接收 category、networks 和可选的 startsAt、endsAt，创建手动 IP 黑名单。
 - `POST /api/admin/ban-ranking/rules/{id}` 接收 networks，追加到指定 IP 黑名单。写接口返回规则 ID 和新增条数，仅接受 IPv4 /24 和 IPv6 /56 的网络地址。
 
 手动 IP 黑名单和宽容列表的预览及 PBH 下发文本均在每个 IP 或 CIDR 的上一行输出对应的分类注释，原规则正文保持不变。
+
+### 手动规则有效期与 IP 打标
+
+V105 为手动规则添加可空的开始与结束时间，旧规则保持永久生效。接口用带时区偏移的 ISO 8601 时间，界面按本地时间编辑。开始时间包含在有效期内，结束时间不包含。留空分别表示立即开始、永不过期。追加地址沿用目标规则的有效期。过期规则保留在管理页，不再参与下发、预览和命中判断。
+
+V106 新建标签、成员表和网络地址 GiST 索引，无需回填历史记录。两次迁移均由 Flyway 自动执行，V105 需要短暂锁定规则表，建议在低峰升级。
+
+- 管理员可在「BTN → IP 打标」维护名称、颜色和地址。每个标签最多 50,000 个 IPv4、IPv6 地址或 CIDR，每行一项。主机位自动清零，相同网络去重。同一标签通过多条地址命中也只显示一次。
+- 管理员和协管可在封禁天梯、封禁记录和种群检视快速打标。排行榜选中的是网段，记录页选中的是单个 Peer 地址。仅完整覆盖所查网段的条目才命中。打标不会产生封禁。
+- `/api/admin/ip-tags` 支持 GET 分页读取摘要（page 从 1 开始，每页 100 项）、POST 新建（name、color 和 networks）及 POST /{id}/members 追加。按 ID 读取完整列表、PUT 替换和 DELETE 删除仅供管理员使用。替换时在正文中传 revision，删除时作为查询参数传入。版本冲突或名称重复返回 409。
+- IP 查询及 BTN 查询接口的 labels 包含标签名，label_details 新增 type 为 ip_tag 的条目，包含 name 和 color。封禁记录及种群检视在每行返回 ipTags，排行按网段返回 ipTags 映射。标签按页实时匹配，不随统计快照缓存。
