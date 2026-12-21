@@ -8,6 +8,7 @@ interface SessionState {
   authenticated: boolean
   user: SessionUser | null
   traffic: TrafficSummary | null
+  trafficRank: number | null
   navigation: NavigationItem[]
 }
 
@@ -18,6 +19,7 @@ export const useSessionStore = defineStore('session', {
     authenticated: false,
     user: null,
     traffic: null,
+    trafficRank: null,
     navigation: [],
   }),
   actions: {
@@ -39,6 +41,7 @@ export const useSessionStore = defineStore('session', {
       this.authenticated = false
       this.user = null
       this.traffic = null
+      this.trafficRank = null
       this.navigation = []
     },
   },

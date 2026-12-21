@@ -38,7 +38,7 @@ const route = useRoute()
 const router = useRouter()
 const session = useSessionStore()
 const { t, locale } = useI18n()
-const { formatBytes, formatHours } = useFormatters()
+const { formatBytes, formatHours, formatRank } = useFormatters()
 const mobileMenuOpen = ref(false)
 const unreadMessages = ref(0)
 let unreadTimer: number | undefined
@@ -90,6 +90,31 @@ const selectedKey = computed(() => {
 })
 
 const trafficWindowDays = 7
+const rankingEnabled = computed(() => !!session.traffic && session.navigation.some(item => item.id === 'builtin-ranking'))
+watch([() => session.user?.id, rankingEnabled, () => route.name === 'ranking', () => session.traffic?.refreshIntervalMinutes],
+  ([userId, enabled, onRankingPage, minutes], previous, onCleanup) => {
+    if (!enabled || userId !== previous[0]) session.trafficRank = null
+    // On the leaderboard, use the exact snapshot displayed in the personal card.
+    if (!userId || !enabled || onRankingPage) return
+    let active = true
+    async function refreshRank() {
+      try {
+        const { rank } = await uiApi.trafficRank()
+        if (active) session.trafficRank = rank
+      } catch {
+        if (active) session.trafficRank = null
+      }
+    }
+    void refreshRank()
+    const timer = window.setInterval(() => {
+      if (document.visibilityState === 'visible') void refreshRank()
+    }, Math.max(1, minutes ?? 1) * 60_000)
+    onCleanup(() => {
+      active = false
+      window.clearInterval(timer)
+    })
+  }, { immediate: true })
+
 const trafficRecords = ref<DailyTraffic[] | null>(null)
 const trafficMetrics = [
   { key: 'upload', label: 'ranking.sentSelf' },
@@ -277,6 +302,9 @@ onBeforeUnmount(() => {
       <div class="traffic-strip-inner">
         <span class="traffic-strip-title">
           {{ t('home.trafficWindow', { days: trafficWindowDays }) }}
+          <RouterLink v-if="rankingEnabled && session.trafficRank != null" class="traffic-rank" :to="{ name: 'ranking' }">
+            {{ t('ranking.rank') }} {{ formatRank(session.trafficRank, '#') }}
+          </RouterLink>
         </span>
         <span v-for="metric in trafficTotals" :key="metric.key" class="traffic-item">
           <span class="traffic-label">{{ t(metric.label) }}</span>
@@ -502,6 +530,16 @@ onBeforeUnmount(() => {
 .traffic-strip-title {
   color: rgb(var(--primary-6));
   font-weight: 600;
+}
+
+.traffic-rank {
+  margin-inline-start: 12px;
+  color: inherit;
+}
+
+.traffic-rank:hover,
+.traffic-rank:focus-visible {
+  text-decoration: underline;
 }
 
 .traffic-item {

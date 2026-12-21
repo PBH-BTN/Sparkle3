@@ -48,6 +48,7 @@ import type {
   PendingGithubRegistration,
   PublicUserProfileResponse,
   RankingResponse,
+  TrafficRank,
   RulePreviewResponse,
   SessionResponse,
   SubmissionRecord,
@@ -230,6 +231,7 @@ export const uiApi = {
       method: 'DELETE',
     }),
   ranking: () => request<RankingResponse>('/api/ui/ranking'),
+  trafficRank: () => request<TrafficRank>('/api/ui/ranking/self', {}, { notifyOnError: false }),
   pointsRanking: () => request<PointsRankingResponse>('/api/ui/ranking/points'),
   announcements: (placement: Announcement['placement'] = 'GLOBAL_TOP') =>
     request<Announcement[]>(`/api/ui/notices?placement=${encodeURIComponent(placement)}`),
