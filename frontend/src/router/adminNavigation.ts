@@ -61,7 +61,7 @@ export const adminPages: AdminPage[] = [
     'name': 'admin-dashboard',
     'label': 'admin.organization.pages.dashboard',
     'view': 'AdminDashboardView',
-    'moderator': false,
+    'moderator': true,
     'props': {}
   },
   {
@@ -81,7 +81,7 @@ export const adminPages: AdminPage[] = [
     'name': 'admin-points-timezone',
     'label': 'admin.organization.pages.points-timezone',
     'view': 'AdminBtnConfigView',
-    'moderator': true,
+    'moderator': false,
     'props': {
       'group': 'points-timezone'
     }
@@ -167,7 +167,7 @@ export const adminPages: AdminPage[] = [
     'name': 'admin-comment-policy',
     'label': 'admin.organization.pages.comment-policy',
     'view': 'AdminAiModerationView',
-    'moderator': false,
+    'moderator': true,
     'props': {
       'scope': 'comments'
     }
@@ -179,7 +179,7 @@ export const adminPages: AdminPage[] = [
     'name': 'admin-content-moderation',
     'label': 'admin.organization.pages.content-moderation',
     'view': 'AdminContentModerationView',
-    'moderator': false,
+    'moderator': true,
     'props': {}
   },
   {
@@ -189,7 +189,7 @@ export const adminPages: AdminPage[] = [
     'name': 'admin-ai-moderation',
     'label': 'admin.organization.pages.ai-moderation',
     'view': 'AdminAiModerationView',
-    'moderator': false,
+    'moderator': true,
     'props': {
       'scope': 'provider'
     }
@@ -213,7 +213,7 @@ export const adminPages: AdminPage[] = [
     'name': 'admin-communication',
     'label': 'admin.organization.pages.communication',
     'view': 'AdminBtnConfigView',
-    'moderator': true,
+    'moderator': false,
     'props': {
       'group': 'communication'
     }
@@ -225,7 +225,7 @@ export const adminPages: AdminPage[] = [
     'name': 'admin-reporting',
     'label': 'admin.organization.pages.reporting',
     'view': 'AdminBtnConfigView',
-    'moderator': true,
+    'moderator': false,
     'props': {
       'group': 'reporting'
     }
@@ -249,7 +249,7 @@ export const adminPages: AdminPage[] = [
     'name': 'admin-rule-delivery',
     'label': 'admin.organization.pages.rule-delivery',
     'view': 'AdminBtnConfigView',
-    'moderator': true,
+    'moderator': false,
     'props': {
       'group': 'rule-delivery'
     }
@@ -271,7 +271,7 @@ export const adminPages: AdminPage[] = [
     'name': 'admin-ban-ranking',
     'label': 'admin.organization.pages.ban-ranking',
     'view': 'AdminBanRankingView',
-    'moderator': false,
+    'moderator': true,
     'props': {}
   },
   {
@@ -291,7 +291,7 @@ export const adminPages: AdminPage[] = [
     'name': 'admin-ip-tags',
     'label': 'admin.organization.pages.ip-tags',
     'view': 'AdminIpTagsView',
-    'moderator': false,
+    'moderator': true,
     'props': {}
   },
   {
@@ -301,7 +301,7 @@ export const adminPages: AdminPage[] = [
     'name': 'admin-geoip-permissive',
     'label': 'admin.organization.pages.geoip-permissive',
     'view': 'AdminGeoIpPermissiveView',
-    'moderator': false,
+    'moderator': true,
     'props': {}
   },
   {
@@ -321,7 +321,7 @@ export const adminPages: AdminPage[] = [
     'name': 'admin-github-sync',
     'label': 'admin.organization.pages.github-sync',
     'view': 'AdminGithubSyncView',
-    'moderator': true,
+    'moderator': false,
     'props': {}
   },
   {
@@ -331,7 +331,7 @@ export const adminPages: AdminPage[] = [
     'name': 'admin-reporting-risk',
     'label': 'admin.organization.pages.reporting-risk',
     'view': 'AdminBtnConfigView',
-    'moderator': true,
+    'moderator': false,
     'props': {
       'group': 'reporting-risk'
     }
@@ -353,7 +353,7 @@ export const adminPages: AdminPage[] = [
     'name': 'admin-measure',
     'label': 'admin.organization.pages.measure',
     'view': 'AdminBtnConfigView',
-    'moderator': true,
+    'moderator': false,
     'props': {
       'group': 'measure'
     }
@@ -365,7 +365,7 @@ export const adminPages: AdminPage[] = [
     'name': 'admin-security',
     'label': 'admin.organization.pages.security',
     'view': 'AdminBtnConfigView',
-    'moderator': true,
+    'moderator': false,
     'props': {
       'group': 'security'
     }
@@ -377,7 +377,7 @@ export const adminPages: AdminPage[] = [
     'name': 'admin-query',
     'label': 'admin.organization.pages.query',
     'view': 'AdminBtnConfigView',
-    'moderator': true,
+    'moderator': false,
     'props': {
       'group': 'query'
     }
@@ -399,7 +399,7 @@ export const adminPages: AdminPage[] = [
     'name': 'admin-heartbeat-lookup',
     'label': 'admin.organization.pages.heartbeat-lookup',
     'view': 'AdminHeartbeatLookupView',
-    'moderator': false,
+    'moderator': true,
     'props': {}
   },
   {
@@ -421,7 +421,7 @@ export const adminPages: AdminPage[] = [
     'name': 'admin-ranking',
     'label': 'admin.organization.pages.ranking',
     'view': 'AdminBtnConfigView',
-    'moderator': true,
+    'moderator': false,
     'props': {
       'group': 'ranking'
     }
@@ -455,7 +455,7 @@ export const adminPages: AdminPage[] = [
     'name': 'admin-retention',
     'label': 'admin.organization.pages.retention',
     'view': 'AdminBtnConfigView',
-    'moderator': true,
+    'moderator': false,
     'props': {
       'group': 'retention'
     }
@@ -467,7 +467,7 @@ export const adminPages: AdminPage[] = [
     'name': 'admin-maintenance',
     'label': 'admin.organization.pages.maintenance',
     'view': 'AdminBtnConfigView',
-    'moderator': true,
+    'moderator': false,
     'props': {
       'group': 'maintenance'
     }
@@ -479,7 +479,7 @@ export const adminPages: AdminPage[] = [
     'name': 'admin-mail-identities',
     'label': 'admin.organization.pages.mail-identities',
     'view': 'AdminBtnConfigView',
-    'moderator': true,
+    'moderator': false,
     'props': {
       'group': 'mail-identities'
     }
@@ -491,7 +491,7 @@ export const adminPages: AdminPage[] = [
     'name': 'admin-announcements',
     'label': 'admin.organization.pages.announcements',
     'view': 'AdminAnnouncementsView',
-    'moderator': true,
+    'moderator': false,
     'props': {}
   },
   {
@@ -501,7 +501,7 @@ export const adminPages: AdminPage[] = [
     'name': 'admin-messages',
     'label': 'admin.organization.pages.messages',
     'view': 'AdminMessagesView',
-    'moderator': true,
+    'moderator': false,
     'props': {}
   },
   {
@@ -665,7 +665,7 @@ export const adminPages: AdminPage[] = [
     'name': 'admin-tasks',
     'label': 'admin.organization.pages.tasks',
     'view': 'AdminTaskStatusView',
-    'moderator': true,
+    'moderator': false,
     'props': {}
   },
   {
@@ -675,7 +675,7 @@ export const adminPages: AdminPage[] = [
     'name': 'admin-cache',
     'label': 'admin.organization.pages.cache',
     'view': 'AdminBtnConfigView',
-    'moderator': true,
+    'moderator': false,
     'props': {
       'group': 'cache'
     }

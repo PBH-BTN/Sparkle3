@@ -25,12 +25,11 @@ import type {
 } from '@/api/adminTypes'
 import { notifyRequestError } from '@/api/http'
 import { useFormatters } from '@/utils/format'
-import { useSessionStore } from '@/stores/session'
 
 const { t, locale } = useI18n()
 const { formatDate } = useFormatters()
-const session = useSessionStore()
-const isAdmin = computed(() => session.user?.admin === true)
+// Administrators and moderators can both manage applications.
+const isAdmin = computed(() => true)
 const records = ref<AdminApplication[]>([])
 const loading = ref(false)
 const page = ref(1)
