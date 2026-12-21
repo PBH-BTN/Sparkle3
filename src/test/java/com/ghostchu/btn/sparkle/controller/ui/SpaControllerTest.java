@@ -22,6 +22,7 @@ class SpaControllerTest {
                 "/user/submissions",
                 "/user/traffic",
                 "/user/settings/personalization",
+                "/ban-ladder",
                 "/ip-query",
                 "/admin/ai-moderation",
                 "/ping/queryIp/widget"

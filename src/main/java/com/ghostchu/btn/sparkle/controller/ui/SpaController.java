@@ -36,6 +36,7 @@ public class SpaController {
             "/userapp/create",
             "/userapp/created",
             "/banhistory",
+            "/ban-ladder",
             "/ip-query",
             "/client-discovery",
             "/swarm-tracker",

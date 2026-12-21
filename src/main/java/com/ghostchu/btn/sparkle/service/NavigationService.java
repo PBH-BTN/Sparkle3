@@ -220,6 +220,7 @@ public class NavigationService {
         defaults.put("builtin-home", defaultItem("首页", "Home", "/", "home", 10));
         defaults.put("builtin-userapps", defaultItem("用户应用", "Applications", "/userapp", "apps", 20));
         defaults.put("builtin-banhistory", defaultItem("封禁记录", "Ban history", "/banhistory", "ban", 30));
+        defaults.put("builtin-ban-ladder", defaultItem("封禁天梯", "Ban ladder", "/ban-ladder", "ranking", 35));
         defaults.put("builtin-client-discovery",
                 defaultItem("特征发现", "Client discovery", "/client-discovery", "search", 40));
         defaults.put("builtin-swarm-tracker",

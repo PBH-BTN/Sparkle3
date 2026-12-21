@@ -23,14 +23,14 @@ import static com.ghostchu.btn.sparkle.controller.admin.dto.OperationAuditModels
 import static com.ghostchu.btn.sparkle.controller.admin.dto.OperationAuditModels.Target.EXPORT;
 
 @RestController
-@RequestMapping("/api/admin/ban-ranking")
+@RequestMapping({"/api/admin/ban-ranking", "/api/ui/ban-ladder"})
 @RequiredArgsConstructor
 public class AdminBanRankingController {
     private final BanRankingService rankings;
     private final BanRankingExport export;
 
     @PostMapping("/query")
-    @Operation(summary = "Rank banned /24 and /56 networks over the last 24 hours (admin only)",
+    @Operation(summary = "Rank banned /24 and /56 networks over the last 24 hours",
             description = "Filters records before aggregation. Matching queries reuse a 15-minute snapshot unless refresh is true. "
                     + "For subsequent pages send the snapshot ID without filters.")
     @AuditWrite(module = DATA, operation = IGNORE)
@@ -45,7 +45,7 @@ public class AdminBanRankingController {
     }
 
     @PostMapping("/export/{id}")
-    @Operation(summary = "Download the full ranking snapshot (admin only)",
+    @Operation(summary = "Download the full ranking snapshot",
             description = "Downloads all matching networks from the specified snapshot in a ZIP containing one UTF-8 CSV. "
                     + "Run the query again if the snapshot expired.")
     @ApiResponse(responseCode = "200", content = @Content(mediaType = "application/zip",

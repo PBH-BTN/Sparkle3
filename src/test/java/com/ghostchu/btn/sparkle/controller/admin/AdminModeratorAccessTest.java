@@ -83,10 +83,12 @@ class AdminModeratorAccessTest {
             "POST, /api/admin/ip-query-comments/42/restore, 200",
             "POST, /api/admin/ip-query-comments/42/reaudit, 200",
             "POST, /api/admin/ban-ranking/query, 403",
-            "POST, /api/admin/ban-ranking/rules/coverage, 403",
-            "POST, /api/admin/ban-ranking/rules, 403",
-            "POST, /api/admin/ban-ranking/rules/42, 403",
+            "POST, /api/admin/ban-ranking/rules/coverage, 200",
+            "POST, /api/admin/ban-ranking/rules, 200",
+            "POST, /api/admin/ban-ranking/rules/42, 200",
             "POST, /api/admin/ban-ranking/export/42, 403",
+            "POST, /api/admin/ban-ranking/rules/other, 403",
+            "DELETE, /api/admin/ban-ranking/rules/42, 403",
             "GET, /api/admin/geoip-permissive, 403",
             "PUT, /api/admin/geoip-permissive/toggles, 403",
             "GET, /api/admin/tasks-preview, 403"
@@ -190,6 +192,16 @@ class AdminModeratorAccessTest {
                         .content("{\"values\":{\"threshold-ratio\":\"3.5\"}}"))
                 .andExpect(status().isOk());
         verify(scheduler).refreshSchedules();
+    }
+
+    @Test
+    void ordinaryUsersCannotReadRuleChoicesOrQuickBanEvenWithStaleAdminSession() throws Exception {
+        signIn("user");
+        var mvc = mvc(new AdminApiStub());
+        for (String suffix : List.of("/coverage", "", "/42")) {
+            mvc.perform(request(HttpMethod.POST, "/api/admin/ban-ranking/rules" + suffix))
+                    .andExpect(status().isForbidden());
+        }
     }
 
     private MockMvc mvc(Object controller) {

@@ -85,7 +85,10 @@ public final class AdminPolicy {
             };
         }
         return switch (method) {
-            case "POST" -> path.equals("/api/admin/github-sync/run")
+            case "POST" -> path.equals("/api/admin/ban-ranking/rules")
+                    || path.equals("/api/admin/ban-ranking/rules/coverage")
+                    || PATHS.match("/api/admin/ban-ranking/rules/{id:[0-9]+}", path)
+                    || path.equals("/api/admin/github-sync/run")
                     || PATHS.match("/api/admin/github-sync/targets/{id}/run", path)
                     || PATHS.match("/api/admin/userapps/{id}/ban", path)
                     || PATHS.match("/api/admin/users/moderation/{id}/ban", path)

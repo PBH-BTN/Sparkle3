@@ -140,6 +140,21 @@ class OpenApiDocumentTest {
     }
 
     @Test
+    void banLadderExposesOnlyRankingReadsOutsideAdminRoutes() {
+        var paths = document.path("paths");
+        for (String operation : List.of("query", "export/{id}")) {
+            var endpoint = paths.path("/api/ui/ban-ladder/" + operation).path("post");
+            assertThat(endpoint.path("responses").has("401")).isTrue();
+            assertThat(endpoint.path("description").asText()).doesNotContain("Requires an administrator");
+        }
+        assertThat(paths.has("/api/ui/ban-ladder/rules")).isFalse();
+        for (String suffix : List.of("", "/coverage", "/{id}")) {
+            assertThat(paths.path("/api/admin/ban-ranking/rules" + suffix).path("post").path("description").asText())
+                    .contains("Requires an administrator or moderator.");
+        }
+    }
+
+    @Test
     void hasUniqueOperationIdsAndResolvableSchemaReferences() {
         var operationIds = new HashSet<String>();
         document.path("paths").properties().forEach(path -> path.getValue().properties().forEach(entry -> {
