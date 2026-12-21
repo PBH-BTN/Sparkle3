@@ -7,11 +7,15 @@ export default {
     existing: '已有标签',
     name: '标签名称',
     color: '颜色',
+    sources: '订阅地址',
+    source: '{host} · {count} 条',
+    sourcePlaceholder: '每行一个公网 HTTP 或 HTTPS 地址，最多 20 个',
+    sourceHint: '任务运行时分别更新各来源，失败时保留上次内容。移除来源并保存后会删除该来源的地址，手工地址不受影响。',
     networks: 'IP 或 CIDR',
     hint: '每行一个 IPv4、IPv6 地址或网段，最多 50,000 行。网段会自动对齐网络地址。',
     saved: '已保存标签',
     conflict: '标签名已存在或列表已更新。请重新打开后再试。',
-    invalid: '请检查名称、地址格式和列表数量。',
+    invalid: '请检查标签名称、IP 列表和订阅地址的格式及数量。',
     edit: '编辑标签',
     remove: '删除标签',
     confirm: '删除后，所有相关地址都会失去此标签。确认删除？',
@@ -2417,6 +2421,10 @@ export default {
         'btnbypass-conflict-alert': {
           name: 'BTN Bypass 冲突预警',
           description: '当 BTN Bypass 应用的 IP 命中封禁规则时，向指定收件人发送站内信。',
+        },
+        'ip-tag-subscriptions': {
+          name: '更新 IP 打标订阅',
+          description: '逐个更新标签的订阅地址。仅接受状态码为 200 且包含有效地址的非空列表。',
         },
         'btn-heartbeat-ip-scan': {
           name: '检查心跳来源 IP 数',

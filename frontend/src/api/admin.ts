@@ -2,6 +2,7 @@ import { request } from './http'
 import type {
   IpTagInfo,
   IpTagEdit,
+  IpTagDetail,
   BanRuleCoverage,
   RuleWindow,
   OperationAuditEntry,
@@ -125,7 +126,7 @@ export const adminApi = {
   deleteUnknownClients: () =>
     request<{ deleted: number }>('/api/admin/client-discovery/unknown', { method: 'DELETE' }),
   ipTags: (page = 1) => request<{ records: IpTagInfo[]; total: number }>(tagPath + '?page=' + page),
-  ipTag: (id: number) => request<IpTagEdit>(tagPath + '/' + id),
+  ipTag: (id: number) => request<IpTagDetail>(tagPath + '/' + id),
   saveIpTag: (data: IpTagEdit, id?: number) =>
     request<void>(id ? tagPath + '/' + id : tagPath, {
       method: id ? 'PUT' : 'POST', body: JSON.stringify(data),

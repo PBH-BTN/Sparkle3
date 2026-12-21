@@ -4,7 +4,7 @@ import { useI18n } from 'vue-i18n'
 import { Message } from '@arco-design/web-vue'
 import { adminApi } from '@/api/admin'
 import { ApiError } from '@/api/http'
-import type { IpTagInfo } from '@/api/adminTypes'
+import type { IpTagInfo, IpTagSubscription } from '@/api/adminTypes'
 
 const emit = defineEmits<{ saved: [] }>()
 const { t } = useI18n()
@@ -21,6 +21,8 @@ const revision = ref<number>()
 const name = ref('')
 const color = ref('#165dff')
 const content = ref('')
+const urls = ref('')
+const subscriptions = ref<IpTagSubscription[]>([])
 const disabled = computed(() => busy.value || saving.value || (existing.value ? !target.value : !name.value.trim()))
 
 async function more() {
@@ -43,6 +45,8 @@ async function open(networks?: string[], id?: number) {
   target.value = undefined
   name.value = ''
   color.value = '#165dff'
+  urls.value = ''
+  subscriptions.value = []
   content.value = networks?.join('\n') ?? ''
   choices.value = []
   total.value = 0
@@ -54,6 +58,7 @@ async function open(networks?: string[], id?: number) {
       name.value = data.name
       color.value = data.color
       content.value = data.networks.join('\n')
+      subscriptions.value = data.subscriptions
       revision.value = data.revision
     } else if (networks) {
       await more()
@@ -74,7 +79,11 @@ async function save() {
     if (existing.value && target.value) {
       await adminApi.appendIpTag(target.value, networks)
     } else {
-      await adminApi.saveIpTag({ name: name.value.trim(), color: color.value, networks, revision: revision.value }, editing.value)
+      await adminApi.saveIpTag({
+        name: name.value.trim(), color: color.value, networks, revision: revision.value,
+        subscriptionUrls: quick.value ? undefined : urls.value.split(/\r?\n/).map(line => line.trim()).filter(Boolean),
+        keepSubscriptions: quick.value ? undefined : subscriptions.value.map(source => source.id),
+      }, editing.value)
     }
     Message.success(t('ipTags.saved'))
     emit('saved')
@@ -124,6 +133,15 @@ defineExpose({ open })
         </template>
         <a-form-item :label="t('ipTags.networks')" :extra="quick ? undefined : t('ipTags.hint')">
           <a-textarea v-model="content" :readonly="quick" :auto-size="{ minRows: quick ? 2 : 7, maxRows: 10 }" />
+        </a-form-item>
+        <a-form-item v-if="!quick" :label="t('ipTags.sources')" :extra="t('ipTags.sourceHint')">
+          <a-space direction="vertical" fill>
+            <a-tag v-for="(source, index) in subscriptions" :key="source.id" closable
+              style="max-width: 100%; height: auto; overflow-wrap: anywhere" @close="subscriptions.splice(index, 1)">
+              {{ t('ipTags.source', { host: source.host, count: source.count }) }}
+            </a-tag>
+            <a-textarea v-model="urls" :auto-size="{ minRows: 2, maxRows: 5 }" :placeholder="t('ipTags.sourcePlaceholder')" />
+          </a-space>
         </a-form-item>
       </a-form>
     </a-spin>
