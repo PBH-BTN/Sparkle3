@@ -304,6 +304,8 @@ export interface ManualRule extends RuleWindow {
 export type RuleType =
   | 'ip_denylist'
   | 'ip_tag'
+  | 'ip_tag_allowlist'
+  | 'ip_tag_permissivelist'
   | 'ip_permissivelist'
   | 'peer_id'
   | 'client_name'

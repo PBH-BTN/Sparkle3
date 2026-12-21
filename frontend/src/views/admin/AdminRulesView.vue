@@ -39,9 +39,14 @@ const activeTab = computed({
     router.replace({ path: route.path, query })
   },
 })
+const tagTypes = ['ip_tag', 'ip_tag_allowlist', 'ip_tag_permissivelist'] as const
+function isTagType(type: string): type is typeof tagTypes[number] {
+  return tagTypes.some(tagType => tagType === type)
+}
+
 const ruleTypes: RuleType[] = [
   'ip_denylist',
-  'ip_tag',
+  ...tagTypes,
   'ip_permissivelist',
   'peer_id',
   'client_name',
@@ -75,7 +80,7 @@ const generatedContent = ref('')
 
 const columns = computed<TableColumnData[]>(() => [
   { title: 'ID', dataIndex: 'id', width: 90 },
-  { title: t('admin.rules.type'), slotName: 'type', width: 150 },
+  { title: t('admin.rules.type'), slotName: 'type', width: 220 },
   { title: t('admin.rules.category'), slotName: 'category', width: 240, ellipsis: true },
   { title: t('ruleWindow.period'), slotName: 'period', width: 205 },
   { title: t('admin.rules.content'), slotName: 'content', width: 560, ellipsis: true },
@@ -163,18 +168,18 @@ function selectTag(value: unknown) {
 
 function changeType(value: unknown) {
   const type = value as RuleType
-  if (editor.type === 'ip_tag' || type === 'ip_tag') editor.content = ''
+  if (isTagType(editor.type) !== isTagType(type)) editor.content = ''
   editor.type = type
-  if (type === 'ip_tag') loadTags(true)
+  if (isTagType(type)) loadTags(true)
 }
 
 function ruleContent(rule: ManualRule) {
-  return rule.type === 'ip_tag' ? (rule.tagName || t('admin.rules.removedTag')) : rule.content
+  return isTagType(rule.type) ? (rule.tagName || t('admin.rules.removedTag')) : rule.content
 }
 
 function openCreate() {
   originalTag.value = undefined
-  if (filters.type === 'ip_tag') loadTags(true)
+  if (isTagType(filters.type)) loadTags(true)
   editingId.value = null
   Object.assign(editor, {
     type: filters.type || 'ip_denylist',
@@ -187,13 +192,13 @@ function openCreate() {
 }
 
 function openEdit(rule: ManualRule) {
-  originalTag.value = rule.type === 'ip_tag' && rule.tagName ? { id: rule.content, name: rule.tagName } : undefined
-  if (rule.type === 'ip_tag') loadTags(true)
+  originalTag.value = isTagType(rule.type) && rule.tagName ? { id: rule.content, name: rule.tagName } : undefined
+  if (isTagType(rule.type)) loadTags(true)
   editingId.value = rule.id
   Object.assign(editor, {
     type: rule.type,
     category: rule.category,
-    content: rule.type === 'ip_tag' && !rule.tagName ? '' : rule.content,
+    content: isTagType(rule.type) && !rule.tagName ? '' : rule.content,
     startsAt: rule.startsAt ?? null,
     endsAt: rule.endsAt ?? null,
   })
@@ -240,7 +245,7 @@ async function openPreview() {
   previewVisible.value = true
   previewLoading.value = true
   try {
-    const previewType = filters.type === 'ip_permissivelist' || filters.type === 'ip_tag' ? filters.type : 'ip_denylist'
+    const previewType = filters.type === 'ip_permissivelist' || isTagType(filters.type) ? filters.type : 'ip_denylist'
     generatedContent.value = await adminApi.generatedRules(previewType)
   } catch (error) {
     notifyRequestError(error, t('common.loadFailed'))
@@ -398,7 +403,7 @@ onMounted(load)
     >
       <a-form :model="editor" layout="vertical">
         <a-row :gutter="16">
-          <a-col :xs="24" :md="8">
+          <a-col :xs="24" :md="12">
             <a-form-item :label="t('admin.rules.type')" required>
               <a-select :model-value="editor.type" @change="changeType">
                 <a-option v-for="type in ruleTypes" :key="type" :value="type">
@@ -407,13 +412,13 @@ onMounted(load)
               </a-select>
             </a-form-item>
           </a-col>
-          <a-col :xs="24" :md="16">
+          <a-col :xs="24" :md="12">
             <a-form-item :label="t('admin.rules.category')" required>
               <a-input v-model="editor.category" />
             </a-form-item>
           </a-col>
           <a-col :xs="24">
-            <a-form-item v-if="editor.type === 'ip_tag'" :label="t('admin.rules.types.ip_tag')"
+            <a-form-item v-if="isTagType(editor.type)" :label="t('admin.rules.tagLabel')"
               :extra="t('admin.rules.tagHint')" required>
               <a-select v-model="editor.content" allow-search :loading="loadingTags" :placeholder="t('ipTags.choose')"
                 @change="selectTag">
@@ -447,7 +452,7 @@ onMounted(load)
 
     <a-drawer
       v-model:visible="previewVisible"
-      :title="t('admin.rules.generated')"
+      :title="isTagType(filters.type) || filters.type === 'ip_permissivelist' ? typeLabel(filters.type) : t('admin.rules.generated')"
       :width="760"
       :footer="false"
     >
