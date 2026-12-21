@@ -140,6 +140,7 @@ const columns = computed<TableColumnData[]>(() => {
     width: 170,
     ellipsis: true,
     },
+    { title: t('ipTags.column'), slotName: 'ipTags', width: 190 },
     {
     title: t('banHistory.peerPort'),
     ...sortableColumn('peer_port'),
@@ -169,7 +170,6 @@ const columns = computed<TableColumnData[]>(() => {
     { title: t('banHistory.fromPeerTraffic'), slotName: 'fromPeerTraffic', width: 170 },
     { title: t('banHistory.toPeerTraffic'), slotName: 'toPeerTraffic', width: 170 },
     { title: t('banHistory.geoIp'), slotName: 'geoIp', width: 170, ellipsis: true },
-    { title: t('ipTags.column'), slotName: 'ipTags', width: 190 },
     {
     title: t('banHistory.moduleName'),
     ...sortableColumn('module_name'),

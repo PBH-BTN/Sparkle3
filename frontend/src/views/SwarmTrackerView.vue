@@ -126,6 +126,7 @@ const columns = computed<TableColumnData[]>(() => [
     slotName: 'peerIp',
     width: 155,
   },
+  { title: t('ipTags.column'), slotName: 'ipTags', width: 190 },
   {
     title: t('swarmTracker.peerPort'),
     ...sortableColumn('peer_port'),
@@ -158,7 +159,6 @@ const columns = computed<TableColumnData[]>(() => [
     width: 170,
   },
   { title: t('banHistory.geoIp'), slotName: 'geoIp', width: 170, ellipsis: true },
-  { title: t('ipTags.column'), slotName: 'ipTags', width: 190 },
   { title: t('swarmTracker.flags'), slotName: 'flags', width: 100 },
   {
     title: t('swarmTracker.firstSeen'),
