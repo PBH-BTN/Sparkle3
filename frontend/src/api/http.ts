@@ -42,7 +42,8 @@ function readCookie(name: string) {
 
 async function performRequest<T>(url: string, init: RequestInit = {}, responseType?: RequestOptions['responseType']): Promise<T> {
   const headers = new Headers(init.headers)
-  headers.set('Accept', responseType === 'blob' ? 'application/zip, application/json' : 'application/json')
+  const accept = responseType === 'blob' ? 'application/zip, application/json' : 'application/json'
+  headers.set('Accept', responseType === 'text' ? 'text/plain, application/json;q=0.9' : accept)
   if (init.body && !headers.has('Content-Type')) {
     headers.set('Content-Type', 'application/json')
   }
@@ -69,6 +70,10 @@ async function performRequest<T>(url: string, init: RequestInit = {}, responseTy
       throw new ApiError(i18n.global.t('common.invalidResponse'), response.status)
     }
     return await response.blob() as T
+  }
+
+  if (response.ok && responseType === 'text' && response.headers.get('content-type')?.includes('text/plain')) {
+    return await response.text() as T
   }
 
   let payload: unknown = null
@@ -117,7 +122,7 @@ export function notifyRequestError(error: unknown, fallback: string) {
 }
 
 interface RequestOptions {
-  responseType?: 'blob'
+  responseType?: 'blob' | 'text'
   notifyOnError?: boolean
   notifyOnSuccess?: boolean
 }
