@@ -122,6 +122,8 @@ function queryString(values: object) {
 
 const tagPath = '/api/admin/ip-tags'
 export const adminApi = {
+  deleteUnknownClients: () =>
+    request<{ deleted: number }>('/api/admin/client-discovery/unknown', { method: 'DELETE' }),
   ipTags: (page = 1) => request<{ records: IpTagInfo[]; total: number }>(tagPath + '?page=' + page),
   ipTag: (id: number) => request<IpTagEdit>(tagPath + '/' + id),
   saveIpTag: (data: IpTagEdit, id?: number) =>

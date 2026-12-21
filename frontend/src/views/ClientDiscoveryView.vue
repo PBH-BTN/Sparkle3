@@ -1,6 +1,9 @@
 <script setup lang="ts">
 import { computed, onMounted, reactive, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { Message, Modal } from '@arco-design/web-vue'
+import { adminApi } from '@/api/admin'
+import { useSessionStore } from '@/stores/session'
 import type { TableColumnData } from '@arco-design/web-vue'
 import { IconRefresh, IconSearch } from '@arco-design/web-vue/es/icon'
 import PageHeader from '@/components/PageHeader.vue'
@@ -16,6 +19,8 @@ import { defaultPeerText, peerTextFilters } from '@/utils/peerRecords'
 
 const { t } = useI18n()
 const { formatDate } = useFormatters()
+const session = useSessionStore()
+const cleaning = ref(false)
 const clientTypes = ref<string[]>([])
 const defaults = {
   ...defaultPeerText(),
@@ -89,20 +94,45 @@ const columns = computed<TableColumnData[]>(() => [
   },
 ])
 
+function confirmCleanup() {
+  Modal.warning({
+    title: t('clientDiscovery.cleanup'),
+    content: t('clientDiscovery.cleanupConfirm'),
+    okText: t('clientDiscovery.cleanup'),
+    okButtonProps: { status: 'danger' },
+    hideCancel: false,
+    onOk: async () => {
+      if (cleaning.value) return
+      cleaning.value = true
+      try {
+        const { deleted } = await adminApi.deleteUnknownClients()
+        Message.success(t('clientDiscovery.cleaned', { count: deleted }))
+        await reload(changePage(1))
+      } catch {
+        Message.error(t('clientDiscovery.cleanupFailed'))
+      } finally {
+        cleaning.value = false
+      }
+    },
+  })
+}
+
 function reset() {
   Object.assign(form, defaults)
   search()
 }
 
-onMounted(async () => {
+async function reload(query: Promise<void>) {
   const [optionsResult] = await Promise.allSettled([
     historyApi.clientDiscoveryOptions(),
-    search(),
+    query,
   ])
   if (optionsResult.status === 'fulfilled') {
     clientTypes.value = optionsResult.value.clientTypes
   }
-})
+}
+
+onMounted(() => reload(search()))
 </script>
 
 <template>
@@ -152,7 +182,16 @@ onMounted(async () => {
             </a-form-item>
           </a-col>
         </a-row>
-        <div class="filter-actions">
+        <div class="filter-actions" style="flex-wrap: wrap">
+          <a-button
+            v-if="session.user?.admin || session.user?.moderator"
+            status="danger"
+            :loading="cleaning"
+            :disabled="loading"
+            @click="confirmCleanup"
+          >
+            {{ t('clientDiscovery.cleanup') }}
+          </a-button>
           <a-button @click="reset">
             <template #icon><IconRefresh /></template>
             {{ t('common.reset') }}
