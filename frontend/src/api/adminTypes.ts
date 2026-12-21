@@ -1417,7 +1417,13 @@ export interface SaveDataRetentionRuleInput {
   filterExpression: RetentionFilterNode
 }
 
-export type IpTagInfo = import('./types').IpTag & { id: number; revision: number }
+export type IpTagInfo = import('./types').IpTag & {
+  id: number
+  revision: number
+  subscribed: boolean
+  ruleCount: number
+  updatedAt: string | null
+}
 export type IpTagSubscription = { id: number; host: string; count: number }
 export type IpTagEdit = import('./types').IpTag & {
   networks: string[]

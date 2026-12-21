@@ -16,6 +16,11 @@ export default {
     confirm: '确认删除 {client} 的全部识别规则和必要共同特征？',
   },
   ipTags: {
+    ruleCount: '规则数量',
+    updatedAt: '最后更新时间',
+    refresh: '立即更新',
+    queued: '已提交更新，可在任务中心查看结果。',
+    refreshFailed: '无法启动更新，请检查订阅地址后重试。',
     title: 'IP 打标',
     column: '标签',
     quick: '快速打标',
@@ -1597,6 +1602,10 @@ export default {
         'account-deletion-restore': {
           name: '恢复注销标记',
           description: '启动时恢复冷静期内的账户注销标记。',
+        },
+        'ip-tag-refresh': {
+          name: '更新单个 IP 标签',
+          description: '保存标签或点击立即更新时，刷新该标签的所有订阅来源。',
         },
         'analysis-schedule-startup': {
           name: '初始化分析计划',

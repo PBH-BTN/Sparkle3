@@ -129,7 +129,7 @@ export const adminApi = {
     request<ClientFeatures>('/api/admin/client-features', { method: 'PUT', body: JSON.stringify(body) }, { notifyOnError: false }),
   deleteUnknownClients: () =>
     request<{ deleted: number }>('/api/admin/client-discovery/unknown', { method: 'DELETE' }),
-  ipTags: (page = 1) => request<{ records: IpTagInfo[]; total: number }>(tagPath + '?page=' + page),
+  ipTags: (page = 1) => request<{ records: IpTagInfo[]; total: number; refreshingIds: number[] }>(tagPath + '?page=' + page),
   ipTag: (id: number) => request<IpTagDetail>(tagPath + '/' + id),
   saveIpTag: (data: IpTagEdit, id?: number) =>
     request<void>(id ? tagPath + '/' + id : tagPath, {
@@ -139,6 +139,8 @@ export const adminApi = {
     request<void>(tagPath + '/' + id + '/members', {
       method: 'POST', body: JSON.stringify({ networks }),
     }, { notifyOnError: false }),
+  refreshIpTag: (id: number) =>
+    request<void>(tagPath + '/' + id + '/refresh', { method: 'POST' }, { notifyOnError: false }),
   deleteIpTag: ({ id, revision }: IpTagInfo) =>
     request<void>(tagPath + '/' + id + '?revision=' + revision, { method: 'DELETE' }),
   banRuleCoverage: (networks: string[]) =>

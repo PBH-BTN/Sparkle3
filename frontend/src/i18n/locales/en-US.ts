@@ -16,6 +16,11 @@ export default {
     confirm: 'Delete all identifying features and requirements for {client}?',
   },
   ipTags: {
+    ruleCount: 'Rule count',
+    updatedAt: 'Last updated',
+    refresh: 'Update now',
+    queued: 'Update requested. Check the task center for results.',
+    refreshFailed: 'Could not start the update. Check the subscriptions and try again.',
     title: 'IP tagging',
     column: 'Tags',
     quick: 'Quick tag',
@@ -1619,6 +1624,10 @@ export default {
         'account-deletion-restore': {
           name: 'Restore account deletion markers',
           description: 'Restores pending account deletion markers during startup.',
+        },
+        'ip-tag-refresh': {
+          name: 'Refresh one IP tag',
+          description: 'Refresh all subscriptions for a tag after saving it or choosing Update now.',
         },
         'analysis-schedule-startup': {
           name: 'Initialize analysis schedules',
