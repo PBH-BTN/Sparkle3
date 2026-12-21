@@ -861,6 +861,10 @@ export default {
     noInsights: '聚合任务尚未生成图表数据。',
   },
   clientDiscovery: {
+    cleanup: '清理 Unknown',
+    cleanupConfirm: '将删除所有名称以“Unknown [”开头的客户端发现记录，包括当前筛选范围外的记录。删除后无法恢复，确认清理吗？',
+    cleaned: '已删除 {count} 条客户端发现记录',
+    cleanupFailed: '无法确认清理结果，请刷新后重试。',
     title: '客户端发现',
     description: '识别并查询网络中出现过的客户端特征。',
     peerId: 'Peer ID',

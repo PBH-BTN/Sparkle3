@@ -12,6 +12,7 @@ import com.ghostchu.btn.sparkle.security.AdminAccessInterceptor;
 import com.ghostchu.btn.sparkle.security.SparkleUserDetails;
 import com.ghostchu.btn.sparkle.service.AnalyseModuleConfigService;
 import com.ghostchu.btn.sparkle.service.AnalyseModuleScheduler;
+import com.ghostchu.btn.sparkle.service.IClientDiscoveryService;
 import com.ghostchu.btn.sparkle.service.IUserService;
 import com.ghostchu.btn.sparkle.service.ai.AiModerationService;
 import com.ghostchu.btn.sparkle.service.ipquery.IpQueryCommentAdminService;
@@ -232,6 +233,22 @@ class AdminModeratorAccessTest {
         signIn("admin");
         mvc.perform(put(path).contentType("application/json").content(body)).andExpect(status().isConflict());
         mvc.perform(put(path).contentType("application/json").content("{}")).andExpect(status().isBadRequest());
+    }
+
+    @ParameterizedTest
+    @CsvSource({"admin, 200", "moderator, 200", "user, 403"})
+    void cleanupUsesCurrentRole(String role, int expected) throws Exception {
+        signIn(role);
+        var service = mock(IClientDiscoveryService.class);
+        when(service.deleteUnknown(12L)).thenReturn(3);
+        var result = mvc(new AdminClientDiscoveryController(service))
+                .perform(delete("/api/admin/client-discovery/unknown"))
+                .andExpect(status().is(expected));
+        if (expected == 200) {
+            result.andExpect(jsonPath("$.deleted").value(3));
+        } else {
+            verifyNoInteractions(service);
+        }
     }
 
     private MockMvc mvc(Object controller) {

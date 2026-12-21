@@ -56,6 +56,13 @@ public class ClientDiscoveryServiceImpl extends ServiceImpl<ClientDiscoveryMappe
     private PlatformTransactionManager transactionManager;
 
     @Override
+    public int deleteUnknown(long operatorId) {
+        int deleted = baseMapper.deleteUnknown();
+        log.info("User {} deleted {} Unknown client discovery records", operatorId, deleted);
+        return deleted;
+    }
+
+    @Override
     public void handleClientDiscovery(long userAppId, List<Pair<String, String>> data) {
         if (!adminConfigService.get().clientDiscoveryEnabled()) return;
         if (data == null || data.isEmpty()) return;
