@@ -16,13 +16,13 @@ import java.util.List;
  * @since 2025-11-29
  */
 public interface RuleMapper extends BaseMapper<Rule> {
-    record TagHit(String address, String name) {}
+    record TagHit(String address, String name, String ruleType) {}
     record TagName(String id, String name) {}
 
     @Select("SELECT id::text, name FROM ip_tags WHERE id = ANY(string_to_array(#{ids}, ',')::bigint[])")
     List<TagName> tagNames(@Param("ids") String ids);
 
-    List<Rule> activeTagRules();
+    List<Rule> activeTagRules(@Param("type") String type);
 
     List<TagHit> matchTagRules(@Param("addresses") String addresses);
 

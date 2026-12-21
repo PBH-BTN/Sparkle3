@@ -43,6 +43,8 @@ public class AdminRuleController {
     private static final Set<String> RULE_TYPES = Set.of(
             "ip_denylist",
             "ip_tag",
+            "ip_tag_allowlist",
+            "ip_tag_permissivelist",
             "ip_permissivelist",
             "peer_id",
             "client_name",
@@ -68,7 +70,7 @@ public class AdminRuleController {
                 description = "Partial match against the category or rule content.")
             @RequestParam(required = false) String keyword,
             @Parameter(name = "type", in = ParameterIn.QUERY,
-                description = "Supported rule types are ip_denylist, ip_tag, ip_permissivelist, peer_id, client_name, port, and script.")
+                description = "Supported rule types are ip_denylist, ip_tag, ip_tag_allowlist, ip_tag_permissivelist, ip_permissivelist, peer_id, client_name, port, and script.")
             @RequestParam(required = false) String type
     ) {
         long safePage = Math.max(1, page);
@@ -103,7 +105,7 @@ public class AdminRuleController {
 
     @GetMapping("/generated-content")
     @Operation(summary = "Download the generated manual IP list",
-            description = "For both manual IP lists, each address or CIDR is immediately preceded by its category comment.")
+            description = "Each address or CIDR is preceded by its category or tag name comment.")
     @ApiResponse(responseCode = "200", description = "Generated manual IP list as plain text.",
             content = @Content(mediaType = "text/plain", schema = @Schema(type = "string"),
                     examples = @ExampleObject(value = "# [Sparkle3 手动规则] Documentation ranges\n192.0.2.0/24")))
@@ -111,10 +113,10 @@ public class AdminRuleController {
             content = @Content(mediaType = "application/json", schema = @Schema(ref = "#/components/schemas/ApiError")))
     public String generatedDenyList(
             @Parameter(name = "type", in = ParameterIn.QUERY,
-                    description = "Manual IP rule type to preview. Supported values are ip_denylist (including tags), ip_tag and ip_permissivelist.")
+                    description = "Manual IP rule type to preview. Use ip_denylist, ip_allowlist or ip_permissivelist for a list, or ip_tag, ip_tag_allowlist or ip_tag_permissivelist for tags only.")
             @RequestParam(defaultValue = "ip_denylist") String type
     ) {
-        if (!"ip_denylist".equals(type) && !"ip_tag".equals(type) && !"ip_permissivelist".equals(type)) {
+        if (!IRuleService.TAG_TYPES.containsKey(type) && !IRuleService.isTagType(type)) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Unsupported generated rule type");
         }
         return ruleService.manualIpList(type);
@@ -209,7 +211,7 @@ public class AdminRuleController {
     }
 
     private void validateTag(Rule rule) {
-        if (!"ip_tag".equals(rule.getType())) return;
+        if (!IRuleService.isTagType(rule.getType())) return;
         String id = rule.getContent();
         if (!id.matches("[1-9][0-9]{0,18}") || (id.length() == 19 && id.compareTo(Long.toString(Long.MAX_VALUE)) > 0)) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid IP tag");
@@ -244,12 +246,12 @@ public class AdminRuleController {
 
     public record RuleRequest(
             @Schema(description = "Type of manual BTN rule.", requiredMode = Schema.RequiredMode.REQUIRED,
-                    allowableValues = {"ip_denylist", "ip_tag", "ip_permissivelist", "peer_id", "client_name", "port", "script"})
+                    allowableValues = {"ip_denylist", "ip_tag", "ip_tag_allowlist", "ip_tag_permissivelist", "ip_permissivelist", "peer_id", "client_name", "port", "script"})
             String type,
             @Schema(description = "Rule category displayed in generated rules.",
                     requiredMode = Schema.RequiredMode.REQUIRED, minLength = 1, maxLength = 255)
             String category,
-            @Schema(description = "For ip_tag, supply the decimal tag ID. Other rule types use non-blank rule text.",
+            @Schema(description = "For IP tag rules, supply the decimal tag ID. Other rule types use non-blank rule text.",
                     requiredMode = Schema.RequiredMode.REQUIRED, minLength = 1)
             String content,
             @Schema(description = "Inclusive start, null for immediate activation.") OffsetDateTime startsAt,

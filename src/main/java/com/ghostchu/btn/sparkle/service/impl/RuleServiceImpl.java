@@ -27,14 +27,14 @@ public class RuleServiceImpl extends ServiceImpl<RuleMapper, Rule> implements IR
 
     @Override
     public @NotNull List<Rule> getRulesByType(@NotNull String type) {
-        if ("ip_tag".equals(type)) return baseMapper.activeTagRules();
+        if (IRuleService.isTagType(type)) return baseMapper.activeTagRules(type);
         return this.baseMapper.selectList(IRuleService.activeRules()
                 .eq("type", type));
     }
 
     @Override
     public void resolveTagNames(List<Rule> rules) {
-        var references = rules.stream().filter(rule -> "ip_tag".equals(rule.getType())).toList();
+        var references = rules.stream().filter(rule -> IRuleService.isTagType(rule.getType())).toList();
         if (references.isEmpty()) return;
         var ids = references.stream().map(Rule::getContent).distinct().collect(Collectors.joining(","));
         var names = baseMapper.tagNames(ids).stream()

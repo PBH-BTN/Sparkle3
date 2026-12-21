@@ -4,6 +4,7 @@ import com.ghostchu.btn.sparkle.controller.ui.dto.RulePreviewModels.RulePreviewE
 import com.ghostchu.btn.sparkle.controller.ui.dto.RulePreviewModels.RulePreviewResponse;
 import com.ghostchu.btn.sparkle.controller.ui.dto.RulePreviewModels.RulePreviewSection;
 import com.ghostchu.btn.sparkle.entity.Rule;
+import com.ghostchu.btn.sparkle.mapper.RuleMapper.TagHit;
 import com.ghostchu.btn.sparkle.service.btnability.IPAllowListRuleProvider;
 import com.ghostchu.btn.sparkle.service.btnability.IPDenyListRuleProvider;
 import com.ghostchu.btn.sparkle.service.btnability.IPPermissiveListRuleProvider;
@@ -67,7 +68,9 @@ public class RulePreviewService {
     List<RulePreviewSection> ipSections(boolean separateManualRules) {
         return List.of(
                 new RulePreviewSection("ip_denylist", ipDenyEntries(separateManualRules, false)),
-                new RulePreviewSection("ip_allowlist", providerEntries(allowListProviders)),
+                new RulePreviewSection("ip_allowlist", providerEntries(separateManualRules
+                        ? allowListProviders.stream().filter(provider -> !"manual".equals(providerSource(provider))).toList()
+                        : allowListProviders)),
                 new RulePreviewSection("ip_permissivelist", ipPermissiveEntries(separateManualRules))
         );
     }
@@ -88,8 +91,8 @@ public class RulePreviewService {
         return List.copyOf(entries);
     }
 
-    List<String> matchingTagNames(String address) {
-        return ruleService.matchTagRules(List.of(address)).stream().map(hit -> hit.name()).toList();
+    List<TagHit> matchingTags(String address) {
+        return ruleService.matchTagRules(List.of(address));
     }
 
     List<RulePreviewEntry> ipDenyEntries(boolean separateManualRules, boolean requireComplete) {
@@ -151,7 +154,7 @@ public class RulePreviewService {
     String providerSource(Object provider) {
         String simpleName = AopUtils.getTargetClass(provider).getSimpleName();
         return switch (simpleName) {
-            case "RuleServiceImpl", "ManualIpPermissiveListRuleProvider" -> "manual";
+            case "RuleServiceImpl", "ManualIpAllowListRuleProvider", "ManualIpPermissiveListRuleProvider" -> "manual";
             case "AnalyseRuleOverDownloadServiceImpl" -> "overdownload";
             case "AnalyseRuleUnTrustVoteServiceImpl" -> "untrusted-vote";
             case "AnalyseRuleConcurrentDownloadServiceImpl" -> "concurrent-download";

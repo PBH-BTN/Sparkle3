@@ -51,6 +51,8 @@ public class GithubRuleSourceCatalog {
                     "geoip-city-blacklist.txt"),
             new Definition("btnbypass-userapps", "analyseBtnBypassServiceImpl", "ALLOW",
                     "btnbypass-allowlist.txt"),
+            new Definition("manual-allow-rules", "manualIpAllowListRuleProvider", "ALLOW",
+                    "manual-allow-rules.txt"),
             new Definition("manual-permissive-rules", "manualIpPermissiveListRuleProvider", "PERMISSIVE",
                     "manual-permissive-rules.txt"),
             new Definition("geoip-permissive", "geoIpPermissiveService", "PERMISSIVE",

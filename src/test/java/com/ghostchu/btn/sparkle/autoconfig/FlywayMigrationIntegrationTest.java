@@ -2067,17 +2067,22 @@ class FlywayMigrationIntegrationTest {
                     ('ip_tag', 'Expired', '2', NULL, now()), ('ip_tag', 'Future', '2', now() + interval '1 day', NULL);
                 """);
         assertEquals("Test", mapper.tagNames("1").getFirst().name());
-        var active = mapper.activeTagRules();
+        var active = mapper.activeTagRules("ip_tag");
         assertEquals(1, active.size());
         assertEquals("192.0.2.1\n2001:db8::/48", active.getFirst().getContent());
-        assertEquals(List.of(new RuleMapper.TagHit("2001:db8::/64", "Test")),
+        assertEquals(List.of(new RuleMapper.TagHit("2001:db8::/64", "Test", "ip_tag")),
                 mapper.matchTagRules("2001:db8::/64,192.0.2.0/24,198.51.100.1"));
+        jdbc.update("INSERT INTO rules(type, category, content) VALUES ('ip_tag_allowlist', 'C', '2'), ('ip_tag_permissivelist', 'D', '1')");
+        assertEquals("198.51.100.1", mapper.activeTagRules("ip_tag_allowlist").getFirst().getContent());
+        assertEquals(active.getFirst().getContent(), mapper.activeTagRules("ip_tag_permissivelist").getFirst().getContent());
+        assertEquals(List.of(new RuleMapper.TagHit("198.51.100.1", "Inactive", "ip_tag_allowlist")),
+                mapper.matchTagRules("198.51.100.1"));
         jdbc.update("UPDATE ip_tags SET name = 'Updated' WHERE id = 1");
         jdbc.update("DELETE FROM ip_tag_subscriptions WHERE tag_id = 1");
-        assertEquals("Updated", mapper.activeTagRules().getFirst().getCategory());
-        assertEquals("192.0.2.1", mapper.activeTagRules().getFirst().getContent());
+        assertEquals("Updated", mapper.activeTagRules("ip_tag").getFirst().getCategory());
+        assertEquals("192.0.2.1", mapper.activeTagRules("ip_tag").getFirst().getContent());
         jdbc.update("DELETE FROM ip_tags WHERE id = 1");
-        assertTrue(mapper.activeTagRules().isEmpty());
+        assertTrue(mapper.activeTagRules("ip_tag").isEmpty());
     }
 
     @Test

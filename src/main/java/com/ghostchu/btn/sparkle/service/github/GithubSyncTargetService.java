@@ -143,6 +143,7 @@ public class GithubSyncTargetService {
                     .filter(definition -> !"datacenter-highrisk".equals(definition.id()))
                     .filter(definition -> !"geoip-city-blacklist".equals(definition.id()))
                     .filter(definition -> !"btnbypass-userapps".equals(definition.id()))
+                    .filter(definition -> !"manual-allow-rules".equals(definition.id()))
                     .filter(definition -> !"manual-permissive-rules".equals(definition.id()))
                     .filter(definition -> !"geoip-permissive".equals(definition.id()))
                     .filter(definition -> sourceCatalog.isAvailable(definition.id()))

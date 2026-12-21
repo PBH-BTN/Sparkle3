@@ -10,6 +10,7 @@ import org.springframework.web.server.ResponseStatusException;
 
 import java.time.OffsetDateTime;
 import java.util.List;
+import java.util.Map;
 import java.util.StringJoiner;
 
 /**
@@ -21,6 +22,16 @@ import java.util.StringJoiner;
  * @since 2025-11-29
  */
 public interface IRuleService extends IService<Rule> {
+
+    // Existing ip_tag references retain their original denylist behavior.
+    Map<String, String> TAG_TYPES = Map.of(
+            "ip_denylist", "ip_tag",
+            "ip_allowlist", "ip_tag_allowlist",
+            "ip_permissivelist", "ip_tag_permissivelist");
+
+    static boolean isTagType(String type) {
+        return type != null && TAG_TYPES.containsValue(type);
+    }
 
     static QueryWrapper<Rule> activeRules() {
         return new QueryWrapper<Rule>()
@@ -44,7 +55,8 @@ public interface IRuleService extends IService<Rule> {
     /** PBH consumes a comment for one address only. Keep saved comments and ignore blank lines. */
     default String manualIpList(String type) {
         StringJoiner lines = new StringJoiner("\n");
-        List<Rule> manual = "ip_tag".equals(type) ? List.of() : getRulesByType(type);
+        boolean tagsOnly = isTagType(type);
+        List<Rule> manual = tagsOnly || "ip_allowlist".equals(type) ? List.of() : getRulesByType(type);
         for (Rule rule : manual) {
             String comment = "# [Sparkle3 手动规则] " + rule.getCategory().replaceAll("\\R", " ");
             rule.getContent().lines().map(String::strip).filter(line -> !line.isEmpty()).forEach(line -> {
@@ -52,8 +64,9 @@ public interface IRuleService extends IService<Rule> {
                 lines.add(line);
             });
         }
-        if ("ip_denylist".equals(type) || "ip_tag".equals(type)) {
-            for (Rule tag : getRulesByType("ip_tag")) {
+        String tagType = tagsOnly ? type : TAG_TYPES.get(type);
+        if (tagType != null) {
+            for (Rule tag : getRulesByType(tagType)) {
                 String comment = "# [Sparkle3 IP标签] " + tag.getCategory().replaceAll("\\R", " ");
                 tag.getContent().lines().filter(line -> !line.isBlank()).forEach(line -> lines.add(comment).add(line));
             }

@@ -1,0 +1,25 @@
+package com.ghostchu.btn.sparkle.service.impl;
+
+import com.ghostchu.btn.sparkle.service.IRuleService;
+import com.ghostchu.btn.sparkle.service.btnability.IPAllowListRuleProvider;
+import com.google.common.hash.Hashing;
+import lombok.RequiredArgsConstructor;
+import org.springframework.stereotype.Service;
+
+import java.nio.charset.StandardCharsets;
+
+@Service
+@RequiredArgsConstructor
+public class ManualIpAllowListRuleProvider implements IPAllowListRuleProvider {
+    private final IRuleService ruleService;
+
+    @Override
+    public String getVersion() {
+        return Hashing.crc32c().hashString(getContent(), StandardCharsets.UTF_8).toString();
+    }
+
+    @Override
+    public String getContent() {
+        return ruleService.manualIpList("ip_allowlist");
+    }
+}

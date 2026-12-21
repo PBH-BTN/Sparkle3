@@ -2,16 +2,13 @@
 <!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
 <mapper namespace="com.ghostchu.btn.sparkle.mapper.RuleMapper">
     <sql id="activeTag">
-        EXISTS (
-            SELECT 1 FROM rules r
-            WHERE r.type = 'ip_tag' AND r.content = t.id::text
-              AND (r.starts_at IS NULL OR r.starts_at &lt;= statement_timestamp())
-              AND (r.ends_at IS NULL OR r.ends_at > statement_timestamp())
-        )
+        r.content = t.id::text
+        AND (r.starts_at IS NULL OR r.starts_at &lt;= statement_timestamp())
+        AND (r.ends_at IS NULL OR r.ends_at > statement_timestamp())
     </sql>
 
     <select id="activeTagRules" resultType="com.ghostchu.btn.sparkle.entity.Rule">
-        SELECT 'ip_tag' AS type, t.name AS category,
+        SELECT #{type} AS type, t.name AS category,
                string_agg(abbrev(n.subnet), E'\n' ORDER BY n.subnet) AS content
         FROM ip_tags t
         CROSS JOIN LATERAL (
@@ -21,12 +18,12 @@
             JOIN ip_tag_subscription_members m ON m.subscription_id = s.id
             WHERE s.tag_id = t.id
         ) n
-        WHERE <include refid="activeTag"/>
+        WHERE EXISTS (SELECT 1 FROM rules r WHERE r.type = #{type} AND <include refid="activeTag"/>)
         GROUP BY t.id ORDER BY t.id
     </select>
 
     <select id="matchTagRules" resultType="com.ghostchu.btn.sparkle.mapper.RuleMapper$TagHit">
-        SELECT DISTINCT q.address, t.name
+        SELECT DISTINCT q.address, t.name, r.type AS "ruleType"
         FROM unnest(string_to_array(#{addresses}, ',')) q(address)
         CROSS JOIN LATERAL (
             SELECT tag_id FROM ip_tag_members WHERE subnet >>= q.address::inet
@@ -36,7 +33,8 @@
             WHERE m.subnet >>= q.address::inet
         ) n
         JOIN ip_tags t ON t.id = n.tag_id
-        WHERE <include refid="activeTag"/>
-        ORDER BY q.address, t.name
+        JOIN rules r ON <include refid="activeTag"/>
+        WHERE r.type IN ('ip_tag', 'ip_tag_allowlist', 'ip_tag_permissivelist')
+        ORDER BY q.address, t.name, r.type
     </select>
 </mapper>

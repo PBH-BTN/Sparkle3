@@ -41,8 +41,10 @@ public class IpQueryLabelService {
             labels.add(new Label("btn_user", null, nickname));
         }
         String address = network.toCanonicalString();
-        for (String name : rulePreview.matchingTagNames(address)) {
-            labels.add(new Label("ip_denylist", "manual", name));
+        for (var hit : rulePreview.matchingTags(address)) {
+            IRuleService.TAG_TYPES.forEach((list, type) -> {
+                if (type.equals(hit.ruleType())) labels.add(new Label(list, "manual", hit.name()));
+            });
         }
         for (var tag : ipTags.lookup(List.of(address)).getOrDefault(address, List.of())) {
             labels.add(new Label("ip_tag", null, tag.name(), tag.color()));

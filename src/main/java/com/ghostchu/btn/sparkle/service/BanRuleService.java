@@ -34,6 +34,7 @@ public class BanRuleService {
             addHits(selected, rule.getContent(), new Hit("manual", rule.getCategory()), matches);
         }
         for (var hit : rules.matchTagRules(List.copyOf(selected.networks))) {
+            if (!"ip_tag".equals(hit.ruleType())) continue;
             matches.computeIfAbsent(hit.address(), ignored -> new ArrayList<>()).add(new Hit("manual", hit.name()));
         }
         for (var entry : preview.dynamicDenyEntries(true)) {
