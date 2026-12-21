@@ -65,6 +65,8 @@ public class ClientDiscoveryServiceImpl extends ServiceImpl<ClientDiscoveryMappe
             if (peerIdIn == null && peerClientName == null) continue;
             // 设置默认值
             String peerId = HexUtil.cutPeerId(peerIdIn);
+            // 截断 PeerID，去掉末尾随机字符串，只保留前面的 -qB1234-
+            peerId = peerId != null ? peerId.substring(0, Math.min(peerId.length(), 8)) : null;
             OffsetDateTime foundAt = OffsetDateTime.now();
             String clientType = null;
             String clientSemver = null;
