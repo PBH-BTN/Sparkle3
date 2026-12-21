@@ -26,7 +26,8 @@ class AdminPolicyTest {
 
         assertFalse(AdminPolicy.isAdmin(moderator));
         assertTrue(AdminPolicy.hasModeratorAccess(moderator));
-        assertFalse(AdminPolicy.canAccessModeratorModule("GET", "/api/admin/tasks"));
+        assertTrue(AdminPolicy.canAccessModeratorModule("GET", "/api/admin/tasks"));
+        assertFalse(AdminPolicy.canAccessModeratorModule("POST", "/api/admin/tasks/member-platform-sync/run"));
         assertFalse(AdminPolicy.canAccessModeratorModule("PUT", "/api/admin/notices/12"));
         assertTrue(AdminPolicy.canAccessModeratorModule("POST", "/api/admin/userapps/91/ban"));
         assertFalse(AdminPolicy.canAccessModeratorModule("POST", "/api/admin/messages"));

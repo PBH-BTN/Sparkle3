@@ -22,7 +22,7 @@ public final class AdminPolicy {
             "/admin/geoip-permissive", "/admin/modules", "/admin/ban-submissions", "/admin/heartbeat-lookup",
             "/admin/userapps", "/admin/users", "/admin/ip-query-comments", "/admin/moderation-queue",
             "/admin/comment-policy", "/admin/content-moderation", "/admin/ai-moderation",
-            "/admin/btn/client-features"
+            "/admin/btn/client-features", "/admin/tasks"
     );
     private static final String[] MODERATOR_MODULES = {
             "/api/admin/dashboard", "/api/admin/rules", "/api/admin/ban-ranking", "/api/ui/ban-ladder",
@@ -84,6 +84,9 @@ public final class AdminPolicy {
             if (modulePath(path, module)) {
                 return true;
             }
+        }
+        if (read && "/api/admin/tasks".equals(path)) {
+            return true;
         }
         if (read && "/api/admin/btn/editors".equals(path)) {
             return true;

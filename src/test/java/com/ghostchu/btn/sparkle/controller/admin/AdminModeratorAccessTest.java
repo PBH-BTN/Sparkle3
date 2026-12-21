@@ -59,7 +59,7 @@ class AdminModeratorAccessTest {
             "POST, /api/admin/users/42/ban, 403",
             "POST, /api/admin/users/42/points, 403",
             "DELETE, /api/admin/users/42, 403",
-            "GET, /api/admin/tasks, 403",
+            "GET, /api/admin/tasks, 200",
             "POST, /api/admin/tasks/member-platform-sync/run, 403",
             "POST, /api/admin/modules/points-dynamic/run, 200",
             "GET, /api/admin/userapps, 200",
