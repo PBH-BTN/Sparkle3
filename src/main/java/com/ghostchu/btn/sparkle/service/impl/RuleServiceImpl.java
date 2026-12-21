@@ -12,6 +12,7 @@ import org.springframework.stereotype.Service;
 
 import java.nio.charset.StandardCharsets;
 import java.util.List;
+import java.util.stream.Collectors;
 
 /**
  * <p>
@@ -26,8 +27,24 @@ public class RuleServiceImpl extends ServiceImpl<RuleMapper, Rule> implements IR
 
     @Override
     public @NotNull List<Rule> getRulesByType(@NotNull String type) {
+        if ("ip_tag".equals(type)) return baseMapper.activeTagRules();
         return this.baseMapper.selectList(IRuleService.activeRules()
                 .eq("type", type));
+    }
+
+    @Override
+    public void resolveTagNames(List<Rule> rules) {
+        var references = rules.stream().filter(rule -> "ip_tag".equals(rule.getType())).toList();
+        if (references.isEmpty()) return;
+        var ids = references.stream().map(Rule::getContent).distinct().collect(Collectors.joining(","));
+        var names = baseMapper.tagNames(ids).stream()
+                .collect(Collectors.toMap(RuleMapper.TagName::id, RuleMapper.TagName::name));
+        references.forEach(rule -> rule.setTagName(names.get(rule.getContent())));
+    }
+
+    @Override
+    public List<RuleMapper.TagHit> matchTagRules(List<String> addresses) {
+        return addresses.isEmpty() ? List.of() : baseMapper.matchTagRules(String.join(",", addresses));
     }
 
     @Nullable

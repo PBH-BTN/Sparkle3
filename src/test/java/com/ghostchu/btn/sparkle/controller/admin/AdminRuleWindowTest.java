@@ -16,6 +16,26 @@ class AdminRuleWindowTest {
     private final IRuleService rules = mock(IRuleService.class);
 
     @Test
+    void tagRulesRequireAnExistingTagId() throws Exception {
+        var mvc = MockMvcBuilders.standaloneSetup(new AdminRuleController(rules)).build();
+        String body = """
+                {"type":"ip_tag","category":"Example","content":"%s"}
+                """;
+        for (String invalid : java.util.List.of("0", "192.0.2.1", "9999999999999999999", "42")) {
+            mvc.perform(post("/api/admin/rules").contentType("application/json").content(body.formatted(invalid)))
+                    .andExpect(status().isBadRequest());
+        }
+        verify(rules, never()).save(any());
+        doAnswer(call -> {
+            call.<java.util.List<Rule>>getArgument(0).getFirst().setTagName("Example");
+            return null;
+        }).when(rules).resolveTagNames(anyList());
+        mvc.perform(post("/api/admin/rules").contentType("application/json").content(body.formatted("42")))
+                .andExpect(status().isOk());
+        verify(rules).save(argThat(rule -> "42".equals(rule.getContent())));
+    }
+
+    @Test
     void acceptsOpenBoundsAndClearsBothOnEdit() throws Exception {
         var mvc = MockMvcBuilders.standaloneSetup(new AdminRuleController(rules)).build();
         var existing = new Rule().setId(7L).setEndsAt(OffsetDateTime.now());

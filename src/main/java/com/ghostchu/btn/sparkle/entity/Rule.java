@@ -44,6 +44,10 @@ public class Rule implements Serializable {
     @TableField("content")
     private String content;
 
+    @Schema(description = "Current name of the referenced IP tag, or null if removed.", nullable = true)
+    @TableField(exist = false)
+    private String tagName;
+
     @Schema(description = "Type.")
     @TableField("type")
     private String type;

@@ -88,10 +88,19 @@ public class RulePreviewService {
         return List.copyOf(entries);
     }
 
+    List<String> matchingTagNames(String address) {
+        return ruleService.matchTagRules(List.of(address)).stream().map(hit -> hit.name()).toList();
+    }
+
     List<RulePreviewEntry> ipDenyEntries(boolean separateManualRules, boolean requireComplete) {
         List<RulePreviewEntry> denyEntries = new ArrayList<>(separateManualRules
                 ? dynamicDenyEntries(requireComplete) : providerEntries(denyListProviders, requireComplete));
         if (separateManualRules) {
+            // Single-IP lookups match tags directly in PostgreSQL. Batch conflict detection needs the full list.
+            if (requireComplete) {
+                ruleService.getRulesByType("ip_tag").forEach(rule ->
+                        denyEntries.add(new RulePreviewEntry("manual", rule.getCategory(), rule.getContent())));
+            }
             ruleService.getRulesByType("ip_denylist").forEach(rule ->
                     denyEntries.add(new RulePreviewEntry("manual", rule.getCategory(), rule.getContent())));
         }

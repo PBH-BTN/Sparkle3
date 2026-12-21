@@ -10,10 +10,33 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 
 class ManualIpRuleTest {
     @Test
+    void tagsAnnotateEveryAddressAndOnlyJoinTheDenylist() {
+        var service = new RuleServiceImpl() {
+            @Override
+            public List<Rule> getRulesByType(String type) {
+                return "ip_tag".equals(type)
+                        ? List.of(new Rule().setCategory("示例").setContent("192.0.2.1\n2001:db8::/48"))
+                        : List.of();
+            }
+        };
+        var admin = new AdminRuleController(service);
+        String expected = """
+                # [Sparkle3 IP标签] 示例
+                192.0.2.1
+                # [Sparkle3 IP标签] 示例
+                2001:db8::/48""";
+        assertEquals(expected, admin.generatedDenyList("ip_tag"));
+        assertEquals(expected, admin.generatedDenyList("ip_denylist"));
+        assertEquals(expected, service.getContent());
+        assertEquals("", service.manualIpList("ip_permissivelist"));
+    }
+
+    @Test
     void everyAddressHasAnAdjacentCategoryInBothPreviewsAndDownloads() {
         var service = new RuleServiceImpl() {
             @Override
             public List<Rule> getRulesByType(String type) {
+                if ("ip_tag".equals(type)) return List.of();
                 return List.of(
                         new Rule().setCategory("A").setContent("192.0.2.1\r\n \r\n# note\r\n 2001:db8::/56 \n"),
                         new Rule().setCategory("B").setContent("198.51.100.0/24\n2001:db8::1"));

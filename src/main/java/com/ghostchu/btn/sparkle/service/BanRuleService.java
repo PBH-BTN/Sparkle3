@@ -33,6 +33,9 @@ public class BanRuleService {
             if (!rule.activeAt(now)) continue;
             addHits(selected, rule.getContent(), new Hit("manual", rule.getCategory()), matches);
         }
+        for (var hit : rules.matchTagRules(List.copyOf(selected.networks))) {
+            matches.computeIfAbsent(hit.address(), ignored -> new ArrayList<>()).add(new Hit("manual", hit.name()));
+        }
         for (var entry : preview.dynamicDenyEntries(true)) {
             addHits(selected, entry.content(), new Hit(entry.source(), null), matches);
         }

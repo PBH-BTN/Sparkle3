@@ -24,6 +24,7 @@ import com.ghostchu.btn.sparkle.entity.SwarmTracker;
 import com.ghostchu.btn.sparkle.entity.Userapp;
 import com.ghostchu.btn.sparkle.mapper.BanSubmissionGuardMapper;
 import com.ghostchu.btn.sparkle.mapper.IpTagMapper;
+import com.ghostchu.btn.sparkle.mapper.RuleMapper;
 import com.ghostchu.btn.sparkle.service.IpTagService;
 import com.ghostchu.btn.sparkle.service.IpTagCache;
 import com.ghostchu.btn.sparkle.service.IpTagRefreshListener;
@@ -2043,6 +2044,40 @@ class FlywayMigrationIntegrationTest {
             users.clearRolesForDeletedUser(102L);
             assertEquals(List.of("user"), users.selectById(102L).roleNames());
         }
+    }
+
+    @Test
+    void tagRulesFollowMembershipNamesAndWindows() throws Exception {
+        configureFlyway().dataSource(url, username, password).load().migrate();
+        var dataSource = new DriverManagerDataSource(url, username, password);
+        var configuration = new Configuration(new Environment("tag-rules", new SpringManagedTransactionFactory(), dataSource));
+        String resource = "mapper/RuleMapper.xml";
+        try (var input = getClass().getResourceAsStream("/" + resource)) {
+            new XMLMapperBuilder(input, configuration, resource, configuration.getSqlFragments()).parse();
+        }
+        var mapper = new SqlSessionTemplate(new SqlSessionFactoryBuilder().build(configuration)).getMapper(RuleMapper.class);
+        var jdbc = new org.springframework.jdbc.core.JdbcTemplate(dataSource);
+        jdbc.execute("""
+                INSERT INTO ip_tags(name, color) VALUES ('Test', '#112233'), ('Inactive', '#abcdef');
+                INSERT INTO ip_tag_members VALUES (1, '192.0.2.1'), (2, '198.51.100.1');
+                INSERT INTO ip_tag_subscriptions(tag_id, url) VALUES (1, 'https://example.org/list');
+                INSERT INTO ip_tag_subscription_members VALUES (1, '192.0.2.1'), (1, '2001:db8::/48');
+                INSERT INTO rules(type, category, content, starts_at, ends_at) VALUES
+                    ('ip_tag', 'A', '1', now(), NULL), ('ip_tag', 'B', '1', NULL, NULL),
+                    ('ip_tag', 'Expired', '2', NULL, now()), ('ip_tag', 'Future', '2', now() + interval '1 day', NULL);
+                """);
+        assertEquals("Test", mapper.tagNames("1").getFirst().name());
+        var active = mapper.activeTagRules();
+        assertEquals(1, active.size());
+        assertEquals("192.0.2.1\n2001:db8::/48", active.getFirst().getContent());
+        assertEquals(List.of(new RuleMapper.TagHit("2001:db8::/64", "Test")),
+                mapper.matchTagRules("2001:db8::/64,192.0.2.0/24,198.51.100.1"));
+        jdbc.update("UPDATE ip_tags SET name = 'Updated' WHERE id = 1");
+        jdbc.update("DELETE FROM ip_tag_subscriptions WHERE tag_id = 1");
+        assertEquals("Updated", mapper.activeTagRules().getFirst().getCategory());
+        assertEquals("192.0.2.1", mapper.activeTagRules().getFirst().getContent());
+        jdbc.update("DELETE FROM ip_tags WHERE id = 1");
+        assertTrue(mapper.activeTagRules().isEmpty());
     }
 
     @Test
