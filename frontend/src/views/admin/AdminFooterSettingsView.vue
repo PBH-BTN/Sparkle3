@@ -52,6 +52,10 @@ const audienceOptions = computed(() => [
     value: 'AUTHENTICATED',
   },
   {
+    label: t('siteFooterAdmin.moderatorOnly'),
+    value: 'MODERATOR',
+  },
+  {
     label: t('siteFooterAdmin.adminOnly'),
     value: 'ADMIN',
   },

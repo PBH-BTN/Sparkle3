@@ -1,6 +1,6 @@
 import { request } from './http'
 
-export type FooterAudience = 'AUTHENTICATED' | 'ADMIN'
+export type FooterAudience = 'AUTHENTICATED' | 'MODERATOR' | 'ADMIN'
 
 export interface FooterLink {
   labelZh: string
