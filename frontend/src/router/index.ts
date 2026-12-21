@@ -144,6 +144,11 @@ const router = createRouter({
       component: () => import('@/views/BanHistoryView.vue'),
     },
     {
+      path: '/ban-ladder',
+      name: 'ban-ladder',
+      component: () => import('@/views/BanLadderView.vue'),
+    },
+    {
       path: '/client-discovery',
       name: 'client-discovery',
       component: () => import('@/views/ClientDiscoveryView.vue'),

@@ -6,6 +6,8 @@ import type {
   AccountDeletionStatus,
   Announcement,
   ApplicationCredentials,
+  BanRankingFilters,
+  BanRankingPage,
   BanHistoryQuery,
   BanHistoryRecord,
   ClientDiscoveryOptions,
@@ -263,6 +265,10 @@ export const uiApi = {
 }
 
 export const historyApi = {
+  banRanking: (body: { filters?: BanRankingFilters; snapshot?: string; refresh?: boolean; page?: number }) =>
+    request<BanRankingPage>('/api/ui/ban-ladder/query', { method: 'POST', body: JSON.stringify(body) }, { notifyOnError: false }),
+  exportBanRanking: (id: string) =>
+    request<Blob>('/api/ui/ban-ladder/export/' + id, { method: 'POST' }, { responseType: 'blob', notifyOnError: false }),
   queryBanHistory: (body: BanHistoryQuery) =>
     postQuery<BanHistoryRecord, Pick<BanHistoryQuery, 'populateTimeStart' | 'populateTimeEnd'>>('/api/banhistory/query', {
       ...body, stringifyLongs: true,

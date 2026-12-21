@@ -1,5 +1,6 @@
 export default {
   banRanking: {
+    ladder: 'Ban ladder',
     quick: 'Quick add to manual rules',
     banned: 'Banned',
     select: 'Select {network}',
