@@ -2,7 +2,7 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
-import { IconArrowLeft, IconMenu, IconSearch } from '@arco-design/web-vue/es/icon'
+import { IconArrowLeft, IconLock, IconMenu, IconSearch } from '@arco-design/web-vue/es/icon'
 import { useSessionStore } from '@/stores/session'
 import { adminCategories, adminPages } from '@/router/adminNavigation'
 
@@ -14,13 +14,19 @@ const drawerVisible = ref(false)
 const categoryNav = ref<HTMLElement>()
 const sidebar = ref<HTMLElement>()
 const searchSelection = ref<string>()
-const pages = computed(() => adminPages.filter((page) => session.user?.admin || page.moderator))
-const categories = computed(() => adminCategories.filter((category) => pages.value.some((page) => page.category === category.id)))
+const isAdmin = computed(() => session.user?.admin === true)
+const pages = computed(() => adminPages.map((page) => ({ ...page, locked: !isAdmin.value && !page.moderator })))
+const categories = computed(() => adminCategories
+  .map((category) => ({ ...category, locked: pages.value.filter((page) => page.category === category.id).every((page) => page.locked) }))
+  .filter((category) => pages.value.some((page) => page.category === category.id)))
 const currentPage = computed(() => pages.value.find((page) => page.path === route.path))
 const currentCategory = computed(() => categories.value.find((category) => category.id === currentPage.value?.category))
-const items = computed(() => pages.value.filter((page) => page.category === currentCategory.value?.id))
+const items = computed(() => pages.value
+  .filter((page) => page.category === currentCategory.value?.id)
+  .sort((a, b) => Number(a.locked) - Number(b.locked)))
 const searchOptions = computed(() => pages.value.map((page) => ({
   value: page.path,
+  disabled: page.locked,
   label: `${t(`admin.organization.categories.${page.category}`)} / ${t(page.label)}`,
 })))
 
@@ -31,7 +37,7 @@ function navigate(path: string) {
 }
 
 function selectCategory(category: string) {
-  const available = pages.value.filter((page) => page.category === category)
+  const available = pages.value.filter((page) => page.category === category && !page.locked)
   let remembered: string | null = null
   try { remembered = localStorage.getItem(`sparkle:admin:category:${category}`) } catch { /* Storage may be disabled. */ }
   const destination = available.find((page) => page.path === remembered) ?? available[0]
@@ -89,11 +95,12 @@ watch(currentPage, async (page) => {
         </a-button>
       </div>
       <nav ref="categoryNav" class="admin-categories" :aria-label="t('admin.organization.menu')">
-        <button v-for="category in categories" :key="category.id" type="button"
+        <button v-for="category in categories" :key="category.id" type="button" :disabled="category.locked"
           :class="{ active: category.id === currentCategory?.id }"
           :aria-current="category.id === currentCategory?.id ? 'page' : undefined"
           @click="selectCategory(category.id)">
           {{ t(category.label) }}
+          <IconLock v-if="category.locked" class="lock-icon" />
         </button>
       </nav>
     </header>
@@ -120,7 +127,10 @@ watch(currentPage, async (page) => {
       <aside ref="sidebar" class="admin-sidebar surface-card">
         <strong class="admin-category-title">{{ currentCategory ? t(currentCategory.label) : t('admin.title') }}</strong>
         <a-menu :selected-keys="[route.path]" @menu-item-click="navigate">
-          <a-menu-item v-for="item in items" :key="item.path">{{ t(item.label) }}</a-menu-item>
+          <a-menu-item v-for="item in items" :key="item.path" :disabled="item.locked">
+          <span class="menu-label">{{ t(item.label) }}</span>
+          <IconLock v-if="item.locked" class="lock-icon menu-lock" />
+        </a-menu-item>
         </a-menu>
       </aside>
       <section class="admin-content">
@@ -135,7 +145,10 @@ watch(currentPage, async (page) => {
       <a-select :model-value="currentCategory?.id" :options="categories.map((category) => ({ value: category.id, label: t(category.label) }))"
         :aria-label="t('admin.organization.menu')" @change="(value) => selectCategory(String(value))" />
       <a-menu :selected-keys="[route.path]" @menu-item-click="navigate">
-        <a-menu-item v-for="item in items" :key="item.path">{{ t(item.label) }}</a-menu-item>
+        <a-menu-item v-for="item in items" :key="item.path" :disabled="item.locked">
+          <span class="menu-label">{{ t(item.label) }}</span>
+          <IconLock v-if="item.locked" class="lock-icon menu-lock" />
+        </a-menu-item>
       </a-menu>
     </a-drawer>
   </div>
@@ -160,6 +173,11 @@ watch(currentPage, async (page) => {
 .admin-sidebar :deep(.arco-menu-inner) { padding: 0; }
 .admin-sidebar :deep(.arco-menu-item) { height: auto; min-height: 40px; padding-block: 10px; line-height: 1.5; white-space: normal; }
 .admin-sidebar :deep(.arco-menu-item-inner) { white-space: normal; overflow: visible; text-overflow: clip; }
+.admin-categories button:disabled { color: var(--color-text-4); cursor: not-allowed; }
+.admin-categories button:disabled:hover { background: transparent; }
+.lock-icon { margin-left: 4px; font-size: 12px; vertical-align: -1px; }
+.menu-label { flex: 1; }
+.menu-lock { float: right; margin-top: 4px; }
 .admin-menu-button { display: none; }
 @media (max-width: 980px) {
   .admin-body { grid-template-columns: 1fr; }
