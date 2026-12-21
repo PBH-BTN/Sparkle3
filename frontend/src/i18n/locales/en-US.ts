@@ -1,6 +1,8 @@
 export default {
   clientFeatures: {
     warning: 'The features reported by this client are questionable',
+    priorityColumn: 'Priority',
+    priorityHint: 'Higher values are listed first and checked later. When several rules match, the highest priority wins; ties follow the order below.',
     create: 'Add client', search: 'Search clients or features', add: 'Add identifying feature',
     identify: 'Identifying features', required: 'Required common features',
     hint: 'A match in any group identifies the client. Leave requirements blank to skip checks. A yellow warning appears if any requirement is missing.',

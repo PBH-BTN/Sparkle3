@@ -1,6 +1,8 @@
 export default {
   clientFeatures: {
     warning: '客户端报告的特征存疑',
+    priorityColumn: '优先级',
+    priorityHint: '数值越大越靠前，也越晚匹配。多条规则同时命中时，以优先级最高的为准；相同时按下方顺序。',
     create: '新增客户端', search: '搜索客户端或特征', add: '添加识别特征',
     identify: '识别特征', required: '必要共同特征',
     hint: '任一识别组成立即可识别。必要共同特征可留空，填写后须全部满足，否则客户端类型会显示黄色警告。',

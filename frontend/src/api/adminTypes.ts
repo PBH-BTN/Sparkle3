@@ -1440,6 +1440,7 @@ export type IpTagDetail = IpTagEdit & { subscriptions: IpTagSubscription[] }
 export interface ClientFeature {
   group: number
   matchAll: boolean
+  priority: number
   mode: 'AZ' | 'MAINLINE' | 'SHADOW' | 'SPECIAL' | 'SIMPLE' | 'PREFIX' | 'NAME'
   feature: string
   client: string

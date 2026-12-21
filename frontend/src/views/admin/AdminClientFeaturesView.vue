@@ -9,7 +9,7 @@ import PageHeader from '@/components/PageHeader.vue'
 
 type Feature = Pick<ClientFeature, 'mode' | 'feature'>
 type FeatureGroup = { matchAll: boolean; entries: Feature[] }
-type Client = Pick<ClientFeature, 'client' | 'requiredPeer' | 'requiredName'> & { sets: FeatureGroup[] }
+type Client = Pick<ClientFeature, 'client' | 'requiredPeer' | 'requiredName' | 'priority'> & { sets: FeatureGroup[] }
 
 const { t } = useI18n()
 const modes = ['PREFIX', 'NAME', 'AZ', 'SHADOW', 'MAINLINE', 'SIMPLE', 'SPECIAL']
@@ -27,7 +27,7 @@ function newGroup(): FeatureGroup {
 }
 
 function empty(): Client {
-  return { client: '', requiredPeer: '', requiredName: '', sets: [newGroup()] }
+  return { client: '', requiredPeer: '', requiredName: '', priority: 0, sets: [newGroup()] }
 }
 
 const groups = computed(() => {
@@ -49,7 +49,7 @@ const groups = computed(() => {
   return [...map.values()].filter(g =>
     [g.client, g.requiredPeer, g.requiredName, ...g.sets.flatMap(set => set.entries.map(r => r.feature))]
       .some(value => value.toLowerCase().includes(term)))
-    .sort((a, b) => a.client.localeCompare(b.client))
+    .sort((a, b) => b.priority - a.priority || a.client.localeCompare(b.client))
 })
 
 async function load() {
@@ -93,12 +93,13 @@ async function replace(previous: string, additions: ClientFeature[]) {
 
 function save() {
   const { sets, client, requiredPeer, requiredName } = draft.value
+  const priority = Number(draft.value.priority ?? 0)
   const additions = sets.flatMap(({ entries, matchAll }, group) => entries.map(({ mode, feature }) => ({
-    group, matchAll,
+    group, matchAll, priority,
     mode, feature: feature.trim(), client: client.trim(),
     requiredPeer: requiredPeer.trim(), requiredName: requiredName.trim(),
   })))
-  if (!client.trim() || additions.some(r => !r.feature ||
+  if (!client.trim() || !Number.isInteger(priority) || priority < 0 || priority > 9999 || additions.some(r => !r.feature ||
     (r.mode === 'AZ' && !/^[A-Za-z0-9]{2,3}$/.test(r.feature)) ||
     (['SHADOW', 'MAINLINE'].includes(r.mode) && !/^[A-Za-z]$/.test(r.feature)))) {
     Message.error(t('clientFeatures.invalid'))
@@ -133,6 +134,7 @@ onMounted(load)
         <a-table v-else :data="groups" row-key="client" :loading="busy" :scroll="{ x: 800 }" :pagination="{ pageSize: 20 }">
           <template #columns>
             <a-table-column data-index="client" :title="t('clientDiscovery.clientType')" />
+            <a-table-column data-index="priority" :title="t('clientFeatures.priorityColumn')" :width="100" />
             <a-table-column :title="t('clientFeatures.identify')">
               <template #cell="{ record }">
                 <div v-for="(set, index) in record.sets" :key="index" class="summary">
@@ -169,6 +171,9 @@ onMounted(load)
       <a-form :model="draft" layout="vertical">
         <a-form-item :label="t('clientDiscovery.clientType')" required>
           <a-input v-model="draft.client" :max-length="100" />
+        </a-form-item>
+        <a-form-item :label="t('clientFeatures.priorityColumn')" :extra="t('clientFeatures.priorityHint')">
+          <a-input-number v-model="draft.priority" :min="0" :max="9999" :precision="0" />
         </a-form-item>
         <strong>{{ t('clientFeatures.identify') }}</strong>
         <p class="muted">{{ t('clientFeatures.priority') }}</p>
