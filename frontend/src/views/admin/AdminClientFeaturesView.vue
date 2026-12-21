@@ -99,7 +99,7 @@ function save() {
     mode, feature: feature.trim(), client: client.trim(),
     requiredPeer: requiredPeer.trim(), requiredName: requiredName.trim(),
   })))
-  if (!client.trim() || !Number.isInteger(priority) || priority < 0 || priority > 9999 || additions.some(r => !r.feature ||
+  if (!client.trim() || !Number.isInteger(priority) || priority < -9999 || priority > 9999 || additions.some(r => !r.feature ||
     (r.mode === 'AZ' && !/^[A-Za-z0-9]{2,3}$/.test(r.feature)) ||
     (['SHADOW', 'MAINLINE'].includes(r.mode) && !/^[A-Za-z]$/.test(r.feature)))) {
     Message.error(t('clientFeatures.invalid'))
@@ -173,7 +173,7 @@ onMounted(load)
           <a-input v-model="draft.client" :max-length="100" />
         </a-form-item>
         <a-form-item :label="t('clientFeatures.priorityColumn')" :extra="t('clientFeatures.priorityHint')">
-          <a-input-number v-model="draft.priority" :min="0" :max="9999" :precision="0" />
+          <a-input-number v-model="draft.priority" :min="-9999" :max="9999" :precision="0" />
         </a-form-item>
         <strong>{{ t('clientFeatures.identify') }}</strong>
         <p class="muted">{{ t('clientFeatures.priority') }}</p>
