@@ -12,6 +12,8 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.math.BigInteger;
+import java.time.OffsetDateTime;
+import java.time.ZoneOffset;
 import java.util.*;
 
 @Service
@@ -25,8 +27,10 @@ public class BanRuleService {
         var selected = validate(networks);
         Map<String, List<Hit>> matches = new LinkedHashMap<>();
         var choices = new ArrayList<Choice>();
-        for (Rule rule : rules.getRulesByType(DENY)) {
-            choices.add(new Choice(rule.getId().toString(), rule.getCategory()));
+        var now = OffsetDateTime.now(ZoneOffset.UTC);
+        for (Rule rule : rules.list(new QueryWrapper<Rule>().eq("type", DENY).orderByAsc("category", "id"))) {
+            choices.add(new Choice(rule.getId().toString(), rule.getCategory(), rule.getStartsAt(), rule.getEndsAt()));
+            if (!rule.activeAt(now)) continue;
             addHits(selected, rule.getContent(), new Hit("manual", rule.getCategory()), matches);
         }
         for (var entry : preview.dynamicDenyEntries(true)) {
@@ -47,8 +51,10 @@ public class BanRuleService {
         if (name.isEmpty() || name.length() > 255 || name.lines().count() != 1 || name.indexOf(0) >= 0) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
         }
+        IRuleService.validateWindow(input.startsAt(), input.endsAt());
         var selected = validate(input.networks());
-        Rule rule = new Rule().setType(DENY).setCategory(name).setContent(String.join("\n", selected.networks));
+        Rule rule = new Rule().setType(DENY).setCategory(name)
+                .setStartsAt(input.startsAt()).setEndsAt(input.endsAt()).setContent(String.join("\n", selected.networks));
         if (!rules.save(rule)) throw new ResponseStatusException(HttpStatus.CONFLICT);
         return new Added(rule.getId().toString(), selected.networks.size());
     }

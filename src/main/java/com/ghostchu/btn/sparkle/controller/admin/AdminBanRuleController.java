@@ -38,7 +38,7 @@ public class AdminBanRuleController {
 
     @PostMapping
     @Operation(summary = "Create a manual IP deny rule from the ranking",
-            description = "Creates a single category with one entry per distinct IPv4 /24 or IPv6 /56.")
+            description = "Creates a single category with one entry per distinct IPv4 /24 or IPv6 /56. Both time bounds are optional.")
     @AuditWrite(module = CONFIGURATION, operation = CREATE, target = RULE)
     public Added create(
             @io.swagger.v3.oas.annotations.parameters.RequestBody(required = true,
@@ -52,7 +52,7 @@ public class AdminBanRuleController {
 
     @PostMapping("/{id}")
     @Operation(summary = "Append ranked networks to a manual IP deny rule",
-            description = "Locks the selected manual IP deny rule and skips networks already covered by it.")
+            description = "Locks the selected manual IP deny rule and skips networks already covered by it. Existing time bounds are preserved.")
     @AuditWrite(module = CONFIGURATION, operation = UPDATE, target = RULE, targetVariable = "id")
     public Added append(@Parameter(description = "Existing IP deny rule ID") @PathVariable long id,
                         @io.swagger.v3.oas.annotations.parameters.RequestBody(required = true,

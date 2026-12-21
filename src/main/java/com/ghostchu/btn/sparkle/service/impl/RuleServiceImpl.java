@@ -1,6 +1,5 @@
 package com.ghostchu.btn.sparkle.service.impl;
 
-import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
 import com.ghostchu.btn.sparkle.entity.Rule;
 import com.ghostchu.btn.sparkle.mapper.RuleMapper;
@@ -27,7 +26,7 @@ public class RuleServiceImpl extends ServiceImpl<RuleMapper, Rule> implements IR
 
     @Override
     public @NotNull List<Rule> getRulesByType(@NotNull String type) {
-        return this.baseMapper.selectList(new QueryWrapper<Rule>()
+        return this.baseMapper.selectList(IRuleService.activeRules()
                 .eq("type", type));
     }
 

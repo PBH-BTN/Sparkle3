@@ -1,6 +1,7 @@
 package com.ghostchu.btn.sparkle.entity;
 
 import io.swagger.v3.oas.annotations.media.Schema;
+import com.baomidou.mybatisplus.annotation.FieldStrategy;
 import com.baomidou.mybatisplus.annotation.IdType;
 import com.baomidou.mybatisplus.annotation.TableField;
 import com.baomidou.mybatisplus.annotation.TableId;
@@ -12,6 +13,7 @@ import lombok.experimental.Accessors;
 
 import java.io.Serial;
 import java.io.Serializable;
+import java.time.OffsetDateTime;
 
 /**
  * <p>
@@ -45,4 +47,16 @@ public class Rule implements Serializable {
     @Schema(description = "Type.")
     @TableField("type")
     private String type;
+
+    @Schema(description = "Inclusive start time with offset. Null means immediately.")
+    @TableField(value = "starts_at", updateStrategy = FieldStrategy.ALWAYS)
+    private OffsetDateTime startsAt;
+
+    @Schema(description = "Exclusive end time with offset. Null means no expiry.")
+    @TableField(value = "ends_at", updateStrategy = FieldStrategy.ALWAYS)
+    private OffsetDateTime endsAt;
+
+    public boolean activeAt(OffsetDateTime instant) {
+        return (startsAt == null || !instant.isBefore(startsAt)) && (endsAt == null || instant.isBefore(endsAt));
+    }
 }

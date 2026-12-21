@@ -1,6 +1,5 @@
 package com.ghostchu.btn.sparkle.service;
 
-import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.ghostchu.btn.sparkle.controller.ui.dto.RulePreviewModels.RulePreviewEntry;
 import com.ghostchu.btn.sparkle.controller.ui.dto.RulePreviewModels.RulePreviewResponse;
 import com.ghostchu.btn.sparkle.controller.ui.dto.RulePreviewModels.RulePreviewSection;
@@ -41,7 +40,7 @@ public class RulePreviewService {
     public @NotNull RulePreviewResponse preview() {
         List<RulePreviewSection> sections = new ArrayList<>(ipSections(false));
 
-        List<Rule> peerRules = ruleService.list(new QueryWrapper<Rule>()
+        List<Rule> peerRules = ruleService.list(IRuleService.activeRules()
                 .in("type", PEER_RULE_TYPES)
                 .orderByAsc("type", "category", "id"));
         Map<String, List<RulePreviewEntry>> peerEntries = new LinkedHashMap<>();

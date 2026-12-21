@@ -1980,11 +1980,14 @@ class FlywayMigrationIntegrationTest {
                 .locations("classpath:db/migration").validateOnMigrate(true).load();
         latest.migrate();
         latest.validate();
-        assertEquals("104", latest.info().current().getVersion().getVersion());
+        assertEquals("105", latest.info().current().getVersion().getVersion());
         try (var connection = connect(url, username, password);
              var statement = connection.createStatement()) {
             try (var result = statement.executeQuery("""
                     SELECT to_regclass('public.geoip_permissive_entries') IS NOT NULL
+                      AND (SELECT count(*) FROM information_schema.columns
+                          WHERE table_schema = 'public' AND table_name = 'rules' AND column_name IN ('starts_at', 'ends_at')
+                            AND is_nullable = 'YES' AND data_type = 'timestamp with time zone') = 2
                       AND to_regclass('public.heartbeat_ip_suspensions') IS NOT NULL
                       AND (SELECT config_value FROM app_config_entries WHERE config_key = 'sparkle.ping.heartbeat.volume-risk-auto-ban-enabled') = 'false'
                       AND (SELECT config_value FROM app_config_entries WHERE config_key = 'sparkle.ping.heartbeat.volume-risk-lookback-ms') = '86400000'

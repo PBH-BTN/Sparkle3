@@ -7,6 +7,7 @@ import com.ghostchu.btn.sparkle.entity.Rule;
 import org.junit.jupiter.api.Test;
 import org.springframework.web.server.ResponseStatusException;
 
+import java.time.OffsetDateTime;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -22,14 +23,49 @@ class BanRuleServiceTest {
 
     @Test
     void showsAllCoveringSourcesButNotIndividualHosts() {
-        when(rules.getRulesByType("ip_denylist")).thenReturn(List.of(rule));
+        when(rules.list(any(QueryWrapper.class))).thenReturn(List.of(rule));
         when(preview.dynamicDenyEntries(true)).thenReturn(List.of(
                 new RulePreviewEntry("concurrent-download", null, "# reason\n192.0.2.0/24\n2001:db8::/48")));
         var result = service.coverage(networks);
-        assertEquals(List.of(new Choice("12", "Example")), result.choices());
+        assertEquals(List.of(new Choice("12", "Example", null, null)), result.choices());
         assertEquals(List.of(new Hit("manual", "Example"), new Hit("concurrent-download", null)),
                 result.matches().get(networks.getFirst()));
         assertEquals(List.of(new Hit("concurrent-download", null)), result.matches().get(networks.getLast()));
+    }
+
+    @Test
+    void inactiveTargetsRemainSelectableWithoutMarkingNetworksBanned() {
+        var start = OffsetDateTime.now().plusDays(1);
+        var end = start.plusHours(1);
+        rule.setStartsAt(start).setEndsAt(end);
+        when(rules.list(any(QueryWrapper.class))).thenReturn(List.of(rule));
+        var result = service.coverage(networks);
+        assertEquals(List.of(new Choice("12", "Example", start, end)), result.choices());
+        assertTrue(result.matches().isEmpty());
+        assertFalse(rule.activeAt(start.minusSeconds(1)));
+        assertTrue(rule.activeAt(start));
+        assertFalse(rule.activeAt(end));
+        rule.setStartsAt(null).setEndsAt(start.minusDays(2));
+        assertTrue(service.coverage(networks).matches().isEmpty());
+        rule.setEndsAt(null);
+        assertTrue(rule.activeAt(start));
+    }
+
+    @Test
+    void createValidatesAndPersistsBothTimeBounds() {
+        var start = OffsetDateTime.parse("2026-12-21T08:00:00+08:00");
+        var end = start.plusHours(2);
+        assertThrows(ResponseStatusException.class, () -> service.create(new NewRule("Rule", networks, start, start)));
+        assertThrows(ResponseStatusException.class, () -> service.create(new NewRule("Rule", networks, end, start)));
+        verifyNoInteractions(rules);
+        when(rules.save(any())).thenAnswer(call -> {
+            Rule saved = call.getArgument(0);
+            assertEquals(start, saved.getStartsAt());
+            assertEquals(end, saved.getEndsAt());
+            saved.setId(1L);
+            return true;
+        });
+        service.create(new NewRule("Rule", networks, start, end));
     }
 
     @Test
@@ -57,10 +93,10 @@ class BanRuleServiceTest {
             created.setId(42L);
             return true;
         });
-        assertEquals(new Added("42", 1), service.create(new NewRule("New", List.of("192.0.2.0/24", "192.0.2.0/24"))));
+        assertEquals(new Added("42", 1), service.create(new NewRule("New", List.of("192.0.2.0/24", "192.0.2.0/24"), null, null)));
         assertThrows(ResponseStatusException.class, () -> service.append(1, networks));
         for (String invalid : List.of("192.0.2.1/24", "0.0.0.0/0", "2001:db8::/24", "192.0.2.0/24\n# text")) {
-            assertThrows(ResponseStatusException.class, () -> service.create(new NewRule("New", List.of(invalid))));
+            assertThrows(ResponseStatusException.class, () -> service.create(new NewRule("New", List.of(invalid), null, null)));
         }
         verify(rules, times(1)).save(any());
     }

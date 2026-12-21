@@ -28,6 +28,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.server.ResponseStatusException;
 
+import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.Set;
 import static com.ghostchu.btn.sparkle.controller.admin.dto.OperationAuditModels.Module.CONFIGURATION;
@@ -120,7 +121,7 @@ public class AdminRuleController {
     @AuditWrite(module = CONFIGURATION, operation = CREATE, target = Target.RULE)
     @PostMapping
     @Operation(summary = "Create a manual BTN rule",
-            description = "Saves a categorized manual BTN rule. Category and content are trimmed.")
+            description = "Saves a categorized manual BTN rule. Category and content are trimmed. Omit both time bounds for a permanent rule.")
     @ApiResponse(responseCode = "200", description = "Saved manual rule.",
             useReturnTypeSchema = true)
     @ApiResponse(responseCode = "400", description = "The rule type is unsupported, or the category or content is invalid.",
@@ -142,7 +143,9 @@ public class AdminRuleController {
         Rule rule = new Rule()
                 .setType(request.type())
                 .setCategory(request.category().trim())
-                .setContent(request.content().trim());
+                .setContent(request.content().trim())
+                .setStartsAt(request.startsAt())
+                .setEndsAt(request.endsAt());
         ruleService.save(rule);
         return rule;
     }
@@ -150,7 +153,7 @@ public class AdminRuleController {
     @AuditWrite(module = CONFIGURATION, operation = UPDATE, target = Target.RULE, targetVariable = "id")
     @PutMapping("/{id}")
     @Operation(summary = "Update a manual BTN rule",
-            description = "Saves a categorized manual BTN rule. Category and content are trimmed.")
+            description = "Saves a categorized manual BTN rule. Category and content are trimmed. Omit both time bounds for a permanent rule.")
     @ApiResponse(responseCode = "200", description = "Updated manual rule.",
             useReturnTypeSchema = true)
     @ApiResponse(responseCode = "400", description = "The rule type is unsupported, or the category or content is invalid.",
@@ -177,7 +180,9 @@ public class AdminRuleController {
         validate(request);
         rule.setType(request.type())
                 .setCategory(request.category().trim())
-                .setContent(request.content().trim());
+                .setContent(request.content().trim())
+                .setStartsAt(request.startsAt())
+                .setEndsAt(request.endsAt());
         ruleService.updateById(rule);
         return rule;
     }
@@ -200,6 +205,7 @@ public class AdminRuleController {
     }
 
     private void validate(RuleRequest request) {
+        IRuleService.validateWindow(request.startsAt(), request.endsAt());
         if (request.type() == null || !RULE_TYPES.contains(request.type())) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Unsupported rule type");
         }
@@ -231,7 +237,9 @@ public class AdminRuleController {
             String category,
             @Schema(description = "Non-blank text interpreted according to the selected rule type.",
                     requiredMode = Schema.RequiredMode.REQUIRED, minLength = 1)
-            String content
+            String content,
+            @Schema(description = "Inclusive start, null for immediate activation.") OffsetDateTime startsAt,
+            @Schema(description = "Exclusive end, null for no expiration.") OffsetDateTime endsAt
     ) {
     }
 }
