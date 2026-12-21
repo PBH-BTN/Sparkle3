@@ -135,7 +135,7 @@ defineExpose({ open })
           <a-textarea v-model="content" :readonly="quick" :auto-size="{ minRows: quick ? 2 : 7, maxRows: 10 }" />
         </a-form-item>
         <a-form-item v-if="!quick" :label="t('ipTags.sources')" :extra="t('ipTags.sourceHint')">
-          <a-space direction="vertical" fill>
+          <a-space direction="vertical" fill style="width: 100%; min-width: 0">
             <a-tag v-for="(source, index) in subscriptions" :key="source.id" closable
               style="max-width: 100%; height: auto; overflow-wrap: anywhere" @close="subscriptions.splice(index, 1)">
               {{ t('ipTags.source', { host: source.host, count: source.count }) }}
