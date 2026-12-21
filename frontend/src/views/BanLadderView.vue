@@ -15,6 +15,8 @@ import EChart from '@/components/EChart.vue'
 import PageHeader from '@/components/PageHeader.vue'
 import RuleWindowFields from '@/components/admin/RuleWindowFields.vue'
 import BanRuleAction from '@/components/admin/BanRuleAction.vue'
+import IpTags from '@/components/IpTags.vue'
+import IpTagDialog from '@/components/admin/IpTagDialog.vue'
 import GeoIpCell from '@/components/GeoIpCell.vue'
 import GeoIpFilters from '@/components/GeoIpFilters.vue'
 import PeerTextInput from '@/components/PeerTextInput.vue'
@@ -24,6 +26,7 @@ import { defaultPeerText, geoIp, geoIpFilters, integerFilterRule, peerTextFilter
 const props = defineProps<{ adminView?: boolean }>()
 const session = useSessionStore()
 const canManage = computed(() => !!(session.user?.admin || session.user?.moderator))
+const tagDialog = ref<InstanceType<typeof IpTagDialog>>()
 const { t } = useI18n()
 const router = useRouter()
 const { formatDate } = useFormatters()
@@ -253,6 +256,7 @@ onMounted(() => {
 
 <template>
   <div class="page-stack">
+    <IpTagDialog v-if="canManage" ref="tagDialog" @saved="search(false, result?.current)" />
     <PageHeader :title="t(props.adminView ? 'banRanking.title' : 'banRanking.ladder')" :description="t('banRanking.hint')" />
     <a-card class="surface-card filter-card">
       <a-form ref="formRef" :model="form" layout="vertical" @submit-success="search()">
@@ -398,6 +402,9 @@ onMounted(() => {
               <a-button type="primary" size="small" :disabled="!coverage || !selected.length" @click="openRule(selected)">
                 {{ t('banRanking.quick') }} ({{ selected.length }})
               </a-button>
+              <a-button size="small" :disabled="!selected.length" @click="tagDialog?.open(selected)">
+                {{ t('ipTags.quick') }} ({{ selected.length }})
+              </a-button>
               <a-link v-if="selected.length" @click="selected = []">{{ t('banRanking.clear') }}</a-link>
             </div>
             <div v-if="leaders.length" class="chart-scroll">
@@ -409,7 +416,10 @@ onMounted(() => {
                     <a-link @click="inspect(row.network)">{{ row.network }}</a-link>
                     <GeoIpCell :record="row" />
                   </div>
-                  <BanRuleAction v-if="canManage" :hits="coverage?.matches[row.network]" :disabled="!coverage" @add="openRule([row.network])" />
+                  <div v-if="canManage" class="network-actions">
+                    <BanRuleAction :hits="coverage?.matches[row.network]" :disabled="!coverage" @add="openRule([row.network])" />
+                    <a-button type="text" size="mini" @click="tagDialog?.open([row.network])">{{ t('ipTags.quick') }}</a-button>
+                  </div>
                 </div>
               </div>
               <EChart class="bars" :option="chart" :height="(leaders.length * 60 + 16) + 'px'" />
@@ -424,9 +434,12 @@ onMounted(() => {
               <a-button type="primary" size="small" :disabled="!coverage || !selected.length" @click="openRule(selected)">
                 {{ t('banRanking.quick') }} ({{ selected.length }})
               </a-button>
+              <a-button size="small" :disabled="!selected.length" @click="tagDialog?.open(selected)">
+                {{ t('ipTags.quick') }} ({{ selected.length }})
+              </a-button>
               <a-link v-if="selected.length" @click="selected = []">{{ t('banRanking.clear') }}</a-link>
             </div>
-            <a-table :data="result.records" row-key="network" :scroll="{ x: canManage ? 1140 : 850 }" :pagination="false">
+            <a-table :data="result.records" row-key="network" :scroll="{ x: canManage ? 1330 : 1040 }" :pagination="false">
               <template #columns>
                 <a-table-column v-if="canManage" :width="44">
                   <template #cell="{ record }">
@@ -447,6 +460,14 @@ onMounted(() => {
                 </a-table-column>
                 <a-table-column :title="t('banHistory.geoIp')" :width="250">
                   <template #cell="{ record }"><GeoIpCell :record="record" /></template>
+                </a-table-column>
+                <a-table-column :title="t('ipTags.column')" :width="190">
+                  <template #cell="{ record }">
+                    <IpTags :tags="result.ipTags?.[record.network]" />
+                    <a-button v-if="canManage" type="text" size="mini" @click="tagDialog?.open([record.network])">
+                      {{ t('ipTags.quick') }}
+                    </a-button>
+                  </template>
                 </a-table-column>
                 <a-table-column :title="t('banRanking.bans')" align="right">
                   <template #cell="{ record }">{{ record.bans.toLocaleString() }}</template>
@@ -477,7 +498,8 @@ onMounted(() => {
 .selection { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 16px; margin: 12px 0; }
 .pending { display: grid; gap: 4px; max-height: 32vh; overflow: auto; }
 .chart-scroll { display: flex; max-height: 620px; overflow: auto; }
-.chart-labels { flex: 0 0 475px; padding: 8px 0; }
+.network-actions { display: flex; align-items: center; }
+.chart-labels { flex: 0 0 570px; padding: 8px 0; }
 .chart-labels.readonly { flex-basis: clamp(155px, 32%, 280px); }
 .chart-labels.readonly .network-row { display: flex; }
 .network-row { display: flex; align-items: center; gap: 8px; height: 60px; padding-right: 8px; }
@@ -487,7 +509,7 @@ onMounted(() => {
 .network-name :deep(.arco-link) { padding: 0; overflow-wrap: anywhere; }
 .bars { flex: 1; min-width: 240px; }
 @media (max-width: 980px) {
-  .chart-labels { flex-basis: 300px; }
+  .chart-labels { flex-basis: 370px; }
   .network-row { display: grid; grid-template-columns: 20px 1fr; grid-template-rows: 32px 26px; gap: 0 4px; }
   .network-row > :first-child { grid-row: 1 / 3; }
   .network-name { font-size: 12px; }

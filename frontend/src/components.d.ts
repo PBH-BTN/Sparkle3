@@ -95,6 +95,8 @@ declare module 'vue' {
     HomeNetworkTraffic: typeof import('./components/HomeNetworkTraffic.vue')['default']
     HomeStatisticsFilters: typeof import('./components/HomeStatisticsFilters.vue')['default']
     IpQueryLabels: typeof import('./components/IpQueryLabels.vue')['default']
+    IpTagDialog: typeof import('./components/admin/IpTagDialog.vue')['default']
+    IpTags: typeof import('./components/IpTags.vue')['default']
     LanguageSwitcher: typeof import('./components/LanguageSwitcher.vue')['default']
     LicenseRevocations: typeof import('./components/LicenseRevocations.vue')['default']
     LifetimeTrafficCard: typeof import('./components/LifetimeTrafficCard.vue')['default']

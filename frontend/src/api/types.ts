@@ -633,7 +633,13 @@ export interface GeoIpFilterOptions {
   netTypes: string[]
 }
 
+export interface IpTag {
+  name: string
+  color: string
+}
+
 export interface BanHistoryRecord {
+  ipTags: IpTag[]
   id: number
   populateTime: string
   userappId: number | null
@@ -698,6 +704,7 @@ export interface BanRankingRow extends Pick<BanHistoryRecord, 'peerGeoip'> {
 }
 
 export interface BanRankingPage {
+  ipTags: Record<string, IpTag[]>
   snapshot: { id: string; start: string; end: string; bans: number; ipv4: number; ipv6: number }
   cached: boolean
   leaders: BanRankingRow[]
@@ -756,6 +763,7 @@ export interface ClientDiscoveryOptions {
 }
 
 export interface SwarmTrackerRecord {
+  ipTags: IpTag[]
   id: number
   torrentId: string
   peerIp: string | null
@@ -871,7 +879,8 @@ export interface IpQueryResult {
   color: string
   labels: string[]
   label_details?: {
-    type: 'ip_denylist' | 'ip_allowlist' | 'ip_permissivelist' | 'btn_user' | 'btn_bypass'
+    type: 'ip_denylist' | 'ip_allowlist' | 'ip_permissivelist' | 'btn_user' | 'btn_bypass' | 'ip_tag'
+    color?: string | null
     source: string | null
     name: string | null
   }[]

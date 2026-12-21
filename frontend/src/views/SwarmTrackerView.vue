@@ -7,6 +7,9 @@ import type { EChartsCoreOption } from 'echarts/core'
 import type { FormInstance, TableColumnData } from '@arco-design/web-vue'
 import { IconRefresh, IconSearch } from '@arco-design/web-vue/es/icon'
 import PageHeader from '@/components/PageHeader.vue'
+import IpTags from '@/components/IpTags.vue'
+import IpTagDialog from '@/components/admin/IpTagDialog.vue'
+import { useSessionStore } from '@/stores/session'
 import GeoIpCell from '@/components/GeoIpCell.vue'
 import GeoIpFilters from '@/components/GeoIpFilters.vue'
 import PeerProgressRange from '@/components/PeerProgressRange.vue'
@@ -27,6 +30,9 @@ import { distributionPieOption, stackedAreaChartOption } from '@/utils/charts'
 import { useFormatters } from '@/utils/format'
 import { defaultPeerText, geoIpFilters, integerFilterRule, peerTextFilters, queryTime, type TimeRange } from '@/utils/peerRecords'
 
+const tagDialog = ref<InstanceType<typeof IpTagDialog>>()
+const session = useSessionStore()
+const canManage = computed(() => !!(session.user?.admin || session.user?.moderator))
 const { t } = useI18n()
 const router = useRouter()
 const {
@@ -152,6 +158,7 @@ const columns = computed<TableColumnData[]>(() => [
     width: 170,
   },
   { title: t('banHistory.geoIp'), slotName: 'geoIp', width: 170, ellipsis: true },
+  { title: t('ipTags.column'), slotName: 'ipTags', width: 190 },
   { title: t('swarmTracker.flags'), slotName: 'flags', width: 100 },
   {
     title: t('swarmTracker.firstSeen'),
@@ -235,6 +242,7 @@ onMounted(() => {
 
 <template>
   <div class="page-stack">
+    <IpTagDialog v-if="canManage" ref="tagDialog" @saved="retry()" />
     <PageHeader
       :title="t('swarmTracker.title')"
       :description="t('swarmTracker.description')"
@@ -423,7 +431,7 @@ onMounted(() => {
         :data="records"
         :loading="loading"
         :pagination="false"
-        :scroll="{ x: 2100 }"
+        :scroll="{ x: 2290 }"
         row-key="id"
         stripe
         @sorter-change="changeSort"
@@ -472,6 +480,12 @@ onMounted(() => {
         </template>
         <template #flags="{ record }">
           <code class="mono">{{ record.flags || 'N/A' }}</code>
+        </template>
+        <template #ipTags="{ record }">
+          <IpTags :tags="record.ipTags" />
+          <a-button v-if="canManage && record.peerIp" size="mini" type="text" @click="tagDialog?.open([record.peerIp])">
+            {{ t('ipTags.quick') }}
+          </a-button>
         </template>
         <template #geoIp="{ record }">
           <GeoIpCell :record="record" />

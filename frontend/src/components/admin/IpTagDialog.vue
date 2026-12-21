@@ -1,0 +1,131 @@
+<script setup lang="ts">
+import { computed, ref } from 'vue'
+import { useI18n } from 'vue-i18n'
+import { Message } from '@arco-design/web-vue'
+import { adminApi } from '@/api/admin'
+import { ApiError } from '@/api/http'
+import type { IpTagInfo } from '@/api/adminTypes'
+
+const emit = defineEmits<{ saved: [] }>()
+const { t } = useI18n()
+const visible = ref(false)
+const busy = ref(false)
+const saving = ref(false)
+const quick = ref(false)
+const existing = ref(false)
+const choices = ref<IpTagInfo[]>([])
+const total = ref(0)
+const target = ref<number>()
+const editing = ref<number>()
+const revision = ref<number>()
+const name = ref('')
+const color = ref('#165dff')
+const content = ref('')
+const disabled = computed(() => busy.value || saving.value || (existing.value ? !target.value : !name.value.trim()))
+
+async function more() {
+  busy.value = true
+  try {
+    const data = await adminApi.ipTags(Math.floor(choices.value.length / 100) + 1)
+    choices.value.push(...data.records)
+    total.value = data.total
+  } finally {
+    busy.value = false
+  }
+}
+
+async function open(networks?: string[], id?: number) {
+  if (busy.value || saving.value) return
+  quick.value = !!networks
+  existing.value = false
+  editing.value = id
+  revision.value = undefined
+  target.value = undefined
+  name.value = ''
+  color.value = '#165dff'
+  content.value = networks?.join('\n') ?? ''
+  choices.value = []
+  total.value = 0
+  visible.value = true
+  busy.value = true
+  try {
+    if (id) {
+      const data = await adminApi.ipTag(id)
+      name.value = data.name
+      color.value = data.color
+      content.value = data.networks.join('\n')
+      revision.value = data.revision
+    } else if (networks) {
+      await more()
+      existing.value = choices.value.length > 0
+    }
+  } catch {
+    visible.value = false
+  } finally {
+    busy.value = false
+  }
+}
+
+async function save() {
+  if (disabled.value) return false
+  saving.value = true
+  try {
+    const networks = content.value.split(/\r?\n/).map(line => line.trim()).filter(Boolean)
+    if (existing.value && target.value) {
+      await adminApi.appendIpTag(target.value, networks)
+    } else {
+      await adminApi.saveIpTag({ name: name.value.trim(), color: color.value, networks, revision: revision.value }, editing.value)
+    }
+    Message.success(t('ipTags.saved'))
+    emit('saved')
+    return true
+  } catch (error) {
+    const status = error instanceof ApiError ? error.status : 0
+    Message.error(t(status === 409 ? 'ipTags.conflict' : status === 400 ? 'ipTags.invalid' : 'ipTags.failed'))
+    return false
+  } finally {
+    saving.value = false
+  }
+}
+
+defineExpose({ open })
+</script>
+
+<template>
+  <a-modal v-model:visible="visible" :title="t(quick ? 'ipTags.quick' : editing ? 'ipTags.edit' : 'ipTags.create')"
+    width="min(540px, 94vw)" :on-before-ok="save" :ok-button-props="{ disabled }" :ok-loading="saving"
+    :mask-closable="!saving" :closable="!saving" :cancel-button-props="{ disabled: saving }">
+    <a-spin :loading="busy" style="width: 100%">
+      <a-form :model="{ name, color, content, target }" layout="vertical">
+        <a-form-item v-if="quick && choices.length">
+          <a-radio-group v-model="existing" type="button">
+            <a-radio :value="true">{{ t('ipTags.existing') }}</a-radio>
+            <a-radio :value="false">{{ t('ipTags.create') }}</a-radio>
+          </a-radio-group>
+        </a-form-item>
+        <a-form-item v-if="existing" :label="t('ipTags.choose')">
+          <a-select v-model="target" allow-search :placeholder="t('ipTags.choose')">
+            <a-option v-for="item in choices" :key="item.id" :value="item.id" :label="item.name">
+              <a-tag :color="item.color">{{ item.name }}</a-tag>
+            </a-option>
+          </a-select>
+          <a-button v-if="choices.length < total" :disabled="busy" @click="more">{{ t('ipTags.more') }}</a-button>
+        </a-form-item>
+        <template v-else>
+          <a-form-item :label="t('ipTags.name')" required>
+            <a-input v-model="name" :max-length="64" show-word-limit />
+          </a-form-item>
+          <a-form-item :label="t('ipTags.color')">
+            <a-space wrap>
+              <input v-model="color" type="color" :aria-label="t('ipTags.color')" />
+              <a-tag :color="color">{{ name || t('ipTags.name') }}</a-tag>
+            </a-space>
+          </a-form-item>
+        </template>
+        <a-form-item :label="t('ipTags.networks')" :extra="quick ? undefined : t('ipTags.hint')">
+          <a-textarea v-model="content" :readonly="quick" :auto-size="{ minRows: quick ? 2 : 7, maxRows: 10 }" />
+        </a-form-item>
+      </a-form>
+    </a-spin>
+  </a-modal>
+</template>

@@ -11,6 +11,8 @@ import {
   IconSearch,
 } from '@arco-design/web-vue/es/icon'
 import PageHeader from '@/components/PageHeader.vue'
+import IpTags from '@/components/IpTags.vue'
+import IpTagDialog from '@/components/admin/IpTagDialog.vue'
 import GeoIpCell from '@/components/GeoIpCell.vue'
 import GeoIpFilters from '@/components/GeoIpFilters.vue'
 import PeerTextInput from '@/components/PeerTextInput.vue'
@@ -36,6 +38,8 @@ import {
   defaultPeerText, geoIpFilters, integerFilterRule, peerTextFilters, queryTime, shortModuleName, type TimeRange,
 } from '@/utils/peerRecords'
 
+const tagDialog = ref<InstanceType<typeof IpTagDialog>>()
+const canManage = computed(() => !!(session.user?.admin || session.user?.moderator))
 const { t } = useI18n()
 const router = useRouter()
 const session = useSessionStore()
@@ -164,6 +168,7 @@ const columns = computed<TableColumnData[]>(() => {
     { title: t('banHistory.fromPeerTraffic'), slotName: 'fromPeerTraffic', width: 170 },
     { title: t('banHistory.toPeerTraffic'), slotName: 'toPeerTraffic', width: 170 },
     { title: t('banHistory.geoIp'), slotName: 'geoIp', width: 170, ellipsis: true },
+    { title: t('ipTags.column'), slotName: 'ipTags', width: 190 },
     {
     title: t('banHistory.moduleName'),
     ...sortableColumn('module_name'),
@@ -269,6 +274,7 @@ onMounted(async () => {
 
 <template>
   <div class="page-stack">
+    <IpTagDialog v-if="canManage" ref="tagDialog" @saved="retry()" />
     <PageHeader :title="t('banHistory.title')" :description="t('banHistory.description')" />
 
     <a-row v-if="peerInsights?.enabled" :gutter="[16, 16]">
@@ -402,7 +408,7 @@ onMounted(async () => {
         :data="records"
         :loading="loading"
         :pagination="false"
-        :scroll="{ x: session.user?.admin || session.user?.moderator ? 2620 : 2390 }"
+        :scroll="{ x: canManage ? 2810 : 2580 }"
         row-key="id"
         stripe
         @sorter-change="changeSort"
@@ -460,6 +466,12 @@ onMounted(async () => {
         <template #progress="{ record }">{{ formatProgress(record.peerProgress) }}</template>
         <template #fromPeerTraffic="{ record }">{{ formatBytes(record.fromPeerTraffic) }}</template>
         <template #toPeerTraffic="{ record }">{{ formatBytes(record.toPeerTraffic) }}</template>
+        <template #ipTags="{ record }">
+          <IpTags :tags="record.ipTags" />
+          <a-button v-if="canManage && record.peerIp" size="mini" type="text" @click="tagDialog?.open([record.peerIp])">
+            {{ t('ipTags.quick') }}
+          </a-button>
+        </template>
         <template #geoIp="{ record }">
           <GeoIpCell :record="record" />
         </template>

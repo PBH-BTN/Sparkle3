@@ -1,5 +1,7 @@
 import { request } from './http'
 import type {
+  IpTagInfo,
+  IpTagEdit,
   BanRuleCoverage,
   RuleWindow,
   OperationAuditEntry,
@@ -118,7 +120,20 @@ function queryString(values: object) {
   return query ? `?${query}` : ''
 }
 
+const tagPath = '/api/admin/ip-tags'
 export const adminApi = {
+  ipTags: (page = 1) => request<{ records: IpTagInfo[]; total: number }>(tagPath + '?page=' + page),
+  ipTag: (id: number) => request<IpTagEdit>(tagPath + '/' + id),
+  saveIpTag: (data: IpTagEdit, id?: number) =>
+    request<void>(id ? tagPath + '/' + id : tagPath, {
+      method: id ? 'PUT' : 'POST', body: JSON.stringify(data),
+    }, { notifyOnError: false }),
+  appendIpTag: (id: number, networks: string[]) =>
+    request<void>(tagPath + '/' + id + '/members', {
+      method: 'POST', body: JSON.stringify({ networks }),
+    }, { notifyOnError: false }),
+  deleteIpTag: ({ id, revision }: IpTagInfo) =>
+    request<void>(tagPath + '/' + id + '?revision=' + revision, { method: 'DELETE' }),
   banRuleCoverage: (networks: string[]) =>
     request<BanRuleCoverage>('/api/admin/ban-ranking/rules/coverage', {
       method: 'POST', body: JSON.stringify({ networks }),

@@ -275,6 +275,16 @@ export const adminPages: AdminPage[] = [
     'props': {}
   },
   {
+    'id': 'ip-tags',
+    'category': 'btn',
+    'path': '/admin/ip-tags',
+    'name': 'admin-ip-tags',
+    'label': 'admin.organization.pages.ip-tags',
+    'view': 'AdminIpTagsView',
+    'moderator': false,
+    'props': {}
+  },
+  {
     'id': 'geoip-permissive',
     'category': 'btn',
     'path': '/admin/geoip-permissive',
