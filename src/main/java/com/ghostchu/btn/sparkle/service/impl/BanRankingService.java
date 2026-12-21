@@ -87,8 +87,9 @@ public class BanRankingService {
     public Page query(Query request) {
         int page = request.page() == null ? 1 : request.page();
         int size = request.size() == null ? 25 : request.size();
+        boolean refresh = Boolean.TRUE.equals(request.refresh());
         if (page < 1 || size < 1 || size > 100 || (request.snapshot() != null &&
-                (request.refresh() || request.filters() != null))) {
+                (refresh || request.filters() != null))) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
         }
         if (request.snapshot() != null) return page(snapshot(request.snapshot()), true, page, size);
@@ -97,7 +98,7 @@ public class BanRankingService {
         Lock lock = locks.get(key);
         lock.lock();
         try {
-            String id = request.refresh() ? null : redis.opsForValue().get(key);
+            String id = refresh ? null : redis.opsForValue().get(key);
             if (id != null) {
                 String data = redis.opsForValue().get(PREFIX_KEY + id);
                 if (data != null) return page(decode(data, Snapshot.class), true, page, size);

@@ -25,7 +25,7 @@ public final class BanRankingModels {
             @Schema(description = "Stored GeoIP conditions") GeoIpFilter geoIp) {}
 
     public record Query(@Schema(description = "Conditions for a new search") Filters filters,
-                        @Schema(description = "Recompute the last 24 hours") boolean refresh,
+                        @Schema(description = "Recompute the last 24 hours") Boolean refresh,
                         @Schema(description = "Reuse this snapshot when paging") UUID snapshot,
                         @Schema(description = "One-based page") Integer page,
                         @Schema(description = "Page size, 1–100") Integer size) {}
