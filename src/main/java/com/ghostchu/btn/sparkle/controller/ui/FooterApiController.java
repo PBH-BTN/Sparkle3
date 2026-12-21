@@ -58,7 +58,11 @@ public class FooterApiController {
     ) {
         FooterConfigView config = configService.get();
         boolean authenticated = principal != null;
-        boolean admin = authenticated && AdminPolicy.hasModeratorAccess(userService.getById(principal.getUserId()));
+        int admin = 0;
+        if (authenticated) {
+            var user = userService.getById(principal.getUserId());
+            admin = AdminPolicy.isAdmin(user) ? 2 : AdminPolicy.isModerator(user) ? 1 : 0;
+        }
         Map<String, FooterMetricSetting> metricSettings = metricSettings(config);
 
         boolean disclaimerVisible = canView(config.disclaimerAudience(), authenticated, admin);
@@ -112,7 +116,7 @@ public class FooterApiController {
             FooterPerformanceView performance,
             Map<String, FooterMetricSetting> settings,
             boolean authenticated,
-            boolean admin
+            int admin
     ) {
         HttpResponsePerformanceView http = performance.httpResponses();
         return new FooterPerformanceView(
@@ -164,7 +168,7 @@ public class FooterApiController {
     private boolean metricVisible(Map<String, FooterMetricSetting> settings,
                                   String key,
                                   boolean authenticated,
-                                  boolean admin) {
+                                  int admin) {
         FooterMetricSetting setting = settings.get(key);
         return setting != null
                 && setting.enabled()
@@ -177,11 +181,12 @@ public class FooterApiController {
 
     private boolean canView(FooterAudience audience,
                             boolean authenticated,
-                            boolean admin) {
+                            int admin) {
         if (audience == null) return false;
         return switch (audience) {
             case AUTHENTICATED -> authenticated;
-            case ADMIN -> admin;
+            case MODERATOR -> admin >= 1;
+            case ADMIN -> admin >= 2;
         };
     }
 

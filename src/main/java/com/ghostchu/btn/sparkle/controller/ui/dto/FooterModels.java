@@ -11,6 +11,8 @@ public final class FooterModels {
     public enum FooterAudience {
         @Schema(description = "Any signed-in Sparkle user may see the content.")
         AUTHENTICATED,
+        @Schema(description = "Sparkle moderators and administrators may see the content.")
+        MODERATOR,
         @Schema(description = "Only Sparkle administrators may see the content.")
         ADMIN
     }
