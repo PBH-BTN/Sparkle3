@@ -3,6 +3,9 @@ import { useI18n } from 'vue-i18n'
 export function useFormatters() {
   const { locale, t } = useI18n()
 
+  const formatRank = (rank: number, prefix = '') =>
+    rank > 1000 ? t('ranking.over1000') : prefix + rank
+
   const formatNumber = (value: number | null | undefined) =>
     value == null ? 'N/A' : new Intl.NumberFormat(locale.value).format(value)
 
@@ -146,6 +149,7 @@ export function useFormatters() {
     formatPointBytes,
     formatProgress,
     formatHours,
+    formatRank,
     formatDuration,
     formatRatio,
   }

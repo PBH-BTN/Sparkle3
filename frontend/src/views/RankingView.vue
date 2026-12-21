@@ -11,6 +11,7 @@ import {
 import PageHeader from '@/components/PageHeader.vue'
 import EmptyState from '@/components/EmptyState.vue'
 import { uiApi } from '@/api'
+import { useSessionStore } from '@/stores/session'
 import type {
   PointsRankingEntry,
   PointsRankingResponse,
@@ -20,7 +21,8 @@ import type {
 import { errorMessage, useFormatters } from '@/utils/format'
 
 const { t } = useI18n()
-const { formatBytes, formatPointBytes } = useFormatters()
+const session = useSessionStore()
+const { formatBytes, formatPointBytes, formatRank } = useFormatters()
 const activeTab = ref<'traffic' | 'points'>('traffic')
 const trafficRanking = ref<RankingResponse | null>(null)
 const pointsRanking = ref<PointsRankingResponse | null>(null)
@@ -57,14 +59,12 @@ function rankColor(rank: number) {
   return 'arcoblue'
 }
 
-function rankLabel(entry: { rank: number }) {
-  return entry.rank > 1000 ? t('ranking.over1000') : String(entry.rank)
-}
-
 async function loadTrafficRanking() {
+  const userId = session.user?.id
   trafficLoading.value = true
   try {
     trafficRanking.value = await uiApi.ranking()
+    if (userId === session.user?.id) session.trafficRank = trafficRanking.value.self?.rank ?? null
   } catch (error) {
     Message.error(errorMessage(error, t('common.loadFailed')))
   } finally {
@@ -116,7 +116,7 @@ onMounted(() => {
               <div class="self-layout">
                 <div class="self-rank">
                   <span>{{ t('ranking.rank') }}</span>
-                  <strong>{{ rankLabel(trafficRanking.self) }}</strong>
+                  <strong>{{ formatRank(trafficRanking.self.rank) }}</strong>
                 </div>
                 <div class="self-stats">
                   <div>
@@ -226,7 +226,7 @@ onMounted(() => {
               <div class="self-layout points-self-layout">
                 <div class="self-rank">
                   <span>{{ t('ranking.rank') }}</span>
-                  <strong>{{ rankLabel(pointsRanking.self) }}</strong>
+                  <strong>{{ formatRank(pointsRanking.self.rank) }}</strong>
                 </div>
                 <div class="points-self-score">
                   <span>{{ t('ranking.pointsBalance') }}</span>

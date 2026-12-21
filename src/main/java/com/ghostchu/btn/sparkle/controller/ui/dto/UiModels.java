@@ -319,6 +319,12 @@ public final class UiModels {
     ) {
     }
 
+    public record TrafficRank(
+            @Schema(description = "The caller's one-based traffic rank, or null when unranked.", types = {"integer", "null"})
+            Long rank
+    ) {
+    }
+
     public record RankingResponse(
             @Schema(description = "The caller’s traffic leaderboard entry when present.",
                     types = {"object", "null"}, schemaResolution = Schema.SchemaResolution.INLINE)

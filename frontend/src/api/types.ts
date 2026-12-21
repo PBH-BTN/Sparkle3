@@ -817,6 +817,10 @@ export interface RankingEntry {
   receivedTrafficOtherAck: number
 }
 
+export interface TrafficRank {
+  rank: number | null
+}
+
 export interface RankingResponse {
   self: RankingEntry | null
   entries: RankingEntry[]
