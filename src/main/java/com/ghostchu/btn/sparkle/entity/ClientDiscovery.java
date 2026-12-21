@@ -51,4 +51,7 @@ public class ClientDiscovery implements Serializable {
 
     @TableField("client_semver")
     private String clientSemver;
+
+    @TableField(exist = false)
+    private boolean suspicious;
 }

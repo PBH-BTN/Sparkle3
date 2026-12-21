@@ -29,8 +29,11 @@ public class ClientDiscoveryDto implements Serializable {
     private String clientType;
     @Schema(description = "Client Semver.")
     private String clientSemver;
+    @Schema(description = "A required feature for the identified client type is missing.")
+    private boolean suspicious;
 
     public ClientDiscoveryDto(ClientDiscovery clientDiscovery) {
+        this.suspicious = clientDiscovery.isSuspicious();
         this.hash = clientDiscovery.getHash();
         this.peerId = clientDiscovery.getPeerId();
         this.peerClientName = clientDiscovery.getPeerClientName();

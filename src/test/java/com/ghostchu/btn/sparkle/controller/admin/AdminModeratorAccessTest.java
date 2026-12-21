@@ -82,6 +82,9 @@ class AdminModeratorAccessTest {
             "DELETE, /api/admin/ip-query-comments/42, 200",
             "POST, /api/admin/ip-query-comments/42/restore, 200",
             "POST, /api/admin/ip-query-comments/42/reaudit, 200",
+            "GET, /api/admin/client-features, 200",
+            "PUT, /api/admin/client-features, 200",
+            "DELETE, /api/admin/client-features, 403",
             "GET, /api/admin/ip-tags, 200",
             "GET, /api/admin/ip-tags/1, 403",
             "POST, /api/admin/ip-tags, 200",
@@ -208,6 +211,27 @@ class AdminModeratorAccessTest {
             mvc.perform(request(HttpMethod.POST, "/api/admin/ban-ranking/rules" + suffix))
                     .andExpect(status().isForbidden());
         }
+    }
+
+    @Test
+    void clientFeaturesRequireCurrentRoleAndRejectStaleUpdates() throws Exception {
+        var mapper = mock(com.ghostchu.btn.sparkle.mapper.ClientFeatureMapper.class);
+        var service = new com.ghostchu.btn.sparkle.service.ClientFeatureService(mapper, new com.fasterxml.jackson.databind.ObjectMapper());
+        var mvc = mvc(new AdminClientFeatureController(service));
+        String path = "/api/admin/client-features";
+        String body = "{\"revision\":1,\"rules\":[]}";
+        when(mapper.snapshot()).thenReturn(body);
+        when(mapper.replace(1, "[]")).thenReturn(1, 0);
+        signIn("user");
+        mvc.perform(get(path)).andExpect(status().isForbidden());
+        mvc.perform(put(path).contentType("application/json").content(body)).andExpect(status().isForbidden());
+        signIn("moderator");
+        mvc.perform(get(path)).andExpect(status().isOk()).andExpect(jsonPath("$.revision").value(1));
+        mvc.perform(put(path).contentType("application/json").content(body))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.revision").value(2));
+        signIn("admin");
+        mvc.perform(put(path).contentType("application/json").content(body)).andExpect(status().isConflict());
+        mvc.perform(put(path).contentType("application/json").content("{}")).andExpect(status().isBadRequest());
     }
 
     private MockMvc mvc(Object controller) {

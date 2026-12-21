@@ -1,7 +1,14 @@
 package com.ghostchu.btn.sparkle.util;
 
+import com.ghostchu.btn.sparkle.controller.admin.dto.ClientFeatureModels.Rule;
+
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 
 /**
@@ -11,214 +18,79 @@ import java.util.Map;
 @SuppressWarnings("ALL")
 public class PeerIdParser {
 
-    public enum PeerIdType {
-        AZ,      // Azureus style: -XX####-
-        SHADOW,  // Shadow style: X####-
-        MAINLINE,// Mainline style: M#-#-#--
-        CUSTOM   // Custom/Simple style
+    public record ParsedPeerId(String peerId, int major, int minor, int patch, int hotpatch,
+                               String format, String code) {}
+
+    private final Map<String, Map<String, String>> formats = new HashMap<>();
+    private final Map<String, Rule> requirements = new HashMap<>();
+    private final List<Rule> simple;
+    private final List<Rule> overrides;
+    private final List<List<Rule>> combinations;
+
+    public PeerIdParser(List<Rule> rules) {
+        record Group(String client, int index) {}
+        var groups = new LinkedHashMap<Group, List<Rule>>();
+        for (Rule rule : rules) {
+            if (rule.matchAll()) {
+                groups.computeIfAbsent(new Group(rule.client(), rule.group()), ignored -> new ArrayList<>()).add(rule);
+            } else {
+                formats.computeIfAbsent(rule.mode(), ignored -> new HashMap<>()).put(rule.feature(), rule.client());
+            }
+            requirements.put(rule.client(), rule);
+        }
+        combinations = groups.values().stream()
+                .sorted(Comparator.comparingInt((List<Rule> group) -> group.size()).reversed()).toList();
+        var longestFirst = Comparator.comparingInt((Rule rule) -> rule.feature().length()).reversed();
+        simple = rules.stream().filter(r -> r.mode().equals("SIMPLE")).sorted(longestFirst).toList();
+        overrides = rules.stream().filter(r -> !r.matchAll() && (r.mode().equals("PREFIX") || r.mode().equals("NAME")))
+                .sorted(Comparator.comparing((Rule rule) -> rule.mode().equals("NAME")).thenComparing(longestFirst)).toList();
     }
 
-    public static class ParsedPeerId {
-        private final String peerId;      // 不含随机串的特征部分，如 "-qB4520-"
-        private final int major;
-        private final int minor;
-        private final int patch;
-        private final int hotpatch;
-        private final PeerIdType type;
-        private final String client;
-
-        public ParsedPeerId(String peerId, int major, int minor, int patch, int hotpatch, PeerIdType type, String client) {
-            this.peerId = peerId;
-            this.major = major;
-            this.minor = minor;
-            this.patch = patch;
-            this.hotpatch = hotpatch;
-            this.type = type;
-            this.client = client;
-        }
-
-        public String getPeerId() {
-            return peerId;
-        }
-
-        public int getMajor() {
-            return major;
-        }
-
-        public int getMinor() {
-            return minor;
-        }
-
-        public int getPatch() {
-            return patch;
-        }
-
-        public int getHotpatch() {
-            return hotpatch;
-        }
-
-        public PeerIdType getType() {
-            return type;
-        }
-
-        public String getClient() {
-            return client;
-        }
-
-        @Override
-        public String toString() {
-            return String.format("ParsedPeerId{peerId='%s', client='%s', version=%d.%d.%d.%d, type=%s}",
-                    peerId, client, major, minor, patch, hotpatch, type);
-        }
+    private static boolean matches(Rule rule, String peer, String name, ParsedPeerId parsed) {
+        return switch (rule.mode()) {
+            case "PREFIX" -> peer != null && peer.startsWith(rule.feature());
+            case "NAME" -> containsName(name, rule.feature());
+            case "SIMPLE" -> parsed != null && parsed.format().equals("SIMPLE") && parsed.code().contains(rule.feature());
+            case "AZ" -> parsed != null && parsed.format().equals("AZ") && parsed.peerId().startsWith("-" + rule.feature());
+            default -> parsed != null && parsed.format().equals(rule.mode()) && parsed.code().equals(rule.feature());
+        };
     }
 
-    private static final Map<String, String> AZ_STYLE_CLIENTS = new HashMap<>();
-    private static final Map<String, String> SHADOW_STYLE_CLIENTS = new HashMap<>();
-    private static final Map<String, String> MAINLINE_STYLE_CLIENTS = new HashMap<>();
-    private static final Map<String, String> SIMPLE_CLIENTS = new HashMap<>();
+    private static boolean containsName(String name, String part) {
+        return name != null && name.toLowerCase(Locale.ROOT).contains(part.toLowerCase(Locale.ROOT));
+    }
 
-    static {
-        // Azureus style clients (双字符标识)
-        AZ_STYLE_CLIENTS.put("AG", "Ares");
-        AZ_STYLE_CLIENTS.put("AZ", "Vuze");
-        AZ_STYLE_CLIENTS.put("TR", "Transmission");
-        AZ_STYLE_CLIENTS.put("UT", "µTorrent");
-        AZ_STYLE_CLIENTS.put("UM", "µTorrent Mac");
-        AZ_STYLE_CLIENTS.put("UW", "µTorrent Web");
-        AZ_STYLE_CLIENTS.put("qB", "qBittorrent");
-        AZ_STYLE_CLIENTS.put("DE", "Deluge");
-        AZ_STYLE_CLIENTS.put("LT", "libtorrent (Rasterbar)");
-        AZ_STYLE_CLIENTS.put("lt", "libTorrent (Rakshasa)");
-        AZ_STYLE_CLIENTS.put("WW", "WebTorrent");
-        AZ_STYLE_CLIENTS.put("WD", "WebTorrent Desktop");
-        AZ_STYLE_CLIENTS.put("BC", "BitComet");
-        AZ_STYLE_CLIENTS.put("BT", "BitTorrent");
-        AZ_STYLE_CLIENTS.put("KT", "KTorrent");
-        AZ_STYLE_CLIENTS.put("MG", "MediaGet");
-        AZ_STYLE_CLIENTS.put("PC", "CacheLogic");
-        AZ_STYLE_CLIENTS.put("WY", "FireTorrent");
-        AZ_STYLE_CLIENTS.put("SP", "BitSpirit");
-        AZ_STYLE_CLIENTS.put("LP", "Lphant");
-        AZ_STYLE_CLIENTS.put("LW", "LimeWire");
-        AZ_STYLE_CLIENTS.put("MO", "MonoTorrent");
-        AZ_STYLE_CLIENTS.put("SD", "迅雷在线");
-        AZ_STYLE_CLIENTS.put("XL", "迅雷在线");
-        AZ_STYLE_CLIENTS.put("FG", "FlashGet");
-        AZ_STYLE_CLIENTS.put("HL", "Halite");
-        AZ_STYLE_CLIENTS.put("PT", "Popcorn Time");
-        AZ_STYLE_CLIENTS.put("7T", "aTorrent");
-        AZ_STYLE_CLIENTS.put("AN", "Ares");
-        AZ_STYLE_CLIENTS.put("AR", "Ares");
-        AZ_STYLE_CLIENTS.put("AV", "Avicora");
-        AZ_STYLE_CLIENTS.put("AX", "BitPump");
-        AZ_STYLE_CLIENTS.put("AT", "Artemis");
-        AZ_STYLE_CLIENTS.put("BB", "BitBuddy");
-        AZ_STYLE_CLIENTS.put("BE", "BitTorrent SDK");
-        AZ_STYLE_CLIENTS.put("BF", "BitFlu");
-        AZ_STYLE_CLIENTS.put("BG", "BTG");
-        AZ_STYLE_CLIENTS.put("bk", "BitKitten");
-        AZ_STYLE_CLIENTS.put("BR", "BitRocket");
-        AZ_STYLE_CLIENTS.put("BS", "BTSlave");
-        AZ_STYLE_CLIENTS.put("BW", "BitWombat");
-        AZ_STYLE_CLIENTS.put("BX", "BittorrentX");
-        AZ_STYLE_CLIENTS.put("CB", "Shareaza Plus");
-        AZ_STYLE_CLIENTS.put("CD", "Enhanced CTorrent");
-        AZ_STYLE_CLIENTS.put("CT", "CTorrent");
-        AZ_STYLE_CLIENTS.put("DP", "Propogate Data Client");
-        AZ_STYLE_CLIENTS.put("EB", "EBit");
-        AZ_STYLE_CLIENTS.put("ES", "Electric Sheep");
-        AZ_STYLE_CLIENTS.put("FC", "FileCroc");
-        AZ_STYLE_CLIENTS.put("FX", "Freebox BitTorrent");
-        AZ_STYLE_CLIENTS.put("FT", "FoxTorrent");
-        AZ_STYLE_CLIENTS.put("GR", "GetRight");
-        AZ_STYLE_CLIENTS.put("GS", "GSTorrent");
-        AZ_STYLE_CLIENTS.put("HN", "Hydranode");
-        AZ_STYLE_CLIENTS.put("KG", "KGet");
-        AZ_STYLE_CLIENTS.put("LC", "LeechCraft");
-        AZ_STYLE_CLIENTS.put("LH", "LH-ABC");
-        AZ_STYLE_CLIENTS.put("LK", "linkage");
-        AZ_STYLE_CLIENTS.put("MR", "Miro");
-        AZ_STYLE_CLIENTS.put("MT", "MoonlightTorrent");
-        AZ_STYLE_CLIENTS.put("NE", "BT Next Evolution");
-        AZ_STYLE_CLIENTS.put("NX", "Net Transport");
-        AZ_STYLE_CLIENTS.put("OS", "OneSwarm");
-        AZ_STYLE_CLIENTS.put("OT", "OmegaTorrent");
-        AZ_STYLE_CLIENTS.put("PD", "Pando");
-        AZ_STYLE_CLIENTS.put("PE", "PeerProject");
-        AZ_STYLE_CLIENTS.put("pX", "pHoeniX");
-        AZ_STYLE_CLIENTS.put("QD", "qqdownload");
-        AZ_STYLE_CLIENTS.put("RM", "RUM Torrent");
-        AZ_STYLE_CLIENTS.put("RT", "Retriever");
-        AZ_STYLE_CLIENTS.put("RZ", "RezTorrent");
-        AZ_STYLE_CLIENTS.put("SB", "SwiftBit");
-        AZ_STYLE_CLIENTS.put("SG", "GS Torrent");
-        AZ_STYLE_CLIENTS.put("SN", "ShareNET");
-        AZ_STYLE_CLIENTS.put("SS", "SwarmScope");
-        AZ_STYLE_CLIENTS.put("ST", "SymTorrent");
-        AZ_STYLE_CLIENTS.put("st", "SharkTorrent");
-        AZ_STYLE_CLIENTS.put("SZ", "Shareaza");
-        AZ_STYLE_CLIENTS.put("TG", "Torrent GO");
-        AZ_STYLE_CLIENTS.put("TN", "Torrent. NET");
-        AZ_STYLE_CLIENTS.put("TS", "TorrentStorm");
-        AZ_STYLE_CLIENTS.put("TT", "TuoTu");
-        AZ_STYLE_CLIENTS.put("UL", "uLeecher!");
-        AZ_STYLE_CLIENTS.put("UE", "µTorrent Embedded");
-        AZ_STYLE_CLIENTS.put("WT", "Bitlet");
-        AZ_STYLE_CLIENTS.put("VG", "哇嘎");
-        AZ_STYLE_CLIENTS.put("XT", "XanTorrent");
-        AZ_STYLE_CLIENTS.put("XF", "Xfplay");
-        AZ_STYLE_CLIENTS.put("XX", "XTorrent");
-        AZ_STYLE_CLIENTS.put("XC", "XTorrent");
-        AZ_STYLE_CLIENTS.put("ZT", "ZipTorrent");
-        AZ_STYLE_CLIENTS.put("ZO", "Zona");
-        AZ_STYLE_CLIENTS.put("GP", "Gopeed");
-        AZ_STYLE_CLIENTS.put("BI", "BiglyBT");
-        AZ_STYLE_CLIENTS.put("FW", "FrostWire");
-        AZ_STYLE_CLIENTS.put("BL", "BitLord");
-        AZ_STYLE_CLIENTS.put("Lr", "LibreTorrent");
-        AZ_STYLE_CLIENTS.put("AL", "Anitorrent");
-        AZ_STYLE_CLIENTS.put("GT", "anacrolix/torrent");
-        AZ_STYLE_CLIENTS.put("tT", "tTorrent");
-        AZ_STYLE_CLIENTS.put("TIX", "Tixati");
+    public String classify(String peer, String name, ParsedPeerId parsed) {
+        outer:
+        for (var group : combinations) {
+            for (var rule : group) {
+                if (!matches(rule, peer, name, parsed)) continue outer;
+            }
+            return group.getFirst().client();
+        }
+        for (Rule rule : overrides) {
+            if (matches(rule, peer, name, parsed)) return rule.client();
+        }
+        if (parsed == null) return null;
+        if (parsed.format().equals("SIMPLE")) {
+            for (var rule : simple) {
+                if (!rule.matchAll() && parsed.code().contains(rule.feature())) return rule.client();
+            }
+            return null;
+        }
+        var codes = formats.getOrDefault(parsed.format(), Map.of());
+        String client = codes.get(parsed.code());
+        if (client == null && parsed.format().equals("AZ") && parsed.peerId().length() > 4) {
+            client = codes.get(parsed.peerId().substring(1, 4));
+        }
+        return client;
+    }
 
-        // Shadow style clients (单字符标识)
-        SHADOW_STYLE_CLIENTS.put("A", "Aria2");
-        SHADOW_STYLE_CLIENTS.put("O", "Osprey Permaseed");
-        SHADOW_STYLE_CLIENTS.put("Q", "BTQueue");
-        SHADOW_STYLE_CLIENTS.put("R", "Tribler");
-        SHADOW_STYLE_CLIENTS.put("S", "Shad0w");
-        SHADOW_STYLE_CLIENTS.put("T", "BitTornado");
-        SHADOW_STYLE_CLIENTS.put("U", "UPnP NAT");
-
-        // Mainline style clients
-        MAINLINE_STYLE_CLIENTS.put("M", "Mainline");
-        MAINLINE_STYLE_CLIENTS.put("Q", "Queen Bee");
-
-        // Simple/Custom clients (使用更短的特征字符串)
-        SIMPLE_CLIENTS.put("aria2", "Aria");
-        SIMPLE_CLIENTS.put("DNA", "BitTorrent DNA");
-        SIMPLE_CLIENTS.put("exbc", "BitComet");
-        SIMPLE_CLIENTS.put("FUTB", "BitComet");
-        SIMPLE_CLIENTS.put("xUTB", "BitComet");
-        SIMPLE_CLIENTS.put("Pando", "Pando");
-        SIMPLE_CLIENTS.put("QVOD", "QVOD");
-        SIMPLE_CLIENTS.put("TB", "Top-BT");
-        SIMPLE_CLIENTS.put("TIX", "Tixati");
-        SIMPLE_CLIENTS.put("BTM", "BTuga Revolution");
-        SIMPLE_CLIENTS.put("RS", "Rufus");
-        SIMPLE_CLIENTS.put("BM", "BitMagnet");
-        SIMPLE_CLIENTS.put("LIME", "Limewire");
-        SIMPLE_CLIENTS.put("btfans", "SimpleBT");
-        SIMPLE_CLIENTS.put("XBT", "XBT");
-        SIMPLE_CLIENTS.put("Ext", "External Webseed");
-        SIMPLE_CLIENTS.put("BLZ", "Blizzard Downloader");
-        SIMPLE_CLIENTS.put("btpd", "BT Protocol Daemon");
-        SIMPLE_CLIENTS.put("Plus", "Plus!");
-        SIMPLE_CLIENTS.put("turbobt", "TurboBT");
-        SIMPLE_CLIENTS.put("A2", "Aria2");
-        SIMPLE_CLIENTS.put("FD6", "Free Download Manager 6");
-        SIMPLE_CLIENTS.put("FD5", "Free Download Manager 5");
-        SIMPLE_CLIENTS.put("MG-3", "MediaGet2 3");
+    public boolean suspicious(String client, String peer, String name) {
+        Rule rule = requirements.get(client);
+        if (rule == null) return false;
+        return (!rule.requiredPeer().isEmpty() && (peer == null || !peer.startsWith(rule.requiredPeer())))
+                || (!rule.requiredName().isEmpty() && !containsName(name, rule.requiredName()));
     }
 
     /**
@@ -227,7 +99,7 @@ public class PeerIdParser {
      * @param peerIdBytes Peer ID 字节数组（会自动处理不是20字节的情况）
      * @return ParsedPeerId 对象，如果无法解析则返回 null
      */
-    public static ParsedPeerId parse(byte[] peerIdBytes) {
+    public ParsedPeerId parse(byte[] peerIdBytes) {
         if (peerIdBytes == null || peerIdBytes.length == 0) {
             return null;
         }
@@ -293,7 +165,7 @@ public class PeerIdParser {
      * @param peerIdString Peer ID 字符串（支持 UTF-8 或 十六进制格式）
      * @return ParsedPeerId 对象，如果无法解析则返回 null
      */
-    public static ParsedPeerId parse(String peerIdString) {
+    public ParsedPeerId parse(String peerIdString) {
         if (peerIdString == null || peerIdString.isEmpty()) {
             return null;
         }
@@ -349,17 +221,10 @@ public class PeerIdParser {
                 (peerId.charAt(4) == '-' || peerId.charAt(5) == '-');
     }
 
-    private static ParsedPeerId parseAzStyle(String peerId, byte[] bytes) {
+    private ParsedPeerId parseAzStyle(String peerId, byte[] bytes) {
         if (peerId.length() < 3) return null;
 
         String clientId = peerId.substring(1, 3);
-        String client = AZ_STYLE_CLIENTS.get(clientId);
-
-        if(client == null && peerId.length() > 4){
-             clientId = peerId.substring(1, 4);
-             client = AZ_STYLE_CLIENTS.get(clientId);
-        }
-
         // 提取 PeerID 特征部分：-XX####- (8个字符)
         // 如果第7位是横杠，就取前8位；否则取前7位（某些客户端没有结尾横杠）
         String peerIdPrefix;
@@ -388,12 +253,11 @@ public class PeerIdParser {
             // 版本解析失败，保持为 0
         }
 
-        return new ParsedPeerId(peerIdPrefix, major, minor, patch, hotpatch, PeerIdType.AZ, client);
+        return new ParsedPeerId(peerIdPrefix, major, minor, patch, hotpatch, "AZ", clientId);
     }
 
-    private static ParsedPeerId parseShadowStyle(String peerId) {
+    private ParsedPeerId parseShadowStyle(String peerId) {
         String clientId = peerId.substring(0, 1);
-        String client = SHADOW_STYLE_CLIENTS.get(clientId);
 
         // 提取 PeerID 特征部分：X####- (6个字符)
         String peerIdPrefix = peerId.substring(0, 6);  // 例如：T03---
@@ -417,12 +281,11 @@ public class PeerIdParser {
             // 忽略解析错误
         }
 
-        return new ParsedPeerId(peerIdPrefix, major, minor, patch, hotpatch, PeerIdType.SHADOW, client);
+        return new ParsedPeerId(peerIdPrefix, major, minor, patch, hotpatch, "SHADOW", clientId);
     }
 
-    private static ParsedPeerId parseMainlineStyle(String peerId) {
+    private ParsedPeerId parseMainlineStyle(String peerId) {
         String clientId = peerId.substring(0, 1);
-        String client = MAINLINE_STYLE_CLIENTS.get(clientId);
 
         // 提取 PeerID 特征部分：M#-#-#-- 或 M#-##-#- (8个字符)
         String peerIdPrefix = peerId.substring(0, 8);  // 例如：M7-0-2--
@@ -444,20 +307,20 @@ public class PeerIdParser {
             // 忽略解析错误
         }
 
-        return new ParsedPeerId(peerIdPrefix, major, minor, patch, hotpatch, PeerIdType.MAINLINE, client);
+        return new ParsedPeerId(peerIdPrefix, major, minor, patch, hotpatch, "MAINLINE", clientId);
     }
 
-    private static ParsedPeerId parseBitSpirit(String peerId, byte[] peerIdBytes) {
+    private ParsedPeerId parseBitSpirit(String peerId, byte[] peerIdBytes) {
         // BitSpirit 格式：通常前6个字符
         String peerIdPrefix = peerId.substring(0, Math.min(6, peerId.length()));  // 例如：--BS12
 
         int major = (peerIdBytes.length > 1) ? (peerIdBytes[1] & 0xFF) : 0;
         if (major == 0) major = 1;
 
-        return new ParsedPeerId(peerIdPrefix, major, 0, 0, 0, PeerIdType.CUSTOM, "BitSpirit");
+        return new ParsedPeerId(peerIdPrefix, major, 0, 0, 0, "SPECIAL", "BitSpirit");
     }
 
-    private static ParsedPeerId parseBitComet(String peerId, byte[] peerIdBytes) {
+    private ParsedPeerId parseBitComet(String peerId, byte[] peerIdBytes) {
         boolean isBitlord = peerId.length() >= 10 && peerId.substring(6, 10).equals("LORD");
         String client = isBitlord ? "BitLord" : "BitComet";
 
@@ -467,21 +330,21 @@ public class PeerIdParser {
         int major = (peerIdBytes.length > 4) ? (peerIdBytes[4] & 0xFF) : 0;
         int minor = (peerIdBytes.length > 5) ? (peerIdBytes[5] & 0xFF) : 0;
 
-        return new ParsedPeerId(peerIdPrefix, major, minor, 0, 0, PeerIdType.CUSTOM, client);
+        return new ParsedPeerId(peerIdPrefix, major, minor, 0, 0, "SPECIAL", client);
     }
 
-    private static ParsedPeerId parseSimpleClient(String peerId) {
-        for (Map.Entry<String, String> entry : SIMPLE_CLIENTS.entrySet()) {
-            String key = entry.getKey();
+    private ParsedPeerId parseSimpleClient(String peerId) {
+        for (Rule entry : simple) {
+            String key = entry.feature();
             if (peerId.contains(key)) {
                 // 使用匹配到的特征字符串作为 PeerID 前缀
-                return new ParsedPeerId(key, 0, 0, 0, 0, PeerIdType.CUSTOM, entry.getValue());
+                return new ParsedPeerId(key, 0, 0, 0, 0, "SIMPLE", peerId);
             }
         }
         return null;
     }
 
-    private static ParsedPeerId identifyAwkwardClient(byte[] buffer) {
+    private ParsedPeerId identifyAwkwardClient(byte[] buffer) {
         // 查找第一个非零字节
         int firstNonZeroIndex = 20;
         for (int i = 0; i < buffer.length && i < 20; i++) {
@@ -512,7 +375,7 @@ public class PeerIdParser {
                 if (isShareaza) {
                     // Shareaza 使用前16个字节作为标识
                     String prefix = bytesToHex(buffer, 0, 8);  // 取前8字节的十六进制表示
-                    return new ParsedPeerId(prefix, 0, 0, 0, 0, PeerIdType.CUSTOM, "Shareaza");
+                    return new ParsedPeerId(prefix, 0, 0, 0, 0, "SPECIAL", "Shareaza");
                 }
             }
         }
@@ -520,18 +383,18 @@ public class PeerIdParser {
         // I2PSnark 检测
         if (firstNonZeroIndex == 9 && buffer.length >= 12 &&
                 buffer[9] == 3 && buffer[10] == 3 && buffer[11] == 3) {
-            return new ParsedPeerId("I2P", 0, 0, 0, 0, PeerIdType.CUSTOM, "I2PSnark");
+            return new ParsedPeerId("I2P", 0, 0, 0, 0, "SPECIAL", "I2PSnark");
         }
 
         // Mainline 特殊检测
         if (firstNonZeroIndex == 12 && buffer.length >= 14) {
             if (buffer[12] == 97 && buffer[13] == 97) {
-                return new ParsedPeerId("Exp", 3, 2, 1, 0, PeerIdType.CUSTOM, "Experimental");
+                return new ParsedPeerId("Exp", 3, 2, 1, 0, "SPECIAL", "Experimental");
             }
             if (buffer[12] == 0 && buffer[13] == 0) {
-                return new ParsedPeerId("Exp", 3, 1, 0, 0, PeerIdType.CUSTOM, "Experimental");
+                return new ParsedPeerId("Exp", 3, 1, 0, 0, "SPECIAL", "Experimental");
             }
-            return new ParsedPeerId("ML", 0, 0, 0, 0, PeerIdType.CUSTOM, "Mainline");
+            return new ParsedPeerId("ML", 0, 0, 0, 0, "SPECIAL", "Mainline");
         }
 
         return null;
