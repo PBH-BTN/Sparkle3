@@ -18,11 +18,20 @@ public final class AdminPolicy {
 
     private static final AntPathMatcher PATHS = new AntPathMatcher();
     private static final Set<String> MODERATOR_PAGES = Set.of(
-            "/admin", "/admin/tasks", "/admin/announcements", "/admin/userapps", "/admin/github-sync",
-            "/admin/btn", "/admin/modules", "/admin/rules", "/admin/messages", "/admin/users",
-            "/admin/ip-query-comments", "/admin/moderation-queue", "/admin/ban-submissions"
+            "/admin", "/admin/dashboard", "/admin/rules", "/admin/ban-ranking", "/admin/ip-tags",
+            "/admin/geoip-permissive", "/admin/modules", "/admin/ban-submissions", "/admin/heartbeat-lookup",
+            "/admin/userapps", "/admin/users", "/admin/ip-query-comments", "/admin/moderation-queue",
+            "/admin/comment-policy", "/admin/content-moderation", "/admin/ai-moderation",
+            "/admin/btn/client-features", "/admin/btn/auto-accounts"
     );
-
+    private static final String[] MODERATOR_MODULES = {
+            "/api/admin/dashboard", "/api/admin/rules", "/api/admin/ban-ranking", "/api/ui/ban-ladder",
+            "/api/admin/ip-tags", "/api/admin/geoip-permissive", "/api/admin/geoip-city-blacklist",
+            "/api/admin/modules", "/api/admin/ban-submissions", "/api/admin/heartbeat-lookup",
+            "/api/admin/userapps", "/api/admin/ip-query-comments", "/api/admin/ai-moderation",
+            "/api/admin/content-moderation", "/api/admin/client-features", "/api/admin/client-discovery",
+            "/api/admin/btn/groups/auto-accounts"
+    };
     private AdminPolicy() {
     }
 
@@ -69,44 +78,22 @@ public final class AdminPolicy {
             return false;
         }
         boolean read = "GET".equals(method) || "HEAD".equals(method);
-        if (read && (MODERATOR_PAGES.contains(path) || PATHS.match("/admin/btn/*", path))) {
+        if (read && MODERATOR_PAGES.contains(path)) {
             return true;
         }
-        if ("/api/admin/client-features".equals(path)) {
-            return read || "PUT".equals(method);
+        for (String module : MODERATOR_MODULES) {
+            if (modulePath(path, module)) {
+                return true;
+            }
         }
-        if (modulePath(path, "/api/admin/notices") || modulePath(path, "/api/admin/btn")
-                || modulePath(path, "/api/admin/rules") || path.equals("/api/admin/messages")) {
+        if (read && "/api/admin/btn/editors".equals(path)) {
             return true;
         }
-        if (read) {
-            return switch (path) {
-                case "/api/admin/ip-tags", "/api/admin/tasks", "/api/admin/modules", "/api/admin/github-sync", "/api/admin/userapps",
-                     "/api/admin/users/moderation", "/api/admin/ai-moderation/queue", "/api/admin/ban-submissions",
-                     "/api/admin/ban-submissions/ranking", "/api/admin/ip-query-comments" -> true;
-                default -> PATHS.match("/api/admin/ip-query-comments/{id}", path);
-            };
+        if (read && "/api/admin/users/moderation".equals(path)) {
+            return true;
         }
-        return switch (method) {
-            case "POST" -> path.equals("/api/admin/ip-tags")
-                    || PATHS.match("/api/admin/ip-tags/{id:[0-9]+}/members", path)
-                    || path.equals("/api/admin/ban-ranking/rules")
-                    || path.equals("/api/admin/ban-ranking/rules/coverage")
-                    || PATHS.match("/api/admin/ban-ranking/rules/{id:[0-9]+}", path)
-                    || path.equals("/api/admin/github-sync/run")
-                    || PATHS.match("/api/admin/github-sync/targets/{id}/run", path)
-                    || PATHS.match("/api/admin/userapps/{id}/ban", path)
-                    || PATHS.match("/api/admin/users/moderation/{id}/ban", path)
-                    || PATHS.match("/api/admin/ip-query-comments/{id}/restore", path)
-                    || PATHS.match("/api/admin/ip-query-comments/{id}/reaudit", path);
-            case "PUT" -> PATHS.match("/api/admin/modules/{id}", path)
-                    || PATHS.match("/api/admin/ip-query-comments/{id}", path);
-            case "DELETE" -> path.equals("/api/admin/client-discovery/unknown")
-                    || PATHS.match("/api/admin/ip-query-comments/{id}", path);
-            default -> false;
-        };
+        return "POST".equals(method) && PATHS.match("/api/admin/users/moderation/{id}/ban", path);
     }
-
     private static boolean modulePath(String path, String module) {
         return path.equals(module) || path.startsWith(module + "/");
     }
