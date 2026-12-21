@@ -188,9 +188,12 @@ public class IpTagSubscriptions {
             return List.of(single.toCanonicalString());
         }
         if (content.contains("-")) {
-            return parseRange(content);
+            List<String> range = parseRange(content);
+            if (!range.isEmpty()) {
+                return range;
+            }
         }
-        return List.of();
+        return List.of(content);
     }
 
     private static String stripInlineComment(String ele) {

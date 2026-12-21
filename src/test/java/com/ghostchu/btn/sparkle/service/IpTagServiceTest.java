@@ -97,6 +97,30 @@ class IpTagServiceTest {
     }
 
     @Test
+    void parsesIpFilterDatAndPeerGuardianP2pIncludingIpv6() throws IOException {
+        String body = """
+                # comment
+                // double slash comment
+                016.000.000.000 , 016.000.000.255 , 000 , eMule comma format
+                017.000.000.000 , 017.000.000.255 , 128 , Ignored high level
+                018.000.000.000 - 018.000.000.255 , 100 , eMule dash format
+                Some Org, Inc.:192.0.2.0-192.0.2.3
+                Org:With:Colons:2001:db8::0-2001:db8::3
+                198.51.100.1 # inline comment
+                2001:db8:1::/48 // inline slash comment
+                """;
+        var parsed = IpTagSubscriptions.read(response(200, body));
+        assertEquals(List.of(
+                "16.0.0.0/24",
+                "18.0.0.0/24",
+                "192.0.2.0/30",
+                "2001:db8::/126",
+                "198.51.100.1",
+                "2001:db8:1::/48"
+        ), parsed);
+    }
+
+    @Test
     void rejectsEmptyAndInvalidListsBeforeClearing() {
         assertThrows(IOException.class, () -> IpTagSubscriptions.read(response(200, "")));
         for (String body : List.of(" # empty", "192.0.2.1\nbad")) {
