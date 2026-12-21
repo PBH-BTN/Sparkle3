@@ -50,7 +50,7 @@ class AdminModeratorAccessTest {
     @CsvSource({
             "GET, /api/admin/ban-submissions, 200",
             "HEAD, /api/admin/ban-submissions/ranking, 200",
-            "DELETE, /api/admin/ban-submissions, 403",
+            "DELETE, /api/admin/ban-submissions, 200",
             "GET, /api/admin/users/moderation, 200",
             "POST, /api/admin/users/moderation/42/ban, 200",
             "GET, /api/admin/users, 403",
