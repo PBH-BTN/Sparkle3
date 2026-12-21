@@ -78,6 +78,7 @@ public class SpaController {
             "/admin/memberships",
             "/admin/geoip-city-blacklist",
             "/admin/ban-ranking",
+            "/admin/btn/client-features",
             "/admin/ip-tags",
             "/admin/geoip-permissive",
             "/admin/dashboard",

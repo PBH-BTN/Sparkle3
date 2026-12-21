@@ -1,5 +1,6 @@
 import { request } from './http'
 import type {
+  ClientFeatures,
   IpTagInfo,
   IpTagEdit,
   IpTagDetail,
@@ -123,6 +124,9 @@ function queryString(values: object) {
 
 const tagPath = '/api/admin/ip-tags'
 export const adminApi = {
+  clientFeatures: () => request<ClientFeatures>('/api/admin/client-features'),
+  saveClientFeatures: (body: ClientFeatures) =>
+    request<ClientFeatures>('/api/admin/client-features', { method: 'PUT', body: JSON.stringify(body) }, { notifyOnError: false }),
   deleteUnknownClients: () =>
     request<{ deleted: number }>('/api/admin/client-discovery/unknown', { method: 'DELETE' }),
   ipTags: (page = 1) => request<{ records: IpTagInfo[]; total: number }>(tagPath + '?page=' + page),

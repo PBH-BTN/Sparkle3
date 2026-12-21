@@ -10,7 +10,7 @@ import com.ghostchu.btn.sparkle.mapper.ClientDiscoveryMapper;
 import com.ghostchu.btn.sparkle.service.AdminConfigService;
 import com.ghostchu.btn.sparkle.service.IClientDiscoveryService;
 import com.ghostchu.btn.sparkle.util.HexUtil;
-import com.ghostchu.btn.sparkle.util.PeerIdParser;
+import com.ghostchu.btn.sparkle.service.ClientFeatureService;
 import com.google.common.hash.Hashing;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.tuple.Pair;
@@ -49,6 +49,8 @@ public class ClientDiscoveryServiceImpl extends ServiceImpl<ClientDiscoveryMappe
     );
 
     @Autowired
+    private ClientFeatureService features;
+    @Autowired
     private AdminConfigService adminConfigService;
     @Autowired
     private PlatformTransactionManager transactionManager;
@@ -64,6 +66,7 @@ public class ClientDiscoveryServiceImpl extends ServiceImpl<ClientDiscoveryMappe
     public void handleClientDiscovery(long userAppId, List<Pair<String, String>> data) {
         if (!adminConfigService.get().clientDiscoveryEnabled()) return;
         if (data == null || data.isEmpty()) return;
+        var parser = features.parser();
         List<ClientDiscovery> clientDiscoveryList = new ArrayList<>();
         for (Pair<String, String> pair : data) {
             if (pair == null) continue;
@@ -75,21 +78,18 @@ public class ClientDiscoveryServiceImpl extends ServiceImpl<ClientDiscoveryMappe
             // 截断 PeerID，去掉末尾随机字符串，只保留前面的 -qB1234-
             peerId = peerId != null ? peerId.substring(0, Math.min(peerId.length(), 8)) : null;
             OffsetDateTime foundAt = OffsetDateTime.now();
-            String clientType = null;
             String clientSemver = null;
 
             if (shouldSkipPeer(peerId, peerClientName)) continue;
             // 处理 PeerId
-            if (peerIdIn != null) {
-                var parsed = PeerIdParser.parse(peerIdIn);
-                if (parsed != null) {
-                    if (parsed.getPeerId() != null) {
-                        peerId = parsed.getPeerId();
-                    }
-                    clientType = parsed.getClient();
-                    clientSemver = parsed.getMajor() + "." + parsed.getMinor() + "." + parsed.getPatch() + "." + parsed.getHotpatch();
+            var parsed = parser.parse(peerIdIn);
+            if (parsed != null) {
+                if (parsed.peerId() != null) {
+                    peerId = parsed.peerId();
                 }
+                clientSemver = parsed.major() + "." + parsed.minor() + "." + parsed.patch() + "." + parsed.hotpatch();
             }
+            String clientType = parser.classify(HexUtil.sanitizeU0(peerId), HexUtil.sanitizeU0(peerClientName), parsed);
             ClientDiscovery clientDiscovery = new ClientDiscovery()
                     .setHash(Hashing.sha256().hashString(peerId + "@" + peerClientName, StandardCharsets.UTF_8).asLong())
                     .setPeerId(HexUtil.sanitizeU0(peerId))
@@ -134,7 +134,13 @@ public class ClientDiscoveryServiceImpl extends ServiceImpl<ClientDiscoveryMappe
     @Override
     public @NotNull IPage<ClientDiscovery> queryClientDiscovery(@NotNull ClientDiscoveryQueryDto query,
                                                                @NotNull Page<ClientDiscovery> page) {
-        return this.baseMapper.selectPage(page, buildQuery(query));
+        var result = this.baseMapper.selectPage(page, buildQuery(query));
+        if (!result.getRecords().isEmpty()) {
+            var parser = features.parser();
+            result.getRecords().forEach(row -> row.setSuspicious(parser.suspicious(
+                    row.getClientType(), row.getPeerId(), row.getPeerClientName())));
+        }
+        return result;
     }
 
     public static QueryWrapper<ClientDiscovery> buildQuery(ClientDiscoveryQueryDto query) {

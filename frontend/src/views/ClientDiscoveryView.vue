@@ -5,7 +5,7 @@ import { Message, Modal } from '@arco-design/web-vue'
 import { adminApi } from '@/api/admin'
 import { useSessionStore } from '@/stores/session'
 import type { TableColumnData } from '@arco-design/web-vue'
-import { IconRefresh, IconSearch } from '@arco-design/web-vue/es/icon'
+import { IconExclamationCircle, IconRefresh, IconSearch } from '@arco-design/web-vue/es/icon'
 import PageHeader from '@/components/PageHeader.vue'
 import PeerTextInput from '@/components/PeerTextInput.vue'
 import DataExportButton from '@/components/DataExportButton.vue'
@@ -234,7 +234,12 @@ onMounted(() => reload(search()))
           {{ record.peerClientName || 'N/A' }}
         </template>
         <template #clientType="{ record }">
-          <a-tag v-if="record.clientType" color="arcoblue">{{ record.clientType }}</a-tag>
+          <a-tooltip v-if="record.clientType && record.suspicious" :content="t('clientFeatures.warning')">
+            <a-tag color="gold" tabindex="0" :aria-label="record.clientType + ' ' + t('clientFeatures.warning')">
+              <icon-exclamation-circle /> {{ record.clientType }}
+            </a-tag>
+          </a-tooltip>
+          <a-tag v-else-if="record.clientType" color="arcoblue">{{ record.clientType }}</a-tag>
           <span v-else class="muted">N/A</span>
         </template>
         <template #clientSemver="{ record }">

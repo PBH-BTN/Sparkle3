@@ -1426,3 +1426,18 @@ export type IpTagEdit = import('./types').IpTag & {
   keepSubscriptions?: number[]
 }
 export type IpTagDetail = IpTagEdit & { subscriptions: IpTagSubscription[] }
+
+export interface ClientFeature {
+  group: number
+  matchAll: boolean
+  mode: 'AZ' | 'MAINLINE' | 'SHADOW' | 'SPECIAL' | 'SIMPLE' | 'PREFIX' | 'NAME'
+  feature: string
+  client: string
+  requiredPeer: string
+  requiredName: string
+}
+
+export interface ClientFeatures {
+  revision: number
+  rules: ClientFeature[]
+}

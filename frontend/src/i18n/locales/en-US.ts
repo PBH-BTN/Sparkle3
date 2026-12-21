@@ -1,4 +1,20 @@
 export default {
+  clientFeatures: {
+    warning: 'The features reported by this client are questionable',
+    create: 'Add client', search: 'Search clients or features', add: 'Add identifying feature',
+    identify: 'Identifying features', required: 'Required common features',
+    hint: 'A match in any group identifies the client. Leave requirements blank to skip checks. A yellow warning appears if any requirement is missing.',
+    history: 'Identification applies to new discoveries. Requirements also apply to existing records of the same client type.',
+    prefix: 'Peer ID prefix', name: 'Reported name contains (case-insensitive)',
+    any: 'Any', all: 'All', addGroup: 'Add group', removeGroup: 'Remove group',
+    anyHint: 'Match any feature in this group.', allHint: 'Match every feature in this group.',
+    priority: 'All-match groups take priority, starting with the most conditions. In any-match groups, stored Peer ID prefixes take priority over reported names, then protocol formats. Longer prefixes and name fragments match first.',
+    modes: { PREFIX: 'Peer ID prefix', NAME: 'Reported name contains', AZ: 'Azureus code', SHADOW: 'Shadow code', MAINLINE: 'Mainline code', SIMPLE: 'Other Peer ID contains', SPECIAL: 'Special format' },
+    invalid: 'Enter a client type and features. Use 2–3 letters or digits for Azureus and one letter for Shadow or Mainline.',
+    duplicate: 'Check for duplicate client types or identifying features.',
+    conflict: 'Someone else updated these rules. Refresh the page and try again.',
+    confirm: 'Delete all identifying features and requirements for {client}?',
+  },
   ipTags: {
     title: 'IP tagging',
     column: 'Tags',
@@ -1267,6 +1283,7 @@ export default {
         'reporting': 'Data reporting',
         'rule-delivery': 'Rule delivery',
         'rules': 'Rules',
+        'client-features': 'Client identification',
         'ip-tags': 'IP tagging',
         'ban-ranking': 'Ban ranking',
         'geoip-permissive': 'GeoIP permissive',

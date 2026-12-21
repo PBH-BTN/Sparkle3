@@ -72,6 +72,9 @@ public final class AdminPolicy {
         if (read && (MODERATOR_PAGES.contains(path) || PATHS.match("/admin/btn/*", path))) {
             return true;
         }
+        if ("/api/admin/client-features".equals(path)) {
+            return read || "PUT".equals(method);
+        }
         if (modulePath(path, "/api/admin/notices") || modulePath(path, "/api/admin/btn")
                 || modulePath(path, "/api/admin/rules") || path.equals("/api/admin/messages")) {
             return true;
