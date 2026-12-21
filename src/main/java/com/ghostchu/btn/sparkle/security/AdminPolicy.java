@@ -98,7 +98,8 @@ public final class AdminPolicy {
                     || PATHS.match("/api/admin/ip-query-comments/{id}/reaudit", path);
             case "PUT" -> PATHS.match("/api/admin/modules/{id}", path)
                     || PATHS.match("/api/admin/ip-query-comments/{id}", path);
-            case "DELETE" -> PATHS.match("/api/admin/ip-query-comments/{id}", path);
+            case "DELETE" -> path.equals("/api/admin/client-discovery/unknown")
+                    || PATHS.match("/api/admin/ip-query-comments/{id}", path);
             default -> false;
         };
     }

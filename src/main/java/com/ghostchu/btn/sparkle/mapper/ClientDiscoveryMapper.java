@@ -16,6 +16,8 @@ import java.util.List;
  * @since 2025-11-29
  */
 public interface ClientDiscoveryMapper extends BaseMapper<ClientDiscovery> {
+    int deleteUnknown();
+
     void batchInsert(@Param("list") @NotNull List<ClientDiscovery> clientDiscoveries);
 
     @NotNull List<Long> batchInsertReturning(
