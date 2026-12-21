@@ -93,9 +93,7 @@ public class IpTagService {
             }
         }
         if (edit.subscriptionUrls() != null) {
-            if (edit.subscriptionUrls().size() > 20) throw new ResponseStatusException(BAD_REQUEST);
             for (String url : edit.subscriptionUrls()) mapper.subscribe(id, IpTagSubscriptions.normalize(url));
-            if (mapper.sources(id).size() > 20) throw new ResponseStatusException(BAD_REQUEST);
         }
         boolean subscribed = mapper.subscribed(id);
         mapper.updateStats(id, !subscribed);
