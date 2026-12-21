@@ -23,7 +23,8 @@ import static org.mockito.Mockito.*;
 class IpTagServiceTest {
     private final IpTagMapper mapper = mock(IpTagMapper.class);
     private final IpTagCache cache = mock(IpTagCache.class);
-    private final IpTagService service = new IpTagService(mapper, cache);
+    private final org.springframework.context.ApplicationEventPublisher events = mock(org.springframework.context.ApplicationEventPublisher.class);
+    private final IpTagService service = new IpTagService(mapper, cache, events);
 
     @Test
     void onlyQueriesCacheMisses() {
@@ -31,6 +32,46 @@ class IpTagServiceTest {
         service.lookup(List.of("::1", "192.0.2.1"));
         verify(mapper).lookup("192.0.2.1");
         verify(cache).write(List.of("192.0.2.1"), java.util.Map.of());
+    }
+
+    @Test
+    void refreshesOnlyTheRequestedTagAndPublishesOnEdit() throws IOException {
+        when(mapper.replace(5, "Test", "#123abc", 1)).thenReturn(1);
+        when(mapper.subscribed(5)).thenReturn(true);
+        service.save(5L, new TagEdit("Test", "#123abc", List.of(), 1L, null, null));
+        verify(events).publishEvent(new IpTagService.RefreshRequested(5));
+        when(mapper.sources(5)).thenReturn(List.of(new IpTagMapper.Source(7, "example")));
+        var task = spy(new IpTagSubscriptions(mapper, service));
+        doReturn(List.of("192.0.2.1")).when(task).download("example");
+        task.refreshTag(5);
+        verify(task).download("example");
+        verify(mapper, never()).nextSources(anyLong());
+        assertThrows(ResponseStatusException.class, () -> service.refresh(6));
+    }
+
+    @Test
+    void saveDuringRefreshRunsAgainWithoutOverlapping() throws InterruptedException {
+        var task = mock(IpTagSubscriptions.class);
+        var listener = new IpTagRefreshListener(task);
+        var event = new IpTagService.RefreshRequested(1);
+        var started = new java.util.concurrent.CountDownLatch(1);
+        var release = new java.util.concurrent.CountDownLatch(1);
+        doAnswer(invocation -> {
+            started.countDown();
+            release.await(5, java.util.concurrent.TimeUnit.SECONDS);
+            return null;
+        }).when(task).refreshTag(1);
+        listener.afterCommit(event);
+        try {
+            assertTrue(started.await(3, java.util.concurrent.TimeUnit.SECONDS));
+            listener.afterCommit(event);
+            listener.afterCommit(event);
+            assertTrue(listener.activeIds().contains(1L));
+            verify(task).refreshTag(1);
+        } finally {
+            release.countDown();
+        }
+        verify(task, timeout(3000).times(2)).refreshTag(1);
     }
 
     @Test
@@ -75,6 +116,7 @@ class IpTagServiceTest {
     void failedSourceDoesNotBlockAnotherOrClearManualEntries() throws IOException {
         var task = spy(new IpTagSubscriptions(mapper, service));
         when(mapper.nextSources(0)).thenReturn(List.of(new IpTagMapper.Source(1, "a"), new IpTagMapper.Source(2, "b")));
+        when(mapper.lockSourceTag(2)).thenReturn(5L);
         when(mapper.lockSource(2)).thenReturn(2L);
         doThrow(new IOException()).when(task).download("a");
         doReturn(IpTagSubscriptions.read(response(200, "# header\r\n192.0.2.1\n2001:db8::/48"))).when(task).download("b");

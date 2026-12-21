@@ -11,6 +11,9 @@ public interface IpTagMapper {
 
     record Source(long id, String url) {}
 
+    @Select("SELECT EXISTS (SELECT 1 FROM ip_tag_subscriptions WHERE tag_id = #{id})")
+    boolean subscribed(@Param("id") long id);
+
     @Select("SELECT id, url FROM ip_tag_subscriptions WHERE tag_id = #{id} ORDER BY id LIMIT 21")
     List<Source> sources(@Param("id") long id);
 
@@ -33,6 +36,14 @@ public interface IpTagMapper {
             """)
     List<SourceSummary> summaries(@Param("id") long id);
 
+    @Select("""
+            SELECT t.id FROM ip_tags t JOIN ip_tag_subscriptions s ON t.id = s.tag_id
+            WHERE s.id = #{id} FOR UPDATE OF t
+            """)
+    Long lockSourceTag(@Param("id") long id);
+
+    void updateStats(@Param("id") long id, @Param("touch") boolean touch);
+
     @Select("SELECT id FROM ip_tag_subscriptions WHERE id = #{id} FOR UPDATE")
     Long lockSource(@Param("id") long id);
 
@@ -43,13 +54,23 @@ public interface IpTagMapper {
 
     List<Match> lookup(@Param("addresses") String addresses);
 
-    @Select("SELECT id, name, color, revision FROM ip_tags ORDER BY name LIMIT 100 OFFSET #{offset}")
+    @Select("""
+            SELECT id, name, color, revision,
+                   EXISTS (SELECT 1 FROM ip_tag_subscriptions WHERE tag_id = ip_tags.id) AS subscribed,
+                   rule_count AS "ruleCount", updated_at AS "updatedAt"
+            FROM ip_tags ORDER BY name LIMIT 100 OFFSET #{offset}
+            """)
     List<TagInfo> list(@Param("offset") long offset);
 
     @Select("SELECT count(*) FROM ip_tags")
     long count();
 
-    @Select("SELECT id, name, color, revision FROM ip_tags WHERE id = #{id} FOR SHARE")
+    @Select("""
+            SELECT id, name, color, revision,
+                   EXISTS (SELECT 1 FROM ip_tag_subscriptions WHERE tag_id = ip_tags.id) AS subscribed,
+                   rule_count AS "ruleCount", updated_at AS "updatedAt"
+            FROM ip_tags WHERE id = #{id} FOR SHARE
+            """)
     TagInfo find(@Param("id") long id);
 
     @Select("SELECT text(subnet) FROM ip_tag_members WHERE tag_id = #{id} ORDER BY subnet LIMIT 50001")

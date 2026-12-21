@@ -3,6 +3,11 @@ package com.ghostchu.btn.sparkle.service;
 import com.ghostchu.btn.sparkle.mapper.IpTagMapper;
 import com.ghostchu.btn.sparkle.service.tasks.MonitoredTaskOutcome;
 import com.google.common.net.InetAddresses;
+import com.google.common.util.concurrent.Striped;
+import com.ghostchu.btn.sparkle.service.tasks.MonitoredScheduledTask;
+import com.ghostchu.btn.sparkle.service.tasks.TaskGroup;
+import com.ghostchu.btn.sparkle.service.tasks.TaskScheduleType;
+import java.util.concurrent.locks.Lock;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import okhttp3.*;
@@ -63,23 +68,43 @@ public class IpTagSubscriptions {
         return url.toString();
     }
 
+    private final Striped<Lock> sourceLocks = Striped.lock(256);
+
+    @MonitoredScheduledTask(id = "ip-tag-refresh", group = TaskGroup.SYNC,
+            nameKey = "admin.tasks.items.ip-tag-refresh.name",
+            descriptionKey = "admin.tasks.items.ip-tag-refresh.description",
+            scheduleType = TaskScheduleType.EVENT)
+    public void refreshTag(long tagId) {
+        var sources = mapper.sources(tagId);
+        if (sources.isEmpty()) MonitoredTaskOutcome.skipped("No IP tag subscriptions");
+        refreshSources(sources);
+    }
+
     public void refresh() {
         long cursor = 0;
-        int failed = 0;
         while (true) {
             var sources = mapper.nextSources(cursor);
             if (sources.isEmpty()) break;
-            for (var source : sources) {
-                cursor = source.id();
-                try {
-                    tags.replaceSource(cursor, download(source.url()));
-                } catch (IOException | RuntimeException ex) {
-                    failed++;
-                    log.warn("IP tag subscription {} refresh failed ({})", cursor, ex.getClass().getSimpleName());
-                }
-            }
+            refreshSources(sources);
+            cursor = sources.getLast().id();
         }
         if (cursor == 0) MonitoredTaskOutcome.skipped("No IP tag subscriptions");
+    }
+
+    private void refreshSources(List<IpTagMapper.Source> sources) {
+        int failed = 0;
+        for (var source : sources) {
+            var lock = sourceLocks.get(source.id());
+            lock.lock();
+            try {
+                tags.replaceSource(source.id(), download(source.url()));
+            } catch (IOException | RuntimeException ex) {
+                failed++;
+                log.warn("IP tag subscription {} refresh failed ({})", source.id(), ex.getClass().getSimpleName());
+            } finally {
+                lock.unlock();
+            }
+        }
         if (failed > 0) MonitoredTaskOutcome.failure("Failed IP tag subscriptions: " + failed);
     }
 

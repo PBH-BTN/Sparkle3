@@ -13,10 +13,14 @@ public final class IpTagModels {
     public record TagInfo(@Schema(description = "Tag ID") long id,
                           @Schema(description = "Public tag name") String name,
                           @Schema(description = "RGB hex color") String color,
-                          @Schema(description = "Edit version") long revision) {}
+                          @Schema(description = "Edit version") long revision,
+                          @Schema(description = "Whether the tag has subscription sources") boolean subscribed,
+                          @Schema(description = "Distinct manual and subscribed networks") long ruleCount,
+                          @Schema(description = "Latest successful update", nullable = true) java.time.OffsetDateTime updatedAt) {}
 
     public record TagList(@Schema(description = "Tag metadata without members") List<TagInfo> records,
-                          @Schema(description = "Number of tags") long total) {}
+                          @Schema(description = "Number of tags") long total,
+                          @Schema(description = "Tags on this page with a pending on-demand refresh") List<Long> refreshingIds) {}
 
     public record TagEdit(@Schema(description = "Public tag name, up to 64 characters") String name,
                           @Schema(description = "RGB hex color, e.g. #165DFF") String color,

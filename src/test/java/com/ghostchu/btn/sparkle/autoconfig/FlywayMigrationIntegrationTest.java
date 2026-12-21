@@ -26,6 +26,7 @@ import com.ghostchu.btn.sparkle.mapper.BanSubmissionGuardMapper;
 import com.ghostchu.btn.sparkle.mapper.IpTagMapper;
 import com.ghostchu.btn.sparkle.service.IpTagService;
 import com.ghostchu.btn.sparkle.service.IpTagCache;
+import com.ghostchu.btn.sparkle.service.IpTagRefreshListener;
 import com.ghostchu.btn.sparkle.controller.admin.AdminIpTagController;
 import com.ghostchu.btn.sparkle.security.AdminAccessInterceptor;
 import com.ghostchu.btn.sparkle.mapper.BanReplaySuspensionMapper;
@@ -834,8 +835,9 @@ class FlywayMigrationIntegrationTest {
         var keys = List.of("sparkle:ip-tags:v1:192.0.2.1", "sparkle:ip-tags:v1:2001:db8::/32", "sparkle:ip-tags:v1:2001:db8::/64");
         try {
             redis.delete(keys);
-            var service = new IpTagService(mapper, new IpTagCache(redis));
-            var mvc = MockMvcBuilders.standaloneSetup(new AdminIpTagController(service)).build();
+            var events = new java.util.ArrayList<Object>();
+            var service = new IpTagService(mapper, new IpTagCache(redis), events::add);
+            var mvc = MockMvcBuilders.standaloneSetup(new AdminIpTagController(service, org.mockito.Mockito.mock(IpTagRefreshListener.class))).build();
             for (boolean admin : List.of(false, true)) {
                 var response = mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders
                         .post("/api/admin/ip-tags").requestAttr(AdminAccessInterceptor.ADMINISTRATOR, admin)
@@ -845,12 +847,24 @@ class FlywayMigrationIntegrationTest {
                                 """)).andReturn().getResponse();
                 assertEquals(admin ? 204 : 403, response.getStatus());
             }
-            long id = mapper.list(0).getFirst().id();
+            var tag = mapper.list(0).getFirst();
+            assertTrue(tag.subscribed());
+            assertEquals(1, tag.ruleCount());
+            org.junit.jupiter.api.Assertions.assertNull(tag.updatedAt());
+            long id = tag.id();
+            assertEquals(List.of(new IpTagService.RefreshRequested(id)), events);
+            var refresh = mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders
+                    .post("/api/admin/ip-tags/" + id + "/refresh")).andReturn().getResponse();
+            assertEquals(202, refresh.getStatus());
+            assertEquals(2, events.size());
             var sources = mapper.sources(id);
             assertEquals(2, sources.size());
             service.replaceSource(sources.getFirst().id(), List.of("192.0.2.0/24", "2001:db8::/48"));
             service.replaceSource(sources.getLast().id(), List.of("192.0.2.1"));
             assertEquals(2, service.detail(id).subscriptions().getFirst().count());
+            var updated = mapper.list(0).getFirst();
+            assertEquals(3, updated.ruleCount());
+            assertTrue(updated.updatedAt() != null);
             var input = List.of("192.0.2.1", "2001:db8::/32", "2001:db8::/64");
             var result = service.lookup(input);
             assertEquals(1, result.get("192.0.2.1").size());
@@ -2032,12 +2046,31 @@ class FlywayMigrationIntegrationTest {
     }
 
     @Test
-    void upgradesClientFeaturesV107ToIpTagSubscriptionsV108() throws Exception {
+    void upgradesIpTagCountsFromV108WithoutInventingRefreshTimes() throws Exception {
+        configureFlyway().dataSource(url, username, password).target("108").load().migrate();
+        try (var connection = connect(url, username, password); var statement = connection.createStatement()) {
+            statement.execute("""
+                    INSERT INTO ip_tags(name, color) VALUES ('Test', '#112233');
+                    INSERT INTO ip_tag_members VALUES (1, '192.0.2.1');
+                    INSERT INTO ip_tag_subscriptions(tag_id, url) VALUES (1, 'https://example.org/list');
+                    INSERT INTO ip_tag_subscription_members VALUES (1, '192.0.2.1'), (1, '2001:db8::/48');
+                    """);
+            configureFlyway().dataSource(url, username, password).load().migrate();
+            try (var result = statement.executeQuery("SELECT rule_count, updated_at FROM ip_tags WHERE id = 1")) {
+                assertTrue(result.next());
+                assertEquals(2, result.getLong(1));
+                org.junit.jupiter.api.Assertions.assertNull(result.getObject(2));
+            }
+        }
+    }
+
+    @Test
+    void upgradesClientFeaturesV107ToIpTagStatsV109() throws Exception {
         configureFlyway().dataSource(url, username, password).target("107").load().migrate();
         Flyway latest = configureFlyway().dataSource(url, username, password).validateOnMigrate(true).load();
         latest.migrate();
         latest.validate();
-        assertEquals("108", latest.info().current().getVersion().getVersion());
+        assertEquals("109", latest.info().current().getVersion().getVersion());
         verifyClientFeatures(url);
         try (var connection = connect(url, username, password);
              var statement = connection.createStatement();
@@ -2073,7 +2106,7 @@ class FlywayMigrationIntegrationTest {
                 .locations("classpath:db/migration").validateOnMigrate(true).load();
         latest.migrate();
         latest.validate();
-        assertEquals("108", latest.info().current().getVersion().getVersion());
+        assertEquals("109", latest.info().current().getVersion().getVersion());
         verifyClientFeatures(url);
         try (var connection = connect(url, username, password);
              var statement = connection.createStatement()) {

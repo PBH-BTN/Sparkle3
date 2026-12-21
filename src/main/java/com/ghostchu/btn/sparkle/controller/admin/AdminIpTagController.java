@@ -2,6 +2,7 @@ package com.ghostchu.btn.sparkle.controller.admin;
 
 import com.ghostchu.btn.sparkle.controller.admin.dto.IpTagModels.*;
 import com.ghostchu.btn.sparkle.service.IpTagService;
+import com.ghostchu.btn.sparkle.service.IpTagRefreshListener;
 import com.ghostchu.btn.sparkle.service.audit.AuditWrite;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
@@ -21,12 +22,13 @@ import static com.ghostchu.btn.sparkle.controller.admin.dto.OperationAuditModels
 @RequiredArgsConstructor
 public class AdminIpTagController {
     private final IpTagService service;
+    private final IpTagRefreshListener refreshes;
 
     @GetMapping
-    @Operation(summary = "List IP tags", description = "Returns 100 tag names and colors per page without member addresses.")
+    @Operation(summary = "List IP tags", description = "Returns 100 tags per page with rule counts, last update times and subscription status.")
     public TagList list(
             @Parameter(description = "Page number starting at 1") @RequestParam(defaultValue = "1") int page) {
-        return service.list(page);
+        return service.list(page, refreshes.activeIds());
     }
 
     @GetMapping("/{id}")
@@ -67,6 +69,16 @@ public class AdminIpTagController {
                                     """)))
             @RequestBody TagEdit request) {
         service.save(id, request);
+    }
+
+    @PostMapping("/{id}/refresh")
+    @Operation(summary = "Refresh one IP tag", description = "Administrators can request an asynchronous refresh of this tag's subscriptions.")
+    @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "202", description = "Refresh queued")
+    @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "404", description = "Tag missing or has no subscriptions")
+    @ResponseStatus(org.springframework.http.HttpStatus.ACCEPTED)
+    @AuditWrite(module = CONFIGURATION, operation = EXECUTE, target = RULE, targetVariable = "id", submitted = true)
+    public void refresh(@Parameter(description = "Tag ID") @PathVariable long id) {
+        service.refresh(id);
     }
 
     @PostMapping("/{id}/members")

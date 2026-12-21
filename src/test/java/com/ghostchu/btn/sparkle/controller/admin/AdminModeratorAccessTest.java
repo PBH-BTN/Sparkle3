@@ -90,6 +90,7 @@ class AdminModeratorAccessTest {
             "GET, /api/admin/ip-tags/1, 403",
             "POST, /api/admin/ip-tags, 200",
             "POST, /api/admin/ip-tags/1/members, 200",
+            "POST, /api/admin/ip-tags/1/refresh, 403",
             "PUT, /api/admin/ip-tags/1, 403",
             "DELETE, /api/admin/ip-tags/1, 403",
             "POST, /api/admin/ban-ranking/query, 403",

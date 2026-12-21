@@ -4,6 +4,7 @@ import com.ghostchu.btn.sparkle.controller.admin.dto.IpTagModels.*;
 import com.ghostchu.btn.sparkle.mapper.IpTagMapper;
 import com.google.common.net.InetAddresses;
 import lombok.RequiredArgsConstructor;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
@@ -21,6 +22,15 @@ public class IpTagService {
     private static final Pattern COLOR = Pattern.compile("#[a-fA-F0-9]{6}");
     private final IpTagMapper mapper;
     private final IpTagCache cache;
+    private final ApplicationEventPublisher events;
+
+    public record RefreshRequested(long tagId) {}
+
+    @Transactional(readOnly = true)
+    public void refresh(long id) {
+        if (!mapper.subscribed(id)) throw new ResponseStatusException(NOT_FOUND);
+        events.publishEvent(new RefreshRequested(id));
+    }
 
     public Map<String, List<IpTag>> lookup(Collection<String> addresses) {
         var result = new LinkedHashMap<String, List<IpTag>>();
@@ -41,9 +51,10 @@ public class IpTagService {
         return result;
     }
 
-    public TagList list(int page) {
+    public TagList list(int page, Set<Long> refreshing) {
         if (page < 1) throw new ResponseStatusException(BAD_REQUEST);
-        return new TagList(mapper.list((page - 1L) * 100), mapper.count());
+        var tags = mapper.list((page - 1L) * 100);
+        return new TagList(tags, mapper.count(), tags.stream().map(TagInfo::id).filter(refreshing::contains).toList());
     }
 
     @Transactional
@@ -87,17 +98,22 @@ public class IpTagService {
             for (String url : edit.subscriptionUrls()) mapper.subscribe(id, IpTagSubscriptions.normalize(url));
             if (mapper.sources(id).size() > 20) throw new ResponseStatusException(BAD_REQUEST);
         }
+        boolean subscribed = mapper.subscribed(id);
+        mapper.updateStats(id, !subscribed);
+        if (subscribed) events.publishEvent(new RefreshRequested(id));
     }
 
     @Transactional
     public void replaceSource(long id, List<String> networks) {
         var values = validate(networks);
         if (values.isEmpty()) throw new ResponseStatusException(BAD_REQUEST);
-        if (mapper.lockSource(id) == null) return;
+        Long tagId = mapper.lockSourceTag(id);
+        if (tagId == null || mapper.lockSource(id) == null) return;
         mapper.clearSource(id);
         for (int i = 0; i < values.size(); i += 500) {
             mapper.importMembers(id, String.join(",", values.subList(i, Math.min(i + 500, values.size()))));
         }
+        mapper.updateStats(tagId, true);
     }
 
     @Transactional
@@ -107,6 +123,7 @@ public class IpTagService {
         if (mapper.lockForAppend(id) == 0) throw new ResponseStatusException(NOT_FOUND);
         insert(id, values);
         if (mapper.size(id) > LIMIT) throw new ResponseStatusException(BAD_REQUEST);
+        mapper.updateStats(id, true);
     }
 
     private void insert(long id, List<String> values) {

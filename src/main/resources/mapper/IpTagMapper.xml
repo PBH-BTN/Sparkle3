@@ -15,6 +15,18 @@
         ORDER BY q.address, t.name, t.color
     </select>
 
+    <update id="updateStats">
+        UPDATE ip_tags SET rule_count = (
+            SELECT count(*) FROM (
+                SELECT subnet FROM ip_tag_members WHERE tag_id = #{id}
+                UNION
+                SELECT m.subnet FROM ip_tag_subscription_members m
+                JOIN ip_tag_subscriptions s ON s.id = m.subscription_id WHERE s.tag_id = #{id}
+            ) networks
+        ), updated_at = CASE WHEN #{touch} THEN clock_timestamp() ELSE updated_at END
+        WHERE id = #{id}
+    </update>
+
     <insert id="append">
         INSERT INTO ip_tag_members(tag_id, subnet)
         SELECT #{id}, network(v::inet)::inet
