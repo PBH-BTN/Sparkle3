@@ -58,7 +58,7 @@ public class FooterApiController {
     ) {
         FooterConfigView config = configService.get();
         boolean authenticated = principal != null;
-        boolean admin = authenticated && AdminPolicy.isAdmin(userService.getById(principal.getUserId()));
+        boolean admin = authenticated && AdminPolicy.hasModeratorAccess(userService.getById(principal.getUserId()));
         Map<String, FooterMetricSetting> metricSettings = metricSettings(config);
 
         boolean disclaimerVisible = canView(config.disclaimerAudience(), authenticated, admin);
