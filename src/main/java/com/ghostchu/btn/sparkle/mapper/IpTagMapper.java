@@ -14,7 +14,7 @@ public interface IpTagMapper {
     @Select("SELECT EXISTS (SELECT 1 FROM ip_tag_subscriptions WHERE tag_id = #{id})")
     boolean subscribed(@Param("id") long id);
 
-    @Select("SELECT id, url FROM ip_tag_subscriptions WHERE tag_id = #{id} ORDER BY id LIMIT 21")
+    @Select("SELECT id, url FROM ip_tag_subscriptions WHERE tag_id = #{id} ORDER BY id")
     List<Source> sources(@Param("id") long id);
 
     @Select("SELECT id, url FROM ip_tag_subscriptions WHERE id > #{cursor} ORDER BY id LIMIT 100")
@@ -32,7 +32,7 @@ public interface IpTagMapper {
             SELECT s.id, s.url, count(m.subscription_id) AS total
             FROM ip_tag_subscriptions s
             LEFT JOIN ip_tag_subscription_members m ON m.subscription_id = s.id
-            WHERE s.tag_id = #{id} GROUP BY s.id ORDER BY s.id LIMIT 20
+            WHERE s.tag_id = #{id} GROUP BY s.id ORDER BY s.id
             """)
     List<SourceSummary> summaries(@Param("id") long id);
 

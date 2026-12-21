@@ -97,6 +97,30 @@ class IpTagServiceTest {
     }
 
     @Test
+    void normalizesAndParsesAsnSubscriptions() throws IOException {
+        assertEquals("asn://AS13335", IpTagSubscriptions.normalizeAsn("13335"));
+        assertEquals("asn://AS13335", IpTagSubscriptions.normalizeAsn(" as13335 "));
+        assertTrue(IpTagSubscriptions.isAsnSource("asn://AS13335"));
+        assertEquals("AS13335", IpTagSubscriptions.displayHost("asn://AS13335"));
+        assertThrows(ResponseStatusException.class, () -> IpTagSubscriptions.normalizeAsn("AS0"));
+        assertThrows(ResponseStatusException.class, () -> IpTagSubscriptions.normalizeAsn("not-an-asn"));
+
+        String json = """
+                {
+                  "status": "ok",
+                  "data": {
+                    "prefixes": [
+                      { "prefix": "1.1.1.0/24" },
+                      { "prefix": "2606:4700::/32" }
+                    ]
+                  }
+                }
+                """;
+        var parsed = IpTagSubscriptions.readAsnPrefixes(response(200, json));
+        assertEquals(List.of("1.1.1.0/24", "2606:4700::/32"), parsed);
+    }
+
+    @Test
     void parsesIpFilterDatAndPeerGuardianP2pIncludingIpv6() throws IOException {
         String body = """
                 # comment

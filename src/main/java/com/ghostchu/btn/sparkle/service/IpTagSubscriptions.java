@@ -1,5 +1,7 @@
 package com.ghostchu.btn.sparkle.service;
 
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.ghostchu.btn.sparkle.mapper.IpTagMapper;
 import com.ghostchu.btn.sparkle.service.tasks.MonitoredTaskOutcome;
 import com.google.common.net.InetAddresses;
@@ -34,6 +36,9 @@ import java.util.List;
 @RequiredArgsConstructor
 public class IpTagSubscriptions {
     static final String MODULE = "ip-tag-subscriptions";
+    private static final String ASN_SCHEME = "asn://";
+    private static final String RIPESTAT_PREFIXES_URL = "https://stat.ripe.net/data/announced-prefixes/data.json?resource=";
+    private static final ObjectMapper JSON = new ObjectMapper();
     private static final IPAddressStringParameters PARSE_PARAMS = new IPAddressStringParameters.Builder()
             .getIPv4AddressParametersBuilder()
             .allowLeadingZeros(true)
@@ -81,6 +86,32 @@ public class IpTagSubscriptions {
         return url.toString();
     }
 
+    static String normalizeAsn(String input) {
+        String s = input == null ? "" : input.strip().toUpperCase(java.util.Locale.ROOT);
+        if (s.startsWith("AS")) {
+            s = s.substring(2).strip();
+        }
+        if (!s.matches("[1-9][0-9]{0,9}")) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
+        }
+        long number = Long.parseLong(s);
+        if (number < 1 || number > 4_294_967_295L) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
+        }
+        return ASN_SCHEME + "AS" + number;
+    }
+
+    static boolean isAsnSource(String url) {
+        return url != null && url.startsWith(ASN_SCHEME);
+    }
+
+    static String displayHost(String url) {
+        if (isAsnSource(url)) {
+            return url.substring(ASN_SCHEME.length());
+        }
+        return HttpUrl.get(url).host();
+    }
+
     private final Striped<Lock> sourceLocks = Striped.lock(256);
 
     @MonitoredScheduledTask(id = "ip-tag-refresh", group = TaskGroup.SYNC,
@@ -122,9 +153,39 @@ public class IpTagSubscriptions {
     }
 
     List<String> download(String url) throws IOException {
+        if (isAsnSource(url)) {
+            String asn = url.substring(ASN_SCHEME.length());
+            try (var response = client.newCall(new Request.Builder()
+                    .url(RIPESTAT_PREFIXES_URL + asn)
+                    .header("Accept", "application/json")
+                    .build()).execute()) {
+                return readAsnPrefixes(response);
+            }
+        }
         try (var response = client.newCall(new Request.Builder().url(normalize(url)).build()).execute()) {
             return read(response);
         }
+    }
+
+    static List<String> readAsnPrefixes(Response response) throws IOException {
+        if (response.code() != 200) throw new IOException("Unexpected HTTP status: " + response.code());
+        byte[] bytes = response.body().bytes();
+        if (bytes.length == 0) throw new IOException("Empty ASN response");
+        JsonNode root = JSON.readTree(bytes);
+        JsonNode prefixes = root.path("data").path("prefixes");
+        if (!prefixes.isArray()) {
+            throw new IOException("Invalid ASN response payload");
+        }
+        List<String> result = new ArrayList<>();
+        for (JsonNode item : prefixes) {
+            String prefix = item.path("prefix").asText("").strip();
+            if (prefix.isEmpty()) continue;
+            IPAddress parsed = parseIpAddress(prefix);
+            if (parsed != null) {
+                result.add(parsed.toCanonicalString());
+            }
+        }
+        return result;
     }
 
     static List<String> read(Response response) throws IOException {

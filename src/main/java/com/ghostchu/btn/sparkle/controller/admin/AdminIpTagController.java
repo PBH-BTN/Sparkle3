@@ -50,7 +50,9 @@ public class AdminIpTagController {
                                     """)))
             @RequestBody TagEdit request,
             @Parameter(hidden = true) @RequestAttribute(AdminAccessInterceptor.ADMINISTRATOR) boolean administrator) {
-        if (!administrator && request.subscriptionUrls() != null && !request.subscriptionUrls().isEmpty()) {
+        boolean hasNewSubscriptions = (request.subscriptionUrls() != null && !request.subscriptionUrls().isEmpty())
+                || (request.subscriptionAsns() != null && !request.subscriptionAsns().isEmpty());
+        if (!administrator && hasNewSubscriptions) {
             throw new org.springframework.web.server.ResponseStatusException(org.springframework.http.HttpStatus.FORBIDDEN);
         }
         service.save(null, request);

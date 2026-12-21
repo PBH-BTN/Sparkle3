@@ -27,11 +27,18 @@ public final class IpTagModels {
                           @Schema(description = "IPv4/IPv6 addresses and CIDRs") List<String> networks,
                           @Schema(description = "Required when replacing an existing tag", nullable = true) Long revision,
                           @Schema(description = "New HTTP(S) sources, admin only") List<String> subscriptionUrls,
-                          @Schema(description = "Keep these existing sources. Omit to retain all.") List<Long> keepSubscriptions) {}
+                          @Schema(description = "New ASN sources (e.g. AS13335 or 13335), admin only") List<String> subscriptionAsns,
+                          @Schema(description = "Keep these existing sources. Omit to retain all.") List<Long> keepSubscriptions) {
+        public TagEdit(String name, String color, List<String> networks, Long revision,
+                       List<String> subscriptionUrls, List<Long> keepSubscriptions) {
+            this(name, color, networks, revision, subscriptionUrls, null, keepSubscriptions);
+        }
+    }
 
     public record Subscription(@Schema(description = "Source ID") long id,
-                               @Schema(description = "Source hostname only") String host,
-                               @Schema(description = "Number of imported networks") long count) {}
+                               @Schema(description = "Source hostname or ASN") String host,
+                               @Schema(description = "Number of imported networks") long count,
+                               @Schema(description = "Source type: url or asn") String type) {}
 
     public record TagDetail(@Schema(description = "Public tag name") String name,
                             @Schema(description = "RGB hex color") String color,

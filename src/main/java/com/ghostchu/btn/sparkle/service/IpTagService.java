@@ -61,7 +61,11 @@ public class IpTagService {
         var info = mapper.find(id);
         if (info == null) throw new ResponseStatusException(NOT_FOUND);
         var sources = mapper.summaries(id).stream()
-                .map(source -> new Subscription(source.id(), okhttp3.HttpUrl.get(source.url()).host(), source.total()))
+                .map(source -> new Subscription(
+                        source.id(),
+                        IpTagSubscriptions.displayHost(source.url()),
+                        source.total(),
+                        IpTagSubscriptions.isAsnSource(source.url()) ? "asn" : "url"))
                 .toList();
         return new TagDetail(info.name(), info.color(), mapper.members(id), info.revision(), sources);
     }
@@ -94,6 +98,9 @@ public class IpTagService {
         }
         if (edit.subscriptionUrls() != null) {
             for (String url : edit.subscriptionUrls()) mapper.subscribe(id, IpTagSubscriptions.normalize(url));
+        }
+        if (edit.subscriptionAsns() != null) {
+            for (String asn : edit.subscriptionAsns()) mapper.subscribe(id, IpTagSubscriptions.normalizeAsn(asn));
         }
         boolean subscribed = mapper.subscribed(id);
         mapper.updateStats(id, !subscribed);
