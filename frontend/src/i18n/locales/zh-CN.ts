@@ -26,7 +26,7 @@ export default {
   },
   banRanking: {
     ladder: '封禁天梯',
-    quick: '快速添加到手动规则',
+    quick: '创建规则',
     banned: '已封禁',
     select: '勾选 {network}',
     selectChart: '选中图中全部',

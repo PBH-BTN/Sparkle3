@@ -26,7 +26,7 @@ export default {
   },
   banRanking: {
     ladder: 'Ban ladder',
-    quick: 'Quick add to manual rules',
+    quick: 'Create rule',
     banned: 'Banned',
     select: 'Select {network}',
     selectChart: 'Select all in chart',
