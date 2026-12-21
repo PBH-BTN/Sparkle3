@@ -207,7 +207,14 @@ function inspect(network: string) {
     ...applied, peerIp: narrower ? peerIp : network,
     timeRange: [Date.parse(data.start), Date.parse(data.end)],
   }))
-  router.push({ name: 'ban-history', state: { banRanking } })
+  const key = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`
+  try {
+    localStorage.setItem(`sparkle:ban-ranking:${key}`, JSON.stringify(banRanking))
+    const { href } = router.resolve({ name: 'ban-history', query: { rk: key } })
+    window.open(href, '_blank', 'noopener')
+  } catch {
+    router.push({ name: 'ban-history', state: { banRanking } })
+  }
 }
 
 async function copy(network: string) {

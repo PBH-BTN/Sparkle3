@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, reactive, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { useRouter } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import type { EChartsCoreOption } from 'echarts/core'
 import { Message, type FormInstance, type TableColumnData } from '@arco-design/web-vue'
 import {
@@ -41,6 +41,7 @@ import {
 const tagDialog = ref<InstanceType<typeof IpTagDialog>>()
 const canManage = computed(() => !!(session.user?.admin || session.user?.moderator))
 const { t } = useI18n()
+const route = useRoute()
 const router = useRouter()
 const session = useSessionStore()
 const {
@@ -255,11 +256,25 @@ async function loadPeerInsights() {
 }
 
 onMounted(async () => {
-  const ranking = window.history.state?.banRanking
+  const rk = typeof route.query.rk === 'string' ? route.query.rk : ''
+  let ranking: Record<string, unknown> | undefined = window.history.state?.banRanking
+  if (rk) {
+    try {
+      const stored = localStorage.getItem(`sparkle:ban-ranking:${rk}`)
+      if (stored) {
+        ranking = JSON.parse(stored)
+        localStorage.removeItem(`sparkle:ban-ranking:${rk}`)
+      }
+    } catch { /* Storage may be disabled. */ }
+    const { rk: _ignored, ...rest } = route.query
+    void router.replace({ query: rest })
+  }
   if (ranking && typeof ranking === 'object' && typeof ranking.peerIp === 'string') {
     Object.assign(form, ranking)
-    const { banRanking, ...state } = window.history.state
-    window.history.replaceState(state, '')
+    if (window.history.state?.banRanking) {
+      const { banRanking, ...state } = window.history.state
+      window.history.replaceState(state, '')
+    }
   }
   loadPeerInsights()
   const [optionsResult] = await Promise.allSettled([
