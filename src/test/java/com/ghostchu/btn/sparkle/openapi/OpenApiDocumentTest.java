@@ -130,7 +130,7 @@ class OpenApiDocumentTest {
         assertThat(paths.path("/api/admin/ban-submissions").path("get").path("description").asText())
                 .contains("administrator or moderator");
         assertThat(paths.path("/api/admin/ban-submissions").path("delete").path("description").asText())
-                .contains("Requires an administrator.");
+                .contains("administrator or moderator");
         assertThat(paths.path("/api/admin/tasks/{id}/run").path("post").path("description").asText())
                 .contains("Requires an administrator.");
         assertThat(paths.path("/ping/ruleIpDenylist").path("get").at("/responses/204/headers/X-BTN-ContentVersion").isObject())

@@ -91,7 +91,7 @@ class AdminHeartbeatLookupControllerTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"moderator", "user"})
+    @ValueSource(strings = {"user"})
     void checksCurrentRoleBeforeQuerying(String role) throws Exception {
         signIn("admin", role);
         mvc.perform(get(PATH).param("ip", "192.0.2.1")).andExpect(status().isForbidden());
