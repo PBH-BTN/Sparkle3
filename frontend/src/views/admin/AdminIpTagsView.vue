@@ -1,8 +1,8 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { Message } from '@arco-design/web-vue'
-import { IconDelete, IconEdit, IconFolderAdd } from '@arco-design/web-vue/es/icon'
+import { Message, Modal } from '@arco-design/web-vue'
+import { IconDelete, IconDown, IconEdit, IconFolderAdd } from '@arco-design/web-vue/es/icon'
 import { useFormatters } from '@/utils/format'
 import { adminApi } from '@/api/admin'
 import { ApiError } from '@/api/http'
@@ -148,6 +148,17 @@ async function saveCategory() {
   } finally {
     savingCategory.value = false
   }
+}
+
+function confirmDeleteCategory(category: IpTagCategory) {
+  Modal.confirm({
+    title: t('common.delete'),
+    content: t('ipTags.categoryDeleteConfirm'),
+    okButtonProps: { status: 'danger' },
+    okText: t('common.delete'),
+    cancelText: t('common.cancel'),
+    onOk: () => deleteCategory(category),
+  })
 }
 
 async function deleteCategory(category: IpTagCategory) {
@@ -359,26 +370,34 @@ onUnmounted(() => {
         >
           {{ t('ipTags.uncategorized') }}
         </a-button>
-        <div v-for="cat in categories" :key="cat.id" class="category-chip">
+        <a-button-group v-for="cat in categories" :key="cat.id" size="small" class="category-chip">
           <a-button
-            size="small"
             :type="activeCategory === cat.id ? 'primary' : 'secondary'"
             @click="selectCategory(cat.id)"
           >
             <template v-if="cat.icon" #icon><IpTagIcon :name="cat.icon" /></template>
             {{ cat.name }} ({{ cat.tagCount }})
           </a-button>
-          <a-tooltip :content="t('ipTags.editCategory')">
-            <a-button type="text" size="mini" :aria-label="t('ipTags.editCategory')" @click="openCategoryModal(cat)">
-              <template #icon><IconEdit /></template>
+          <a-dropdown trigger="click" position="br">
+            <a-button
+              class="category-chip-trigger"
+              :type="activeCategory === cat.id ? 'primary' : 'secondary'"
+              :aria-label="t('admin.common.more')"
+            >
+              <template #icon><IconDown /></template>
             </a-button>
-          </a-tooltip>
-          <a-popconfirm :content="t('ipTags.categoryDeleteConfirm')" @ok="deleteCategory(cat)">
-            <a-button type="text" size="mini" status="danger" :aria-label="t('common.delete')">
-              <template #icon><IconDelete /></template>
-            </a-button>
-          </a-popconfirm>
-        </div>
+            <template #content>
+              <a-doption @click="openCategoryModal(cat)">
+                <template #icon><IconEdit /></template>
+                {{ t('ipTags.editCategory') }}
+              </a-doption>
+              <a-doption style="color: rgb(var(--danger-6))" @click="confirmDeleteCategory(cat)">
+                <template #icon><IconDelete /></template>
+                {{ t('common.delete') }}
+              </a-doption>
+            </template>
+          </a-dropdown>
+        </a-button-group>
       </div>
     </a-card>
 
@@ -398,7 +417,7 @@ onUnmounted(() => {
       <a-button v-if="failed" @click="load()">{{ t('common.retry') }}</a-button>
       <a-table v-else :data="tags" row-key="id" :loading="busy" :pagination="false" :scroll="{ x: 960 }">
         <template #columns>
-          <a-table-column :width="48">
+          <a-table-column :width="56" align="center">
             <template #title>
               <a-checkbox
                 :model-value="allSelected"
@@ -474,7 +493,7 @@ onUnmounted(() => {
 
           <a-table :data="submissions" row-key="id" :loading="submissionBusy" :pagination="false" :scroll="{ x: 1080 }">
             <template #columns>
-              <a-table-column :width="48">
+              <a-table-column :width="56" align="center">
                 <template #title>
                   <a-checkbox
                     :model-value="allSubmissionsSelected"
@@ -622,8 +641,20 @@ onUnmounted(() => {
 
 <style scoped>
 .category-chips { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
-.category-chip { display: inline-flex; align-items: center; gap: 2px; }
+.category-chip { display: inline-flex; align-items: center; }
+.category-chip-trigger { padding: 0 6px; }
 .batch-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin-bottom: 12px; }
 .arco-tag { height: auto; white-space: normal; overflow-wrap: anywhere; max-width: 100%; }
 .arco-pagination { margin-top: 16px; overflow-x: auto; }
+:deep(.arco-table-th:first-child .arco-table-cell),
+:deep(.arco-table-td:first-child .arco-table-cell),
+:deep(.arco-table-td:first-child .arco-table-td-content) {
+  padding-left: 8px;
+  padding-right: 8px;
+  overflow: visible;
+}
+:deep(.arco-table-th:first-child .arco-checkbox),
+:deep(.arco-table-td:first-child .arco-checkbox) {
+  padding-left: 0;
+}
 </style>
