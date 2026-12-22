@@ -2,8 +2,11 @@ package com.ghostchu.btn.sparkle.mapper;
 
 import com.ghostchu.btn.sparkle.controller.admin.dto.IpTagModels.TagCategory;
 import com.ghostchu.btn.sparkle.controller.admin.dto.IpTagModels.TagInfo;
+import com.ghostchu.btn.sparkle.controller.admin.dto.IpTagModels.UserTagOption;
+import com.ghostchu.btn.sparkle.controller.admin.dto.IpTagModels.UserTagSubmission;
 import org.apache.ibatis.annotations.*;
 
+import java.time.OffsetDateTime;
 import java.util.List;
 
 @Mapper
@@ -128,4 +131,62 @@ public interface IpTagMapper {
 
     @Delete("DELETE FROM ip_tag_categories WHERE id = #{id}")
     int deleteCategory(@Param("id") long id);
+
+    record TagRef(long id, boolean approved) {}
+
+    record SubmissionRow(long id, long tagId, String subnet, String status, OffsetDateTime expiresAt, boolean tagApproved) {}
+
+    @Select("""
+            SELECT t.id, t.name, t.color, t.category_id AS "categoryId", c.name AS "categoryName",
+                   COALESCE(NULLIF(t.icon, ''), c.icon) AS "effectiveIcon"
+            FROM ip_tags t
+            LEFT JOIN ip_tag_categories c ON c.id = t.category_id
+            WHERE t.approved = true
+            ORDER BY c.name NULLS LAST, t.name
+            """)
+    List<UserTagOption> listApprovedOptions();
+
+    @Select("SELECT id, approved FROM ip_tags WHERE id = #{id}")
+    TagRef findTagRef(@Param("id") long id);
+
+    TagRef findByCategoryAndName(@Param("categoryId") Long categoryId, @Param("name") String name);
+
+    @Select(value = "INSERT INTO ip_tags(name, color, category_id, icon, approved) VALUES (#{name}, #{color}, #{categoryId}, #{icon}, false) RETURNING id", affectData = true)
+    @Options(flushCache = Options.FlushCachePolicy.TRUE)
+    long createUnapproved(@Param("name") String name, @Param("color") String color, @Param("categoryId") Long categoryId, @Param("icon") String icon);
+
+    @Update("UPDATE ip_tags SET approved = true, revision = revision + 1 WHERE id = #{id} AND approved = false")
+    int approveTag(@Param("id") long id);
+
+    @Insert("""
+            INSERT INTO ip_tag_user_submissions(tag_id, subnet, user_id, status, created_at, expires_at)
+            VALUES (#{tagId}, network(#{subnet}::inet)::inet, #{userId}, 'PENDING', clock_timestamp(), #{expiresAt})
+            ON CONFLICT (tag_id, subnet, user_id) DO NOTHING
+            """)
+    int insertUserSubmission(@Param("tagId") long tagId, @Param("subnet") String subnet, @Param("userId") long userId, @Param("expiresAt") OffsetDateTime expiresAt);
+
+    @Select("""
+            SELECT count(DISTINCT user_id) FROM ip_tag_user_submissions
+            WHERE tag_id = #{tagId} AND subnet = network(#{subnet}::inet)::inet
+              AND status <> 'REJECTED'
+              AND (expires_at IS NULL OR expires_at > clock_timestamp())
+            """)
+    long countActiveSupporters(@Param("tagId") long tagId, @Param("subnet") String subnet);
+
+    void appendMemberWithExpiry(@Param("tagId") long tagId, @Param("subnet") String subnet, @Param("expiresAt") OffsetDateTime expiresAt);
+
+    @Update("""
+            UPDATE ip_tag_user_submissions
+            SET status = 'APPROVED', reviewed_by = #{reviewerId}, reviewed_at = clock_timestamp()
+            WHERE tag_id = #{tagId} AND subnet = network(#{subnet}::inet)::inet AND status = 'PENDING'
+            """)
+    int approveSubmissionsForPair(@Param("tagId") long tagId, @Param("subnet") String subnet, @Param("reviewerId") Long reviewerId);
+
+    List<UserTagSubmission> listSubmissions(@Param("status") String status, @Param("offset") long offset);
+
+    long countSubmissions(@Param("status") String status);
+
+    List<SubmissionRow> findSubmissionsByIds(@Param("ids") List<Long> ids);
+
+    int rejectSubmissions(@Param("ids") List<Long> ids, @Param("reviewerId") Long reviewerId);
 }

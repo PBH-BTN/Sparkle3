@@ -48,6 +48,8 @@ public class DatabaseConfigService {
             "sparkle.ping.config.max-protocol-version",
             "sparkle.ping.query-ip.pow-captcha",
             "sparkle.client-discovery.enabled",
+            "sparkle.ip-tags.auto-approve-threshold",
+            "sparkle.ip-tags.user-tag-expire-ms",
             "sparkle.swarm-statistics-track.enabled",
             "sparkle.swarm-statistics-track.refresh-interval-minutes",
             "sparkle.swarm-statistics-track.window-days",

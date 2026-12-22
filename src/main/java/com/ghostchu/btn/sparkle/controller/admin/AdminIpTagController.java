@@ -10,7 +10,9 @@ import io.swagger.v3.oas.annotations.media.Content;
 import io.swagger.v3.oas.annotations.media.ExampleObject;
 import io.swagger.v3.oas.annotations.media.Schema;
 import com.ghostchu.btn.sparkle.security.AdminAccessInterceptor;
+import com.ghostchu.btn.sparkle.security.SparkleUserDetails;
 import lombok.RequiredArgsConstructor;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
 
 import static com.ghostchu.btn.sparkle.controller.admin.dto.OperationAuditModels.Module.CONFIGURATION;
@@ -77,6 +79,49 @@ public class AdminIpTagController {
     @AuditWrite(module = CONFIGURATION, operation = DELETE, target = RULE)
     public void batchDelete(@RequestBody BatchDelete request) {
         service.batchDelete(request);
+    }
+
+    @GetMapping("/submissions")
+    @Operation(summary = "List user IP tag submissions", description = "Returns user-submitted IP taggings for moderation review.")
+    public UserTagSubmissionList listSubmissions(
+            @Parameter(description = "Page number starting at 1") @RequestParam(defaultValue = "1") int page,
+            @Parameter(description = "Optional status filter: PENDING, APPROVED, REJECTED, or ALL") @RequestParam(defaultValue = "PENDING") String status) {
+        return service.listSubmissions(page, status);
+    }
+
+    @PostMapping("/submissions/approve")
+    @Operation(summary = "Approve user IP tag submissions", description = "Approves selected user taggings and any associated pending new tags.")
+    @ResponseStatus(org.springframework.http.HttpStatus.NO_CONTENT)
+    @AuditWrite(module = CONFIGURATION, operation = UPDATE, target = RULE)
+    public void approveSubmissions(
+            @RequestBody SubmissionReview request,
+            @AuthenticationPrincipal SparkleUserDetails principal) {
+        service.approveSubmissions(request == null ? null : request.ids(), principal == null ? null : principal.getUserId());
+    }
+
+    @PostMapping("/submissions/reject")
+    @Operation(summary = "Reject user IP tag submissions", description = "Rejects selected pending user taggings.")
+    @ResponseStatus(org.springframework.http.HttpStatus.NO_CONTENT)
+    @AuditWrite(module = CONFIGURATION, operation = DELETE, target = RULE)
+    public void rejectSubmissions(
+            @RequestBody SubmissionReview request,
+            @AuthenticationPrincipal SparkleUserDetails principal) {
+        service.rejectSubmissions(request == null ? null : request.ids(), principal == null ? null : principal.getUserId());
+    }
+
+    @GetMapping("/settings")
+    @Operation(summary = "Read IP tagging settings", description = "Returns auto-approval threshold and user tag expiration settings.")
+    public TagSettings getSettings() {
+        return service.getSettings();
+    }
+
+    @PutMapping("/settings")
+    @Operation(summary = "Update IP tagging settings", description = "Updates auto-approval threshold and user tag expiration in milliseconds.")
+    @AuditWrite(module = CONFIGURATION, operation = UPDATE, target = RULE)
+    public TagSettings updateSettings(
+            @RequestBody TagSettings request,
+            @AuthenticationPrincipal SparkleUserDetails principal) throws com.ghostchu.btn.sparkle.exception.BusinessException {
+        return service.updateSettings(request, principal == null ? null : principal.getUserId());
     }
 
     @GetMapping("/{id}")

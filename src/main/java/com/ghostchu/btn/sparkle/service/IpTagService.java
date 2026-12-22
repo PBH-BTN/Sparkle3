@@ -15,14 +15,30 @@ import java.util.regex.Pattern;
 import static org.springframework.http.HttpStatus.*;
 
 @Service
-@RequiredArgsConstructor
 public class IpTagService {
+    public static final String AUTO_APPROVE_THRESHOLD_KEY = "sparkle.ip-tags.auto-approve-threshold";
+    public static final String USER_TAG_EXPIRE_MS_KEY = "sparkle.ip-tags.user-tag-expire-ms";
+    private static final int DEFAULT_AUTO_APPROVE_THRESHOLD = 3;
+    private static final long DEFAULT_USER_TAG_EXPIRE_MS = 0L;
     private static final Pattern PREFIX = Pattern.compile("0|[1-9][0-9]{0,2}");
     private static final Pattern COLOR = Pattern.compile("#[a-fA-F0-9]{6}");
     private static final Pattern ICON = Pattern.compile("[a-zA-Z0-9_-]{1,64}");
     private final IpTagMapper mapper;
     private final IpTagCache cache;
     private final ApplicationEventPublisher events;
+    private final DatabaseConfigService config;
+
+    @org.springframework.beans.factory.annotation.Autowired
+    public IpTagService(IpTagMapper mapper, IpTagCache cache, ApplicationEventPublisher events, DatabaseConfigService config) {
+        this.mapper = mapper;
+        this.cache = cache;
+        this.events = events;
+        this.config = config;
+    }
+
+    public IpTagService(IpTagMapper mapper, IpTagCache cache, ApplicationEventPublisher events) {
+        this(mapper, cache, events, null);
+    }
 
     public record RefreshRequested(long tagId) {}
 
@@ -233,6 +249,146 @@ public class IpTagService {
         if (request == null) throw new ResponseStatusException(BAD_REQUEST);
         var ids = validateBatchIds(request.ids());
         mapper.batchDelete(ids);
+    }
+
+    public List<UserTagOption> listApprovedOptions() {
+        return mapper.listApprovedOptions();
+    }
+
+    public TagSettings getSettings() {
+        if (config == null) {
+            return new TagSettings(DEFAULT_AUTO_APPROVE_THRESHOLD, DEFAULT_USER_TAG_EXPIRE_MS);
+        }
+        var raw = config.getRawValues(List.of(AUTO_APPROVE_THRESHOLD_KEY, USER_TAG_EXPIRE_MS_KEY));
+        int threshold = parseNonNegativeInt(raw.get(AUTO_APPROVE_THRESHOLD_KEY), DEFAULT_AUTO_APPROVE_THRESHOLD);
+        long expireMs = parseNonNegativeLong(raw.get(USER_TAG_EXPIRE_MS_KEY), DEFAULT_USER_TAG_EXPIRE_MS);
+        return new TagSettings(threshold, expireMs);
+    }
+
+    public TagSettings updateSettings(TagSettings settings, Long operatorId) throws com.ghostchu.btn.sparkle.exception.BusinessException {
+        if (settings == null || settings.autoApproveThreshold() < 0 || settings.userTagExpireMs() < 0) {
+            throw new ResponseStatusException(BAD_REQUEST);
+        }
+        config.update(AUTO_APPROVE_THRESHOLD_KEY, String.valueOf(settings.autoApproveThreshold()), operatorId);
+        config.update(USER_TAG_EXPIRE_MS_KEY, String.valueOf(settings.userTagExpireMs()), operatorId);
+        return settings;
+    }
+
+    @Transactional
+    public UserTagSubmitResult submitUserTag(long userId, UserTagSubmit request) {
+        if (request == null) throw new ResponseStatusException(BAD_REQUEST);
+        var values = validate(request.networks());
+        if (values.isEmpty() || values.size() > 100) throw new ResponseStatusException(BAD_REQUEST);
+
+        long tagId;
+        boolean tagApproved;
+        if (request.tagId() != null) {
+            var ref = mapper.findTagRef(request.tagId());
+            if (ref == null || !ref.approved()) throw new ResponseStatusException(NOT_FOUND);
+            tagId = ref.id();
+            tagApproved = true;
+        } else {
+            String name = normalizeName(request.newTagName());
+            String color = (request.newTagColor() == null || request.newTagColor().isBlank()) ? "#165DFF" : request.newTagColor().strip();
+            if (!COLOR.matcher(color).matches()) throw new ResponseStatusException(BAD_REQUEST);
+            Long categoryId = normalizeCategoryId(request.categoryId());
+            if (categoryId != null && !mapper.categoryExists(categoryId)) throw new ResponseStatusException(BAD_REQUEST);
+            String icon = normalizeIcon(request.icon());
+
+            var existing = mapper.findByCategoryAndName(categoryId, name);
+            if (existing != null) {
+                tagId = existing.id();
+                tagApproved = existing.approved();
+            } else {
+                try {
+                    tagId = mapper.createUnapproved(name, color, categoryId, icon);
+                    tagApproved = false;
+                } catch (org.springframework.dao.DuplicateKeyException duplicate) {
+                    var raced = mapper.findByCategoryAndName(categoryId, name);
+                    if (raced == null) throw new ResponseStatusException(CONFLICT);
+                    tagId = raced.id();
+                    tagApproved = raced.approved();
+                }
+            }
+        }
+
+        var settings = getSettings();
+        java.time.OffsetDateTime expiresAt = settings.userTagExpireMs() > 0
+                ? java.time.OffsetDateTime.now(java.time.ZoneOffset.UTC).plus(java.time.Duration.ofMillis(settings.userTagExpireMs()))
+                : null;
+
+        int autoApproved = 0;
+        for (String subnet : values) {
+            mapper.insertUserSubmission(tagId, subnet, userId, expiresAt);
+            if (tagApproved && settings.autoApproveThreshold() > 0) {
+                long supporters = mapper.countActiveSupporters(tagId, subnet);
+                if (supporters >= settings.autoApproveThreshold()) {
+                    mapper.appendMemberWithExpiry(tagId, subnet, expiresAt);
+                    mapper.approveSubmissionsForPair(tagId, subnet, null);
+                    autoApproved++;
+                }
+            }
+        }
+        if (autoApproved > 0) {
+            mapper.updateStats(tagId, true);
+        }
+        return new UserTagSubmitResult(tagId, tagApproved, values.size(), autoApproved);
+    }
+
+    public UserTagSubmissionList listSubmissions(int page, String status) {
+        if (page < 1) throw new ResponseStatusException(BAD_REQUEST);
+        String normalizedStatus = (status == null || status.isBlank() || "ALL".equalsIgnoreCase(status))
+                ? null : status.strip().toUpperCase(Locale.ROOT);
+        if (normalizedStatus != null && !Set.of("PENDING", "APPROVED", "REJECTED").contains(normalizedStatus)) {
+            throw new ResponseStatusException(BAD_REQUEST);
+        }
+        var records = mapper.listSubmissions(normalizedStatus, (page - 1L) * 100);
+        return new UserTagSubmissionList(records, mapper.countSubmissions(normalizedStatus));
+    }
+
+    @Transactional
+    public void approveSubmissions(List<Long> rawIds, Long reviewerId) {
+        var ids = validateBatchIds(rawIds);
+        var rows = mapper.findSubmissionsByIds(ids);
+        var touchedTagIds = new LinkedHashSet<Long>();
+        for (var row : rows) {
+            if (!"PENDING".equals(row.status())) continue;
+            if (!row.tagApproved()) {
+                mapper.approveTag(row.tagId());
+            }
+            mapper.appendMemberWithExpiry(row.tagId(), row.subnet(), row.expiresAt());
+            mapper.approveSubmissionsForPair(row.tagId(), row.subnet(), reviewerId);
+            touchedTagIds.add(row.tagId());
+        }
+        for (long tagId : touchedTagIds) {
+            mapper.updateStats(tagId, true);
+        }
+    }
+
+    @Transactional
+    public void rejectSubmissions(List<Long> rawIds, Long reviewerId) {
+        var ids = validateBatchIds(rawIds);
+        mapper.rejectSubmissions(ids, reviewerId);
+    }
+
+    private int parseNonNegativeInt(String value, int fallback) {
+        if (value == null || value.isBlank()) return fallback;
+        try {
+            int parsed = Integer.parseInt(value.strip());
+            return Math.max(0, parsed);
+        } catch (NumberFormatException ignored) {
+            return fallback;
+        }
+    }
+
+    private long parseNonNegativeLong(String value, long fallback) {
+        if (value == null || value.isBlank()) return fallback;
+        try {
+            long parsed = Long.parseLong(value.strip());
+            return Math.max(0L, parsed);
+        } catch (NumberFormatException ignored) {
+            return fallback;
+        }
     }
 
     private String normalizeName(String raw) {

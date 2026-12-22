@@ -24,7 +24,8 @@ class IpTagServiceTest {
     private final IpTagMapper mapper = mock(IpTagMapper.class);
     private final IpTagCache cache = mock(IpTagCache.class);
     private final org.springframework.context.ApplicationEventPublisher events = mock(org.springframework.context.ApplicationEventPublisher.class);
-    private final IpTagService service = new IpTagService(mapper, cache, events);
+    private final DatabaseConfigService config = mock(DatabaseConfigService.class);
+    private final IpTagService service = new IpTagService(mapper, cache, events, config);
 
     @Test
     void onlyQueriesCacheMisses() {
@@ -242,5 +243,60 @@ class IpTagServiceTest {
 
         assertThrows(ResponseStatusException.class,
                 () -> service.batchDelete(new com.ghostchu.btn.sparkle.controller.admin.dto.IpTagModels.BatchDelete(List.of())));
+    }
+
+    @Test
+    void userSubmissionReusesPendingTagAndAutoApprovesWhenThresholdMet() {
+        when(config.getRawValues(anyList())).thenReturn(java.util.Map.of(
+                IpTagService.AUTO_APPROVE_THRESHOLD_KEY, "2",
+                IpTagService.USER_TAG_EXPIRE_MS_KEY, "0"
+        ));
+        when(mapper.findTagRef(7L)).thenReturn(new IpTagMapper.TagRef(7L, true));
+        when(mapper.countActiveSupporters(7L, "192.0.2.1")).thenReturn(2L);
+
+        var res = service.submitUserTag(100L, new com.ghostchu.btn.sparkle.controller.admin.dto.IpTagModels.UserTagSubmit(
+                7L, null, null, null, null, List.of("192.0.2.1")));
+        assertEquals(7L, res.tagId());
+        assertTrue(res.tagApproved());
+        assertEquals(1, res.autoApproved());
+        verify(mapper).appendMemberWithExpiry(eq(7L), eq("192.0.2.1"), isNull());
+        verify(mapper).approveSubmissionsForPair(7L, "192.0.2.1", null);
+        verify(mapper).updateStats(7L, true);
+    }
+
+    @Test
+    void userNewTagRequestCreatesUnapprovedAndReusesExistingPending() {
+        when(config.getRawValues(anyList())).thenReturn(java.util.Map.of(
+                IpTagService.AUTO_APPROVE_THRESHOLD_KEY, "3",
+                IpTagService.USER_TAG_EXPIRE_MS_KEY, "60000"
+        ));
+        when(mapper.categoryExists(2L)).thenReturn(true);
+        when(mapper.findByCategoryAndName(2L, "Botnet"))
+                .thenReturn(null)
+                .thenReturn(new IpTagMapper.TagRef(99L, false));
+        when(mapper.createUnapproved("Botnet", "#165DFF", 2L, null)).thenReturn(99L);
+
+        var first = service.submitUserTag(101L, new com.ghostchu.btn.sparkle.controller.admin.dto.IpTagModels.UserTagSubmit(
+                null, "Botnet", null, 2L, null, List.of("198.51.100.1")));
+        assertEquals(99L, first.tagId());
+        assertFalse(first.tagApproved());
+        assertEquals(0, first.autoApproved());
+
+        var second = service.submitUserTag(102L, new com.ghostchu.btn.sparkle.controller.admin.dto.IpTagModels.UserTagSubmit(
+                null, "Botnet", null, 2L, null, List.of("198.51.100.2")));
+        assertEquals(99L, second.tagId());
+        assertFalse(second.tagApproved());
+        verify(mapper, times(1)).createUnapproved("Botnet", "#165DFF", 2L, null);
+    }
+
+    @Test
+    void approvingSubmissionAlsoApprovesPendingTag() {
+        when(mapper.findSubmissionsByIds(List.of(10L))).thenReturn(List.of(
+                new IpTagMapper.SubmissionRow(10L, 99L, "198.51.100.1", "PENDING", null, false)));
+        service.approveSubmissions(List.of(10L), 1L);
+        verify(mapper).approveTag(99L);
+        verify(mapper).appendMemberWithExpiry(99L, "198.51.100.1", null);
+        verify(mapper).approveSubmissionsForPair(99L, "198.51.100.1", 1L);
+        verify(mapper).updateStats(99L, true);
     }
 }

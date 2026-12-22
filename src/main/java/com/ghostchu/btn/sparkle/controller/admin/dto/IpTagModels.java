@@ -78,4 +78,47 @@ public final class IpTagModels {
                             @Schema(description = "Target category ID, null for uncategorized", nullable = true) Long categoryId) {}
 
     public record BatchDelete(@Schema(description = "Tag IDs to delete") List<Long> ids) {}
+
+    public record TagSettings(@Schema(description = "Auto-approve user tag when N distinct users submit the same tag and IP; 0 disables auto-approval") int autoApproveThreshold,
+                              @Schema(description = "User tag expiration in milliseconds; 0 means never expires") long userTagExpireMs) {}
+
+    public record UserTagOption(@Schema(description = "Tag ID") long id,
+                                @Schema(description = "Tag name") String name,
+                                @Schema(description = "RGB hex color") String color,
+                                @Schema(description = "Category ID, null if uncategorized", nullable = true) Long categoryId,
+                                @Schema(description = "Category name, null if uncategorized", nullable = true) String categoryName,
+                                @Schema(description = "Effective icon name", nullable = true) String effectiveIcon) {}
+
+    public record UserTagSubmit(@Schema(description = "Existing approved tag ID", nullable = true) Long tagId,
+                                @Schema(description = "New tag name when requesting a new tag", nullable = true) String newTagName,
+                                @Schema(description = "RGB hex color for new tag", nullable = true) String newTagColor,
+                                @Schema(description = "Category ID for new tag, null for uncategorized", nullable = true) Long categoryId,
+                                @Schema(description = "Optional icon name for new tag", nullable = true) String icon,
+                                @Schema(description = "IPv4/IPv6 addresses or CIDRs") List<String> networks) {}
+
+    public record UserTagSubmitResult(@Schema(description = "Tag ID") long tagId,
+                                      @Schema(description = "Whether the tag is already approved") boolean tagApproved,
+                                      @Schema(description = "Number of submitted addresses") int submitted,
+                                      @Schema(description = "Number of addresses auto-approved immediately") int autoApproved) {}
+
+    public record UserTagSubmission(@Schema(description = "Submission ID") long id,
+                                    @Schema(description = "Tag ID") long tagId,
+                                    @Schema(description = "Tag name") String tagName,
+                                    @Schema(description = "Tag color") String tagColor,
+                                    @Schema(description = "Whether the tag itself is approved") boolean tagApproved,
+                                    @Schema(description = "Category ID", nullable = true) Long categoryId,
+                                    @Schema(description = "Category name", nullable = true) String categoryName,
+                                    @Schema(description = "Effective icon name", nullable = true) String effectiveIcon,
+                                    @Schema(description = "Target IP or CIDR") String subnet,
+                                    @Schema(description = "Submitting user ID") long userId,
+                                    @Schema(description = "Submitting username", nullable = true) String username,
+                                    @Schema(description = "Submission status: PENDING, APPROVED, REJECTED") String status,
+                                    @Schema(description = "Submission time") java.time.OffsetDateTime createdAt,
+                                    @Schema(description = "Expiration time, null if permanent", nullable = true) java.time.OffsetDateTime expiresAt,
+                                    @Schema(description = "Distinct users who submitted this tag for this IP") long supporterCount) {}
+
+    public record UserTagSubmissionList(@Schema(description = "User tag submissions") List<UserTagSubmission> records,
+                                        @Schema(description = "Total count") long total) {}
+
+    public record SubmissionReview(@Schema(description = "Submission IDs to approve or reject") List<Long> ids) {}
 }

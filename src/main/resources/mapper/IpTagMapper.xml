@@ -5,13 +5,14 @@
         SELECT DISTINCT q.address, t.name, t.color, COALESCE(NULLIF(t.icon, ''), c.icon) AS icon
         FROM unnest(string_to_array(#{addresses}, ',')) AS q(address)
         CROSS JOIN LATERAL (
-            SELECT tag_id FROM ip_tag_members WHERE subnet >>= q.address::inet
+            SELECT tag_id FROM ip_tag_members
+            WHERE subnet >>= q.address::inet AND (expires_at IS NULL OR expires_at > clock_timestamp())
             UNION ALL
             SELECT s.tag_id FROM ip_tag_subscription_members m
             JOIN ip_tag_subscriptions s ON s.id = m.subscription_id
             WHERE m.subnet >>= q.address::inet
         ) m
-        JOIN ip_tags t ON t.id = m.tag_id
+        JOIN ip_tags t ON t.id = m.tag_id AND t.approved = true
         LEFT JOIN ip_tag_categories c ON c.id = t.category_id
         ORDER BY q.address, t.name, t.color
     </select>
@@ -25,11 +26,12 @@
         FROM ip_tags t
         LEFT JOIN ip_tag_categories c ON c.id = t.category_id
         <where>
+            t.approved = true
             <if test="categoryId != null and categoryId == 0">
-                t.category_id IS NULL
+                AND t.category_id IS NULL
             </if>
             <if test="categoryId != null and categoryId &gt; 0">
-                t.category_id = #{categoryId}
+                AND t.category_id = #{categoryId}
             </if>
         </where>
         ORDER BY t.name LIMIT 100 OFFSET #{offset}
@@ -38,11 +40,12 @@
     <select id="count" resultType="long">
         SELECT count(*) FROM ip_tags t
         <where>
+            t.approved = true
             <if test="categoryId != null and categoryId == 0">
-                t.category_id IS NULL
+                AND t.category_id IS NULL
             </if>
             <if test="categoryId != null and categoryId &gt; 0">
-                t.category_id = #{categoryId}
+                AND t.category_id = #{categoryId}
             </if>
         </where>
     </select>
@@ -67,7 +70,7 @@
     <update id="updateStats">
         UPDATE ip_tags SET rule_count = (
             SELECT count(*) FROM (
-                SELECT subnet FROM ip_tag_members WHERE tag_id = #{id}
+                SELECT subnet FROM ip_tag_members WHERE tag_id = #{id} AND (expires_at IS NULL OR expires_at > clock_timestamp())
                 UNION
                 SELECT m.subnet FROM ip_tag_subscription_members m
                 JOIN ip_tag_subscriptions s ON s.id = m.subscription_id WHERE s.tag_id = #{id}
@@ -89,4 +92,79 @@
         FROM unnest(string_to_array(#{addresses}, ',')) AS input(v)
         ON CONFLICT DO NOTHING
     </insert>
+
+    <insert id="appendMemberWithExpiry">
+        INSERT INTO ip_tag_members(tag_id, subnet, created_at, expires_at)
+        VALUES (#{tagId}, network(#{subnet}::inet)::inet, clock_timestamp(), #{expiresAt})
+        ON CONFLICT (tag_id, subnet) DO UPDATE
+        SET expires_at = CASE
+            WHEN ip_tag_members.expires_at IS NULL OR EXCLUDED.expires_at IS NULL THEN NULL
+            ELSE GREATEST(ip_tag_members.expires_at, EXCLUDED.expires_at)
+        END
+    </insert>
+
+    <select id="findByCategoryAndName" resultType="com.ghostchu.btn.sparkle.mapper.IpTagMapper$TagRef">
+        SELECT id, approved FROM ip_tags
+        WHERE name = #{name}
+        <choose>
+            <when test="categoryId == null">
+                AND category_id IS NULL
+            </when>
+            <otherwise>
+                AND category_id = #{categoryId}
+            </otherwise>
+        </choose>
+    </select>
+
+    <select id="listSubmissions" resultType="com.ghostchu.btn.sparkle.controller.admin.dto.IpTagModels$UserTagSubmission">
+        SELECT s.id, s.tag_id AS "tagId", t.name AS "tagName", t.color AS "tagColor",
+               t.approved AS "tagApproved", t.category_id AS "categoryId", c.name AS "categoryName",
+               COALESCE(NULLIF(t.icon, ''), c.icon) AS "effectiveIcon",
+               text(s.subnet) AS subnet, s.user_id AS "userId", u.nickname AS username,
+               s.status, s.created_at AS "createdAt", s.expires_at AS "expiresAt",
+               (SELECT count(DISTINCT s2.user_id) FROM ip_tag_user_submissions s2
+                WHERE s2.tag_id = s.tag_id AND s2.subnet = s.subnet
+                  AND s2.status &lt;&gt; 'REJECTED'
+                  AND (s2.expires_at IS NULL OR s2.expires_at > clock_timestamp())) AS "supporterCount"
+        FROM ip_tag_user_submissions s
+        JOIN ip_tags t ON t.id = s.tag_id
+        LEFT JOIN ip_tag_categories c ON c.id = t.category_id
+        LEFT JOIN "user" u ON u.id = s.user_id
+        <where>
+            <if test="status != null and status != ''">
+                s.status = #{status}
+            </if>
+        </where>
+        ORDER BY s.created_at DESC, s.id DESC
+        LIMIT 100 OFFSET #{offset}
+    </select>
+
+    <select id="countSubmissions" resultType="long">
+        SELECT count(*) FROM ip_tag_user_submissions s
+        <where>
+            <if test="status != null and status != ''">
+                s.status = #{status}
+            </if>
+        </where>
+    </select>
+
+    <select id="findSubmissionsByIds" resultType="com.ghostchu.btn.sparkle.mapper.IpTagMapper$SubmissionRow">
+        SELECT s.id, s.tag_id AS "tagId", text(s.subnet) AS subnet, s.status,
+               s.expires_at AS "expiresAt", t.approved AS "tagApproved"
+        FROM ip_tag_user_submissions s
+        JOIN ip_tags t ON t.id = s.tag_id
+        WHERE s.id IN
+        <foreach collection="ids" item="id" open="(" separator="," close=")">
+            #{id}
+        </foreach>
+    </select>
+
+    <update id="rejectSubmissions">
+        UPDATE ip_tag_user_submissions
+        SET status = 'REJECTED', reviewed_by = #{reviewerId}, reviewed_at = clock_timestamp()
+        WHERE status = 'PENDING' AND id IN
+        <foreach collection="ids" item="id" open="(" separator="," close=")">
+            #{id}
+        </foreach>
+    </update>
 </mapper>
