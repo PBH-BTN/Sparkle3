@@ -14,6 +14,7 @@ import {
 import PageHeader from '@/components/PageHeader.vue'
 import IpTags from '@/components/IpTags.vue'
 import IpTagDialog from '@/components/admin/IpTagDialog.vue'
+import UserIpTagDialog from '@/components/UserIpTagDialog.vue'
 import GeoIpCell from '@/components/GeoIpCell.vue'
 import GeoIpFilters from '@/components/GeoIpFilters.vue'
 import PeerTextInput from '@/components/PeerTextInput.vue'
@@ -40,6 +41,11 @@ import {
 } from '@/utils/peerRecords'
 
 const tagDialog = ref<InstanceType<typeof IpTagDialog>>()
+const userTagDialog = ref<InstanceType<typeof UserIpTagDialog>>()
+function openQuickTag(networks: string[]) {
+  if (canManage.value) tagDialog.value?.open(networks)
+  else if (session.user) userTagDialog.value?.open(networks)
+}
 const canManage = computed(() => !!(session.user?.admin || session.user?.moderator))
 const { t } = useI18n()
 const route = useRoute()
@@ -291,6 +297,7 @@ onMounted(async () => {
 <template>
   <div class="page-stack">
     <IpTagDialog v-if="canManage" ref="tagDialog" @saved="retry()" />
+    <UserIpTagDialog v-else-if="session.user" ref="userTagDialog" @saved="retry()" />
     <PageHeader :title="t('banHistory.title')" :description="t('banHistory.description')" />
 
     <a-row v-if="peerInsights?.enabled" :gutter="[16, 16]">
@@ -489,12 +496,12 @@ onMounted(async () => {
         <template #toPeerTraffic="{ record }">{{ formatBytes(record.toPeerTraffic) }}</template>
         <template #ipTags="{ record }">
           <IpTags :tags="record.ipTags" />
-          <a-tooltip v-if="canManage && record.peerIp" :content="t('ipTags.quick')">
+          <a-tooltip v-if="session.user && record.peerIp" :content="t('ipTags.quick')">
             <a-button
               size="mini"
               type="text"
               :aria-label="t('ipTags.quick')"
-              @click="tagDialog?.open([record.peerIp])"
+              @click="openQuickTag([record.peerIp])"
             >
               <template #icon><IconTag /></template>
             </a-button>

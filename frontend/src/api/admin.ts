@@ -6,6 +6,8 @@ import type {
   IpTagInfo,
   IpTagEdit,
   IpTagDetail,
+  IpTagSettings,
+  UserIpTagSubmissionList,
   BanRuleCoverage,
   RuleWindow,
   OperationAuditEntry,
@@ -154,6 +156,21 @@ export const adminApi = {
   batchDeleteIpTags: (ids: number[]) =>
     request<void>(tagPath + '/batch/delete', {
       method: 'POST', body: JSON.stringify({ ids }),
+    }, { notifyOnError: false }),
+  ipTagSubmissions: (page = 1, status = 'PENDING') =>
+    request<UserIpTagSubmissionList>(`${tagPath}/submissions?page=${page}&status=${encodeURIComponent(status)}`),
+  approveIpTagSubmissions: (ids: number[]) =>
+    request<void>(tagPath + '/submissions/approve', {
+      method: 'POST', body: JSON.stringify({ ids }),
+    }, { notifyOnError: false }),
+  rejectIpTagSubmissions: (ids: number[]) =>
+    request<void>(tagPath + '/submissions/reject', {
+      method: 'POST', body: JSON.stringify({ ids }),
+    }, { notifyOnError: false }),
+  ipTagSettings: () => request<IpTagSettings>(tagPath + '/settings'),
+  updateIpTagSettings: (settings: IpTagSettings) =>
+    request<IpTagSettings>(tagPath + '/settings', {
+      method: 'PUT', body: JSON.stringify(settings),
     }, { notifyOnError: false }),
   ipTag: (id: number) => request<IpTagDetail>(tagPath + '/' + id),
   saveIpTag: (data: IpTagEdit, id?: number) =>

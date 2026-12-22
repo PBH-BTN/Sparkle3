@@ -294,3 +294,13 @@ export const mailUnsubscribeApi = {
     method: 'POST', headers: { 'X-Unsubscribe-Token': token }, body: JSON.stringify({ categories }),
   }),
 }
+
+export const ipTagApi = {
+  categories: () => request<import('./types').UserIpTagCategory[]>('/api/ui/ip-tags/categories'),
+  options: () => request<import('./types').UserIpTagOption[]>('/api/ui/ip-tags/options'),
+  submit: (data: import('./types').UserIpTagSubmit) =>
+    request<import('./types').UserIpTagSubmitResult>('/api/ui/ip-tags/submit', {
+      method: 'POST',
+      body: JSON.stringify(data),
+    }, { notifyOnError: false }),
+}

@@ -17,6 +17,7 @@ import RuleWindowFields from '@/components/admin/RuleWindowFields.vue'
 import BanRuleAction from '@/components/admin/BanRuleAction.vue'
 import IpTags from '@/components/IpTags.vue'
 import IpTagDialog from '@/components/admin/IpTagDialog.vue'
+import UserIpTagDialog from '@/components/UserIpTagDialog.vue'
 import GeoIpCell from '@/components/GeoIpCell.vue'
 import GeoIpFilters from '@/components/GeoIpFilters.vue'
 import PeerTextInput from '@/components/PeerTextInput.vue'
@@ -27,6 +28,11 @@ const props = defineProps<{ adminView?: boolean }>()
 const session = useSessionStore()
 const canManage = computed(() => !!(session.user?.admin || session.user?.moderator))
 const tagDialog = ref<InstanceType<typeof IpTagDialog>>()
+const userTagDialog = ref<InstanceType<typeof UserIpTagDialog>>()
+function openQuickTag(networks: string[]) {
+  if (canManage.value) tagDialog.value?.open(networks)
+  else if (session.user) userTagDialog.value?.open(networks)
+}
 const { t } = useI18n()
 const router = useRouter()
 const { formatDate } = useFormatters()
@@ -264,6 +270,7 @@ onMounted(() => {
 <template>
   <div class="page-stack">
     <IpTagDialog v-if="canManage" ref="tagDialog" @saved="search(false, result?.current)" />
+    <UserIpTagDialog v-else-if="session.user" ref="userTagDialog" @saved="search(false, result?.current)" />
     <PageHeader :title="t(props.adminView ? 'banRanking.title' : 'banRanking.ladder')" :description="t('banRanking.hint')" />
     <a-card class="surface-card filter-card">
       <a-form ref="formRef" :model="form" layout="vertical" @submit-success="search()">
@@ -478,8 +485,8 @@ onMounted(() => {
                 <a-table-column :title="t('ipTags.column')" :width="190">
                   <template #cell="{ record }">
                     <IpTags :tags="result.ipTags?.[record.network]" />
-                    <a-tooltip v-if="canManage" :content="t('ipTags.quick')">
-                      <a-button type="text" size="mini" :aria-label="t('ipTags.quick')" @click="tagDialog?.open([record.network])">
+                    <a-tooltip v-if="session.user" :content="t('ipTags.quick')">
+                      <a-button type="text" size="mini" :aria-label="t('ipTags.quick')" @click="openQuickTag([record.network])">
                         <template #icon><IconTag /></template>
                       </a-button>
                     </a-tooltip>

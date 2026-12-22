@@ -1452,6 +1452,34 @@ export type IpTagEdit = import('./types').IpTag & {
 }
 export type IpTagDetail = IpTagEdit & { subscriptions: IpTagSubscription[] }
 
+export interface IpTagSettings {
+  autoApproveThreshold: number
+  userTagExpireMs: number
+}
+
+export interface UserIpTagSubmission {
+  id: number
+  tagId: number
+  tagName: string
+  tagColor: string
+  tagApproved: boolean
+  categoryId?: number | null
+  categoryName?: string | null
+  effectiveIcon?: string | null
+  subnet: string
+  userId: number
+  username?: string | null
+  status: 'PENDING' | 'APPROVED' | 'REJECTED'
+  createdAt: string
+  expiresAt?: string | null
+  supporterCount: number
+}
+
+export interface UserIpTagSubmissionList {
+  records: UserIpTagSubmission[]
+  total: number
+}
+
 export interface ClientFeature {
   group: number
   matchAll: boolean

@@ -639,6 +639,38 @@ export interface IpTag {
   icon?: string | null
 }
 
+export interface UserIpTagCategory {
+  id: number
+  name: string
+  icon?: string | null
+  tagCount: number
+}
+
+export interface UserIpTagOption {
+  id: number
+  name: string
+  color: string
+  categoryId?: number | null
+  categoryName?: string | null
+  effectiveIcon?: string | null
+}
+
+export interface UserIpTagSubmit {
+  tagId?: number | null
+  newTagName?: string | null
+  newTagColor?: string | null
+  categoryId?: number | null
+  icon?: string | null
+  networks: string[]
+}
+
+export interface UserIpTagSubmitResult {
+  tagId: number
+  tagApproved: boolean
+  submitted: number
+  autoApproved: number
+}
+
 export interface BanHistoryRecord {
   ipTags: IpTag[]
   id: number

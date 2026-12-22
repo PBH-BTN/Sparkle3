@@ -9,6 +9,7 @@ import { IconRefresh, IconSearch, IconTag } from '@arco-design/web-vue/es/icon'
 import PageHeader from '@/components/PageHeader.vue'
 import IpTags from '@/components/IpTags.vue'
 import IpTagDialog from '@/components/admin/IpTagDialog.vue'
+import UserIpTagDialog from '@/components/UserIpTagDialog.vue'
 import { useSessionStore } from '@/stores/session'
 import GeoIpCell from '@/components/GeoIpCell.vue'
 import GeoIpFilters from '@/components/GeoIpFilters.vue'
@@ -31,6 +32,11 @@ import { useFormatters } from '@/utils/format'
 import { defaultPeerText, geoIpFilters, integerFilterRule, peerTextFilters, queryTime, type TimeRange } from '@/utils/peerRecords'
 
 const tagDialog = ref<InstanceType<typeof IpTagDialog>>()
+const userTagDialog = ref<InstanceType<typeof UserIpTagDialog>>()
+function openQuickTag(networks: string[]) {
+  if (canManage.value) tagDialog.value?.open(networks)
+  else if (session.user) userTagDialog.value?.open(networks)
+}
 const session = useSessionStore()
 const canManage = computed(() => !!(session.user?.admin || session.user?.moderator))
 const { t } = useI18n()
@@ -243,6 +249,7 @@ onMounted(() => {
 <template>
   <div class="page-stack">
     <IpTagDialog v-if="canManage" ref="tagDialog" @saved="retry()" />
+    <UserIpTagDialog v-else-if="session.user" ref="userTagDialog" @saved="retry()" />
     <PageHeader
       :title="t('swarmTracker.title')"
       :description="t('swarmTracker.description')"
@@ -483,12 +490,12 @@ onMounted(() => {
         </template>
         <template #ipTags="{ record }">
           <IpTags :tags="record.ipTags" />
-          <a-tooltip v-if="canManage && record.peerIp" :content="t('ipTags.quick')">
+          <a-tooltip v-if="session.user && record.peerIp" :content="t('ipTags.quick')">
             <a-button
               size="mini"
               type="text"
               :aria-label="t('ipTags.quick')"
-              @click="tagDialog?.open([record.peerIp])"
+              @click="openQuickTag([record.peerIp])"
             >
               <template #icon><IconTag /></template>
             </a-button>
