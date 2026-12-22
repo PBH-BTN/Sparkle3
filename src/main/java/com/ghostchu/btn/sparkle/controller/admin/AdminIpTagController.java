@@ -43,7 +43,13 @@ public class AdminIpTagController {
     @PostMapping("/categories")
     @Operation(summary = "Create an IP tag category", description = "Creates a new category with an optional icon.")
     @AuditWrite(module = CONFIGURATION, operation = CREATE, target = RULE)
-    public TagCategory createCategory(@RequestBody TagCategoryEdit request) {
+    public TagCategory createCategory(
+            @io.swagger.v3.oas.annotations.parameters.RequestBody(required = true,
+                    content = @Content(mediaType = "application/json", schema = @Schema(implementation = TagCategoryEdit.class),
+                            examples = @ExampleObject(name = "createCategory", value = """
+                                    {"name":"ISP","icon":"icon-cloud"}
+                                    """)))
+            @RequestBody TagCategoryEdit request) {
         return service.createCategory(request);
     }
 
@@ -53,6 +59,11 @@ public class AdminIpTagController {
     @AuditWrite(module = CONFIGURATION, operation = UPDATE, target = RULE, targetVariable = "id")
     public void updateCategory(
             @Parameter(description = "Category ID") @PathVariable long id,
+            @io.swagger.v3.oas.annotations.parameters.RequestBody(required = true,
+                    content = @Content(mediaType = "application/json", schema = @Schema(implementation = TagCategoryEdit.class),
+                            examples = @ExampleObject(name = "updateCategory", value = """
+                                    {"name":"ISP","icon":"icon-cloud"}
+                                    """)))
             @RequestBody TagCategoryEdit request) {
         service.updateCategory(id, request);
     }
@@ -69,7 +80,13 @@ public class AdminIpTagController {
     @Operation(summary = "Batch move IP tags to a category", description = "Moves selected tags to the target category or uncategorized.")
     @ResponseStatus(org.springframework.http.HttpStatus.NO_CONTENT)
     @AuditWrite(module = CONFIGURATION, operation = UPDATE, target = RULE)
-    public void batchMove(@RequestBody BatchMove request) {
+    public void batchMove(
+            @io.swagger.v3.oas.annotations.parameters.RequestBody(required = true,
+                    content = @Content(mediaType = "application/json", schema = @Schema(implementation = BatchMove.class),
+                            examples = @ExampleObject(name = "batchMove", value = """
+                                    {"ids":[1,2],"categoryId":3}
+                                    """)))
+            @RequestBody BatchMove request) {
         service.batchMove(request);
     }
 
@@ -77,7 +94,13 @@ public class AdminIpTagController {
     @Operation(summary = "Batch delete IP tags", description = "Deletes selected tags and their members.")
     @ResponseStatus(org.springframework.http.HttpStatus.NO_CONTENT)
     @AuditWrite(module = CONFIGURATION, operation = DELETE, target = RULE)
-    public void batchDelete(@RequestBody BatchDelete request) {
+    public void batchDelete(
+            @io.swagger.v3.oas.annotations.parameters.RequestBody(required = true,
+                    content = @Content(mediaType = "application/json", schema = @Schema(implementation = BatchDelete.class),
+                            examples = @ExampleObject(name = "batchDelete", value = """
+                                    {"ids":[1,2]}
+                                    """)))
+            @RequestBody BatchDelete request) {
         service.batchDelete(request);
     }
 
@@ -94,6 +117,11 @@ public class AdminIpTagController {
     @ResponseStatus(org.springframework.http.HttpStatus.NO_CONTENT)
     @AuditWrite(module = CONFIGURATION, operation = UPDATE, target = RULE)
     public void approveSubmissions(
+            @io.swagger.v3.oas.annotations.parameters.RequestBody(required = true,
+                    content = @Content(mediaType = "application/json", schema = @Schema(implementation = SubmissionReview.class),
+                            examples = @ExampleObject(name = "approveSubmissions", value = """
+                                    {"ids":[10,11]}
+                                    """)))
             @RequestBody SubmissionReview request,
             @AuthenticationPrincipal SparkleUserDetails principal) {
         service.approveSubmissions(request == null ? null : request.ids(), principal == null ? null : principal.getUserId());
@@ -104,6 +132,11 @@ public class AdminIpTagController {
     @ResponseStatus(org.springframework.http.HttpStatus.NO_CONTENT)
     @AuditWrite(module = CONFIGURATION, operation = DELETE, target = RULE)
     public void rejectSubmissions(
+            @io.swagger.v3.oas.annotations.parameters.RequestBody(required = true,
+                    content = @Content(mediaType = "application/json", schema = @Schema(implementation = SubmissionReview.class),
+                            examples = @ExampleObject(name = "rejectSubmissions", value = """
+                                    {"ids":[10,11]}
+                                    """)))
             @RequestBody SubmissionReview request,
             @AuthenticationPrincipal SparkleUserDetails principal) {
         service.rejectSubmissions(request == null ? null : request.ids(), principal == null ? null : principal.getUserId());
@@ -119,6 +152,11 @@ public class AdminIpTagController {
     @Operation(summary = "Update IP tagging settings", description = "Updates auto-approval threshold and user tag expiration in milliseconds.")
     @AuditWrite(module = CONFIGURATION, operation = UPDATE, target = RULE)
     public TagSettings updateSettings(
+            @io.swagger.v3.oas.annotations.parameters.RequestBody(required = true,
+                    content = @Content(mediaType = "application/json", schema = @Schema(implementation = TagSettings.class),
+                            examples = @ExampleObject(name = "updateSettings", value = """
+                                    {"autoApproveThreshold":3,"userTagExpireMs":0}
+                                    """)))
             @RequestBody TagSettings request,
             @AuthenticationPrincipal SparkleUserDetails principal) throws com.ghostchu.btn.sparkle.exception.BusinessException {
         return service.updateSettings(request, principal == null ? null : principal.getUserId());

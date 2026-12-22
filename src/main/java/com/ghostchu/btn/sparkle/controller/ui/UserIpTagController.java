@@ -4,6 +4,9 @@ import com.ghostchu.btn.sparkle.controller.admin.dto.IpTagModels.*;
 import com.ghostchu.btn.sparkle.security.SparkleUserDetails;
 import com.ghostchu.btn.sparkle.service.IpTagService;
 import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.media.Content;
+import io.swagger.v3.oas.annotations.media.ExampleObject;
+import io.swagger.v3.oas.annotations.media.Schema;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -33,6 +36,11 @@ public class UserIpTagController {
     @PostMapping("/submit")
     @Operation(summary = "Submit a user IP tag", description = "Submits an IP tagging request using an existing approved tag or requesting a new tag.")
     public UserTagSubmitResult submit(
+            @io.swagger.v3.oas.annotations.parameters.RequestBody(required = true,
+                    content = @Content(mediaType = "application/json", schema = @Schema(implementation = UserTagSubmit.class),
+                            examples = @ExampleObject(name = "submit", value = """
+                                    {"tagId":1,"networks":["192.0.2.1/24"]}
+                                    """)))
             @RequestBody UserTagSubmit request,
             @AuthenticationPrincipal SparkleUserDetails principal) {
         if (principal == null) {
