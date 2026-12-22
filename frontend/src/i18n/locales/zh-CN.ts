@@ -101,6 +101,8 @@ export default {
     userTagExpireMs: '用户打标过期时间（毫秒）',
     userTagExpireMsHint: '用户打标的生效时长，单位毫秒。设为 0 表示永不过期。',
     settingsSaved: '已保存 IP 打标配置',
+    scopeRange: '打标范围',
+    singleIp: '单个 IP',
   },
   ruleWindow: {
     start: '开始时间', end: '结束时间', period: '生效时间', permanent: '永久', now: '立即生效', forever: '长期有效',

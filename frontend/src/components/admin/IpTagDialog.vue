@@ -6,6 +6,13 @@ import { adminApi } from '@/api/admin'
 import { ApiError } from '@/api/http'
 import type { IpTagCategory, IpTagInfo, IpTagSubscription } from '@/api/adminTypes'
 import IpTagIcon, { IP_TAG_ICON_NAMES } from '@/components/IpTagIcon.vue'
+import {
+  IPV4_TAG_PREFIXES,
+  IPV6_TAG_PREFIXES,
+  applyTagPrefixes,
+  detectDefaultPrefixes,
+  isIpv6Network,
+} from '@/utils/ipScope'
 
 const emit = defineEmits<{ saved: [] }>()
 const { t } = useI18n()
@@ -25,6 +32,11 @@ const color = ref('#165dff')
 const categoryId = ref<number | undefined>(undefined)
 const icon = ref<string | undefined>(undefined)
 const content = ref('')
+const rawNetworks = ref<string[]>([])
+const ipv4Prefix = ref(32)
+const ipv6Prefix = ref(128)
+const hasIpv4 = computed(() => rawNetworks.value.some(n => !isIpv6Network(n)))
+const hasIpv6 = computed(() => rawNetworks.value.some(n => isIpv6Network(n)))
 const urls = ref('')
 const asns = ref('')
 const subscriptions = ref<IpTagSubscription[]>([])
@@ -67,7 +79,11 @@ async function open(networks?: string[], id?: number, defaultCategoryId?: number
   urls.value = ''
   asns.value = ''
   subscriptions.value = []
-  content.value = networks?.join('\n') ?? ''
+  rawNetworks.value = networks ? networks.map(n => n.trim()).filter(Boolean) : []
+  const defaults = detectDefaultPrefixes(rawNetworks.value)
+  ipv4Prefix.value = defaults.v4
+  ipv6Prefix.value = defaults.v6
+  content.value = networks ? applyTagPrefixes(rawNetworks.value, ipv4Prefix.value, ipv6Prefix.value).join('\n') : ''
   choices.value = []
   total.value = 0
   visible.value = true
@@ -92,6 +108,11 @@ async function open(networks?: string[], id?: number, defaultCategoryId?: number
   } finally {
     busy.value = false
   }
+}
+
+function updateQuickScope() {
+  if (!quick.value) return
+  content.value = applyTagPrefixes(rawNetworks.value, ipv4Prefix.value, ipv6Prefix.value).join('\n')
 }
 
 async function save() {
@@ -189,6 +210,26 @@ defineExpose({ open })
             </a-space>
           </a-form-item>
         </template>
+        <a-form-item v-if="quick && (hasIpv4 || hasIpv6)" :label="t('ipTags.scopeRange')">
+          <a-space direction="vertical" size="mini">
+            <a-space v-if="hasIpv4" align="center" size="small">
+              <span v-if="hasIpv6" style="font-size: 12px; color: var(--color-text-3)">IPv4</span>
+              <a-radio-group v-model="ipv4Prefix" type="button" size="small" @change="updateQuickScope">
+                <a-radio v-for="p in IPV4_TAG_PREFIXES" :key="p" :value="p">
+                  {{ p === 32 ? `${t('ipTags.singleIp')} (/32)` : `/${p}` }}
+                </a-radio>
+              </a-radio-group>
+            </a-space>
+            <a-space v-if="hasIpv6" align="center" size="small">
+              <span v-if="hasIpv4" style="font-size: 12px; color: var(--color-text-3)">IPv6</span>
+              <a-radio-group v-model="ipv6Prefix" type="button" size="small" @change="updateQuickScope">
+                <a-radio v-for="p in IPV6_TAG_PREFIXES" :key="p" :value="p">
+                  {{ p === 128 ? `${t('ipTags.singleIp')} (/128)` : `/${p}` }}
+                </a-radio>
+              </a-radio-group>
+            </a-space>
+          </a-space>
+        </a-form-item>
         <a-form-item :label="t('ipTags.networks')" :extra="quick ? undefined : t('ipTags.hint')">
           <a-textarea v-model="content" :readonly="quick" :auto-size="{ minRows: quick ? 2 : 7, maxRows: 10 }" />
         </a-form-item>

@@ -101,6 +101,8 @@ export default {
     userTagExpireMs: 'User tag expiration (ms)',
     userTagExpireMsHint: 'Duration in milliseconds before user-submitted IP tags expire. Set 0 for no expiration.',
     settingsSaved: 'IP tagging settings saved',
+    scopeRange: 'Tag scope',
+    singleIp: 'Single IP',
   },
   ruleWindow: {
     start: 'Start time', end: 'End time', period: 'Active period', permanent: 'Permanent', now: 'Immediately', forever: 'No expiry',

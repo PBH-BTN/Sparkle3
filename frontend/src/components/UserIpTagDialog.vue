@@ -6,6 +6,13 @@ import { ipTagApi } from '@/api'
 import { ApiError } from '@/api/http'
 import type { UserIpTagCategory, UserIpTagOption } from '@/api/types'
 import IpTagIcon, { IP_TAG_ICON_NAMES } from '@/components/IpTagIcon.vue'
+import {
+  IPV4_TAG_PREFIXES,
+  IPV6_TAG_PREFIXES,
+  applyTagPrefixes,
+  detectDefaultPrefixes,
+  isIpv6Network,
+} from '@/utils/ipScope'
 
 const emit = defineEmits<{ saved: [] }>()
 const { t } = useI18n()
@@ -22,6 +29,11 @@ const newTagName = ref('')
 const newTagColor = ref('#165dff')
 const newCategoryId = ref<number | undefined>(undefined)
 const newIcon = ref<string | undefined>(undefined)
+const rawNetworks = ref<string[]>([])
+const ipv4Prefix = ref(32)
+const ipv6Prefix = ref(128)
+const hasIpv4 = computed(() => rawNetworks.value.some(n => !isIpv6Network(n)))
+const hasIpv6 = computed(() => rawNetworks.value.some(n => isIpv6Network(n)))
 const networksText = ref('')
 
 const filteredOptions = computed(() => {
@@ -42,9 +54,17 @@ const disabled = computed(() => {
   return !newTagName.value.trim()
 })
 
+function updateScope() {
+  networksText.value = applyTagPrefixes(rawNetworks.value, ipv4Prefix.value, ipv6Prefix.value).join('\n')
+}
+
 async function open(networks: string[]) {
   if (busy.value || saving.value) return
-  networksText.value = networks.join('\n')
+  rawNetworks.value = networks.map(n => n.trim()).filter(Boolean)
+  const defaults = detectDefaultPrefixes(rawNetworks.value)
+  ipv4Prefix.value = defaults.v4
+  ipv6Prefix.value = defaults.v6
+  networksText.value = applyTagPrefixes(rawNetworks.value, ipv4Prefix.value, ipv6Prefix.value).join('\n')
   selectedTagId.value = undefined
   filterCategoryId.value = undefined
   newTagName.value = ''
@@ -182,6 +202,27 @@ defineExpose({ open })
             </a-space>
           </a-form-item>
         </template>
+
+        <a-form-item v-if="hasIpv4 || hasIpv6" :label="t('ipTags.scopeRange')">
+          <a-space direction="vertical" size="mini">
+            <a-space v-if="hasIpv4" align="center" size="small">
+              <span v-if="hasIpv6" style="font-size: 12px; color: var(--color-text-3)">IPv4</span>
+              <a-radio-group v-model="ipv4Prefix" type="button" size="small" @change="updateScope">
+                <a-radio v-for="p in IPV4_TAG_PREFIXES" :key="p" :value="p">
+                  {{ p === 32 ? `${t('ipTags.singleIp')} (/32)` : `/${p}` }}
+                </a-radio>
+              </a-radio-group>
+            </a-space>
+            <a-space v-if="hasIpv6" align="center" size="small">
+              <span v-if="hasIpv4" style="font-size: 12px; color: var(--color-text-3)">IPv6</span>
+              <a-radio-group v-model="ipv6Prefix" type="button" size="small" @change="updateScope">
+                <a-radio v-for="p in IPV6_TAG_PREFIXES" :key="p" :value="p">
+                  {{ p === 128 ? `${t('ipTags.singleIp')} (/128)` : `/${p}` }}
+                </a-radio>
+              </a-radio-group>
+            </a-space>
+          </a-space>
+        </a-form-item>
 
         <a-form-item :label="t('ipTags.networks')" :extra="t('ipTags.userApprovalHint')">
           <a-textarea v-model="networksText" readonly :auto-size="{ minRows: 2, maxRows: 6 }" />
