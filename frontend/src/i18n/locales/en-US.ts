@@ -1781,6 +1781,14 @@ export default {
           name: 'Ban module name cache',
           description: 'Refreshes the distinct module-name cache used by ban history filters.',
         },
+        'userapp-last-seen-flush': {
+          name: 'Userapp last-seen batch flush',
+          description: 'Flushes buffered BTN application last-seen timestamps and User-Agent values in ID order.',
+        },
+        'points-award-flush': {
+          name: 'Points award micro-batch flush',
+          description: 'Deduplicates and throttles BTN point awards via Redis before committing them in user-ID order.',
+        },
         'github-rule-sync': {
           name: 'GitHub rule sync',
           description: 'Publishes generated analysis rules to the remote GitHub rule repository.',

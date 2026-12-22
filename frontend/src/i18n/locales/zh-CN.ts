@@ -1758,6 +1758,14 @@ export default {
           name: '封禁模块名称缓存',
           description: '刷新封禁记录筛选项中使用的去重模块名称缓存。',
         },
+        'userapp-last-seen-flush': {
+          name: '应用活跃时间批量刷新',
+          description: '按应用 ID 排序批量写回 BTN 应用的最近活跃时间与 User-Agent。',
+        },
+        'points-award-flush': {
+          name: '积分奖励微批提交',
+          description: '经 Redis 去重与节流后，按用户 ID 排序微批提交 BTN 请求产生的积分奖励。',
+        },
         'github-rule-sync': {
           name: 'GitHub 规则同步',
           description: '将当前生成的分析规则发布到 GitHub 远程规则存储库。',
