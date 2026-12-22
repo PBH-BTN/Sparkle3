@@ -238,6 +238,8 @@ public class SwarmTrackerServiceImpl extends ServiceImpl<SwarmTrackerMapper, Swa
         List<SwarmTracker> observations = homepageStatisticsRefreshService.isIpFlagsEnabled()
                 ? new ArrayList<>() : null;
 
+        List<BtnSwarm> validSwarms = new ArrayList<>(swarms.size());
+        List<ITorrentService.TorrentSpec> torrentSpecs = new ArrayList<>(swarms.size());
         for (BtnSwarm swarm : swarms) {
             var lastSeenTime = swarm.getLastTimeSeen()
                     .toLocalDateTime()
@@ -254,13 +256,29 @@ public class SwarmTrackerServiceImpl extends ServiceImpl<SwarmTrackerMapper, Swa
                     && swarm.getToPeerTrafficOffset() <= 0) {
                 continue;
             }
-            TorrentRegistration registration = torrentService.getOrCreateTorrent(
+            validSwarms.add(swarm);
+            torrentSpecs.add(new ITorrentService.TorrentSpec(
                     swarm.getTorrentIdentifier(),
                     swarm.getTorrentSize(),
                     swarm.getTorrentIsPrivate(),
                     null,
                     null
-            );
+            ));
+        }
+
+        if (validSwarms.isEmpty()) {
+            return;
+        }
+
+        Map<String, TorrentRegistration> resolvedTorrents = torrentService.getOrCreateTorrents(torrentSpecs);
+        for (BtnSwarm swarm : validSwarms) {
+            var lastSeenTime = swarm.getLastTimeSeen()
+                    .toLocalDateTime()
+                    .atOffset(ZoneOffset.UTC);
+            TorrentRegistration registration = resolvedTorrents.get(swarm.getTorrentIdentifier());
+            if (registration == null) {
+                continue;
+            }
             long torrentId = registration.id();
             torrents.put(torrentId, registration);
             InetAddress peerIp = InetAddress.ofLiteral(swarm.getPeerIp());

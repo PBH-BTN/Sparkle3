@@ -5,11 +5,13 @@ import com.baomidou.mybatisplus.core.mapper.BaseMapper;
 import com.baomidou.mybatisplus.core.toolkit.Constants;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.ghostchu.btn.sparkle.entity.Userapp;
-import org.apache.ibatis.cursor.Cursor;
 import org.apache.ibatis.annotations.Param;
+import org.apache.ibatis.cursor.Cursor;
 import org.jetbrains.annotations.NotNull;
+import org.jetbrains.annotations.Nullable;
 
 import java.time.OffsetDateTime;
+import java.util.List;
 
 /**
  * <p>
@@ -24,6 +26,11 @@ public interface UserappMapper extends BaseMapper<Userapp> {
                                 @Param("start") OffsetDateTime start, @Param("end") OffsetDateTime end);
 
     int updateUserAppLastThing(long id, String lastUserAgent);
+
+    int batchUpdateUserAppLastSeen(@Param("items") @NotNull List<LastSeenUpdate> items);
+
+    record LastSeenUpdate(long id, @NotNull OffsetDateTime lastSeenAt, @Nullable String lastUserAgent) {
+    }
 
     ApplicationCounts countApplications(@Param("now") OffsetDateTime now);
 

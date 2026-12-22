@@ -28,6 +28,8 @@ import com.ghostchu.btn.sparkle.mapper.UserRelMapper;
 import com.ghostchu.btn.sparkle.mapper.UserappMapper;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import com.ghostchu.btn.sparkle.service.IUserappService;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
@@ -58,6 +60,8 @@ public class AccountDeletionFinalizer {
     private final ApplicationEventPublisher eventPublisher;
     private final AccountDeletionPendingRegistry pendingRegistry;
     private final OperationAuditTrail audit;
+    @Autowired(required = false)
+    private IUserappService userappService;
 
     @Transactional
     public boolean finalizeDeletion(long userId) {
@@ -114,6 +118,9 @@ public class AccountDeletionFinalizer {
                     .set(Userapp::getBannedAt, application.getBannedAt())
                     .set(Userapp::getBannedReason, application.getBannedReason())
                     .set(Userapp::getUnbanAt, null));
+            if (userappService != null && application.getId() != null) {
+                userappService.evictAuthCacheById(application.getId());
+            }
         });
         userRelMapper.selectList(
                 new QueryWrapper<UserRel>()

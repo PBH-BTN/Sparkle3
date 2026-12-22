@@ -1,5 +1,6 @@
 package com.ghostchu.btn.sparkle.mapper;
 
+import com.ghostchu.btn.sparkle.entity.BanHistory;
 import org.apache.ibatis.builder.xml.XMLMapperBuilder;
 import org.apache.ibatis.mapping.BoundSql;
 import org.apache.ibatis.mapping.MappedStatement;
@@ -8,8 +9,10 @@ import org.junit.jupiter.api.Test;
 
 import java.io.InputStream;
 import java.time.OffsetDateTime;
+import java.util.List;
 import java.util.Map;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -20,11 +23,27 @@ class BanHistoryMapperXmlTest {
         Configuration configuration = configuration();
 
         assertNotNull(configuration.getMappedStatement(
+                "com.ghostchu.btn.sparkle.mapper.BanHistoryMapper.batchInsert"
+        ));
+        assertNotNull(configuration.getMappedStatement(
                 "com.ghostchu.btn.sparkle.mapper.BanHistoryMapper.sumPeerIpTraffic"
         ));
         assertNotNull(configuration.getMappedStatement(
                 "com.ghostchu.btn.sparkle.mapper.BanHistoryMapper.countPeerTorrents"
         ));
+    }
+
+    @Test
+    void batchInsertEmitsSingleMultiRowInsert() throws Exception {
+        MappedStatement statement = configuration().getMappedStatement(
+                "com.ghostchu.btn.sparkle.mapper.BanHistoryMapper.batchInsert"
+        );
+        BoundSql boundSql = statement.getBoundSql(Map.of(
+                "list", List.of(new BanHistory(), new BanHistory())
+        ));
+        String sql = normalize(boundSql.getSql());
+        assertTrue(sql.startsWith("INSERT INTO BAN_HISTORY"));
+        assertEquals(36, boundSql.getParameterMappings().size());
     }
 
     @Test

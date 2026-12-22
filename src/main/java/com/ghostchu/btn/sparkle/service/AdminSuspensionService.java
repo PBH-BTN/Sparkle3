@@ -10,6 +10,7 @@ import com.ghostchu.btn.sparkle.mapper.UserappMapper;
 import com.ghostchu.btn.sparkle.security.AdminPolicy;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -23,6 +24,8 @@ import java.time.ZoneOffset;
 public class AdminSuspensionService {
     private final UserMapper userMapper;
     private final UserappMapper userappMapper;
+    @Autowired(required = false)
+    private IUserappService userappService;
 
     @Transactional(rollbackFor = BusinessException.class)
     public User moderateUserSuspension(long operatorId, long userId, boolean suspended, String reason,
@@ -77,6 +80,9 @@ public class AdminSuspensionService {
         }
         if (userappMapper.update(null, update) == 0) {
             throw new BusinessException(HttpStatus.NOT_FOUND, "Application not found");
+        }
+        if (userappService != null && application.getId() != null) {
+            userappService.evictAuthCacheById(application.getId());
         }
         if (change != null) {
             application.setBannedAt(change.bannedAt()).setBannedReason(change.reason()).setUnbanAt(change.unbanAt());

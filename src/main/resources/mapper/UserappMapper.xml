@@ -36,4 +36,16 @@
         SET last_seen_at = NOW(), last_user_agent = #{lastUserAgent}
         WHERE id = #{id}
     </insert>
+    <update id="batchUpdateUserAppLastSeen">
+        UPDATE userapp AS u
+        SET last_seen_at = GREATEST(COALESCE(u.last_seen_at, v.last_seen_at), v.last_seen_at),
+            last_user_agent = v.last_user_agent
+        FROM (
+            VALUES
+            <foreach collection="items" item="item" separator=",">
+                (#{item.id}::bigint, #{item.lastSeenAt}::timestamptz, #{item.lastUserAgent}::text)
+            </foreach>
+        ) AS v(id, last_seen_at, last_user_agent)
+        WHERE u.id = v.id
+    </update>
 </mapper>

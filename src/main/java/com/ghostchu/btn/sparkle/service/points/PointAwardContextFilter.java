@@ -19,7 +19,7 @@ import java.io.IOException;
 @Slf4j
 public class PointAwardContextFilter extends OncePerRequestFilter {
     private final PointAwardContext context;
-    private final PointsService pointsService;
+    private final PointAwardBatcher pointAwardBatcher;
 
     @Override
     protected boolean shouldNotFilter(@NotNull HttpServletRequest request) {
@@ -47,10 +47,10 @@ public class PointAwardContextFilter extends OncePerRequestFilter {
                     && bucket != null
                     && bucket.hasWork()) {
                 try {
-                    pointsService.commit(bucket);
+                    pointAwardBatcher.enqueue(bucket);
                 } catch (Exception exception) {
                     log.error(
-                            "Unable to commit points event {} for user {}",
+                            "Unable to enqueue points event {} for user {}",
                             bucket.getEventId(),
                             bucket.getUserId(),
                             exception

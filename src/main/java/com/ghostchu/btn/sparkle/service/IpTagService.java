@@ -4,6 +4,8 @@ import com.ghostchu.btn.sparkle.controller.admin.dto.IpTagModels.*;
 import com.ghostchu.btn.sparkle.mapper.IpTagMapper;
 import com.google.common.net.InetAddresses;
 import lombok.RequiredArgsConstructor;
+import com.ghostchu.btn.sparkle.service.btnability.RuleSnapshotCache;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -27,6 +29,8 @@ public class IpTagService {
     private final IpTagCache cache;
     private final ApplicationEventPublisher events;
     private final DatabaseConfigService config;
+    @Autowired(required = false)
+    private RuleSnapshotCache ruleSnapshotCache;
 
     @org.springframework.beans.factory.annotation.Autowired
     public IpTagService(IpTagMapper mapper, IpTagCache cache, ApplicationEventPublisher events, DatabaseConfigService config) {
@@ -130,6 +134,7 @@ public class IpTagService {
         }
         boolean subscribed = mapper.subscribed(id);
         mapper.updateStats(id, !subscribed);
+        evictRuleSnapshots();
         if (subscribed) events.publishEvent(new RefreshRequested(id));
     }
 
@@ -144,6 +149,7 @@ public class IpTagService {
             mapper.importMembers(id, String.join(",", values.subList(i, Math.min(i + 500, values.size()))));
         }
         mapper.updateStats(tagId, true);
+        evictRuleSnapshots();
     }
 
     @Transactional
@@ -153,6 +159,7 @@ public class IpTagService {
         if (mapper.lockForAppend(id) == 0) throw new ResponseStatusException(NOT_FOUND);
         insert(id, values);
         mapper.updateStats(id, true);
+        evictRuleSnapshots();
     }
 
     private void insert(long id, List<String> values) {
@@ -185,6 +192,7 @@ public class IpTagService {
     @Transactional
     public void delete(long id, long revision) {
         if (mapper.delete(id, revision) == 0) throw new ResponseStatusException(CONFLICT);
+        evictRuleSnapshots();
     }
 
     public List<TagCategory> listCategories() {
@@ -249,6 +257,7 @@ public class IpTagService {
         if (request == null) throw new ResponseStatusException(BAD_REQUEST);
         var ids = validateBatchIds(request.ids());
         mapper.batchDelete(ids);
+        evictRuleSnapshots();
     }
 
     public List<UserTagOption> listApprovedOptions() {
@@ -363,6 +372,9 @@ public class IpTagService {
         for (long tagId : touchedTagIds) {
             mapper.updateStats(tagId, true);
         }
+        if (!touchedTagIds.isEmpty()) {
+            evictRuleSnapshots();
+        }
     }
 
     @Transactional
@@ -422,5 +434,11 @@ public class IpTagService {
             throw new ResponseStatusException(BAD_REQUEST);
         }
         return ids;
+    }
+
+    private void evictRuleSnapshots() {
+        if (ruleSnapshotCache != null) {
+            ruleSnapshotCache.evictAll();
+        }
     }
 }

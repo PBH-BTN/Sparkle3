@@ -8,6 +8,8 @@ import com.ghostchu.btn.sparkle.controller.admin.dto.AdminModels.PageResult;
 import com.ghostchu.btn.sparkle.controller.admin.dto.AdminModels.RuleSummary;
 import com.ghostchu.btn.sparkle.entity.Rule;
 import com.ghostchu.btn.sparkle.service.IRuleService;
+import com.ghostchu.btn.sparkle.service.btnability.RuleSnapshotCache;
+import org.springframework.beans.factory.annotation.Autowired;
 import io.swagger.v3.oas.annotations.media.Content;
 import io.swagger.v3.oas.annotations.media.ExampleObject;
 import io.swagger.v3.oas.annotations.Operation;
@@ -53,6 +55,8 @@ public class AdminRuleController {
     );
 
     private final IRuleService ruleService;
+    @Autowired(required = false)
+    private RuleSnapshotCache ruleSnapshotCache;
 
     @GetMapping
     @Operation(summary = "Search manual BTN rules",
@@ -152,6 +156,7 @@ public class AdminRuleController {
                 .setEndsAt(request.endsAt());
         validateTag(rule);
         ruleService.save(rule);
+        if (ruleSnapshotCache != null) ruleSnapshotCache.evictAll();
         return rule;
     }
 
@@ -190,6 +195,7 @@ public class AdminRuleController {
                 .setEndsAt(request.endsAt());
         validateTag(rule);
         ruleService.updateById(rule);
+        if (ruleSnapshotCache != null) ruleSnapshotCache.evictAll();
         return rule;
     }
 
@@ -208,6 +214,7 @@ public class AdminRuleController {
     ) {
         requireRule(id);
         ruleService.removeById(id);
+        if (ruleSnapshotCache != null) ruleSnapshotCache.evictAll();
     }
 
     private void validateTag(Rule rule) {

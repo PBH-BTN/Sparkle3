@@ -29,6 +29,7 @@ import java.time.Duration;
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
 import java.util.List;
+import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.*;
@@ -55,7 +56,7 @@ class IngestionTransactionBoundaryTest {
         assertThrows(IllegalStateException.class, () -> service.syncSwarm(1, 1, List.of(swarm())));
 
         var order = inOrder(torrents, geo, transactions, mapper, career);
-        order.verify(torrents).getOrCreateTorrent(anyString(), any(), any(), any(), any());
+        order.verify(torrents).getOrCreateTorrents(anyCollection());
         order.verify(geo).queryIPDB(any());
         order.verify(career).prepareSwarm(eq(1L), anyList());
         order.verify(transactions).getTransaction(any());
@@ -106,8 +107,8 @@ class IngestionTransactionBoundaryTest {
     }
 
     private void configureService(CareerIngestionService career, PlatformTransactionManager transactions) {
-        lenient().when(torrents.getOrCreateTorrent(anyString(), any(), any(), any(), any()))
-                .thenReturn(new TorrentRegistration(1, 100));
+        lenient().when(torrents.getOrCreateTorrents(anyCollection()))
+                .thenReturn(Map.of("test", new TorrentRegistration(1, 100)));
         lenient().when(geo.queryIPDB(any())).thenReturn(new IPDBManager.IPDBResponse(new LazyLoad<>(() -> null)));
         ReflectionTestUtils.setField(service, "torrentService", torrents);
         ReflectionTestUtils.setField(service, "geoIPManager", geo);

@@ -38,4 +38,6 @@ public interface IUserappService extends IService<Userapp> {
     @NotNull Userapp createUserAppForUser(Long userId, String comment, InetAddress creatorIp);
 
     void updateUserAppLastSeen(long id, String userAgent);
+
+    void evictAuthCacheById(long id);
 }

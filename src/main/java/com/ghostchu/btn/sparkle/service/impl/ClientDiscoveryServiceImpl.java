@@ -4,27 +4,36 @@ import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.baomidou.mybatisplus.core.metadata.IPage;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
+import com.ghostchu.btn.sparkle.constants.RedisKeyConstant;
 import com.ghostchu.btn.sparkle.controller.ui.clientdiscovery.dto.ClientDiscoveryQueryDto;
 import com.ghostchu.btn.sparkle.entity.ClientDiscovery;
 import com.ghostchu.btn.sparkle.mapper.ClientDiscoveryMapper;
 import com.ghostchu.btn.sparkle.service.AdminConfigService;
+import com.ghostchu.btn.sparkle.service.ClientFeatureService;
 import com.ghostchu.btn.sparkle.service.IClientDiscoveryService;
 import com.ghostchu.btn.sparkle.util.HexUtil;
-import com.ghostchu.btn.sparkle.service.ClientFeatureService;
+import com.ghostchu.btn.sparkle.util.RedisBloomFilter;
 import com.google.common.hash.Hashing;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.tuple.Pair;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Qualifier;
+import org.springframework.data.redis.core.RedisTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
 import java.nio.charset.StandardCharsets;
+import java.time.Duration;
 import java.time.OffsetDateTime;
 import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
 
@@ -42,6 +51,10 @@ import static com.ghostchu.btn.sparkle.service.impl.PeerRecordFilters.Text;
 @Service
 @Slf4j
 public class ClientDiscoveryServiceImpl extends ServiceImpl<ClientDiscoveryMapper, ClientDiscovery> implements IClientDiscoveryService {
+    private static final Duration KNOWN_HASHES_TTL = Duration.ofHours(24);
+    // 256 KB fixed-memory Bloom filter (2,097,152 bits, k=5): ~0.04% FPR at 100k unique clients, strictly bounded memory
+    private static final RedisBloomFilter KNOWN_HASHES_FILTER = new RedisBloomFilter(2_097_152L, 5);
+
     @Autowired
     private com.ghostchu.btn.sparkle.service.CareerIngestionService careerIngestionService;
     private static final Set<String> SORTABLE_FIELDS = Set.of(
@@ -54,10 +67,16 @@ public class ClientDiscoveryServiceImpl extends ServiceImpl<ClientDiscoveryMappe
     private AdminConfigService adminConfigService;
     @Autowired
     private PlatformTransactionManager transactionManager;
+    @Autowired(required = false)
+    @Qualifier("stringStringRedisTemplate")
+    private RedisTemplate<String, String> stringStringRedisTemplate;
 
     @Override
     public int deleteUnknown(long operatorId) {
         int deleted = baseMapper.deleteUnknown();
+        if (deleted > 0) {
+            evictKnownHashesCache();
+        }
         log.info("User {} deleted {} Unknown client discovery records", operatorId, deleted);
         return deleted;
     }
@@ -67,7 +86,8 @@ public class ClientDiscoveryServiceImpl extends ServiceImpl<ClientDiscoveryMappe
         if (!adminConfigService.get().clientDiscoveryEnabled()) return;
         if (data == null || data.isEmpty()) return;
         var parser = features.parser();
-        List<ClientDiscovery> clientDiscoveryList = new ArrayList<>();
+        Map<Long, ClientDiscovery> deduped = new LinkedHashMap<>();
+        OffsetDateTime foundAt = OffsetDateTime.now();
         for (Pair<String, String> pair : data) {
             if (pair == null) continue;
             var peerIdIn = pair.getKey();
@@ -77,7 +97,6 @@ public class ClientDiscoveryServiceImpl extends ServiceImpl<ClientDiscoveryMappe
             String peerId = HexUtil.cutPeerId(peerIdIn);
             // 截断 PeerID，去掉末尾随机字符串，只保留前面的 -qB1234-
             peerId = peerId != null ? peerId.substring(0, Math.min(peerId.length(), 8)) : null;
-            OffsetDateTime foundAt = OffsetDateTime.now();
             String clientSemver = null;
 
             if (shouldSkipPeer(peerId, peerClientName)) continue;
@@ -89,24 +108,68 @@ public class ClientDiscoveryServiceImpl extends ServiceImpl<ClientDiscoveryMappe
                 }
                 clientSemver = parsed.major() + "." + parsed.minor() + "." + parsed.patch() + "." + parsed.hotpatch();
             }
+            long hash = Hashing.sha256().hashString(peerId + "@" + peerClientName, StandardCharsets.UTF_8).asLong();
+            if (deduped.containsKey(hash)) {
+                continue;
+            }
             String clientType = parser.classify(HexUtil.sanitizeU0(peerId), HexUtil.sanitizeU0(peerClientName), parsed);
             ClientDiscovery clientDiscovery = new ClientDiscovery()
-                    .setHash(Hashing.sha256().hashString(peerId + "@" + peerClientName, StandardCharsets.UTF_8).asLong())
+                    .setHash(hash)
                     .setPeerId(HexUtil.sanitizeU0(peerId))
                     .setPeerClientName(HexUtil.sanitizeU0(peerClientName))
                     .setFoundAt(foundAt)
                     .setFoundUserappsId(userAppId)
                     .setClientType(clientType)
                     .setClientSemver(clientSemver);
-            clientDiscoveryList.add(clientDiscovery);
+            deduped.put(hash, clientDiscovery);
         }
-        if (!clientDiscoveryList.isEmpty()) {
-            clientDiscoveryList.sort(java.util.Comparator.comparingLong(ClientDiscovery::getHash));
-            new TransactionTemplate(transactionManager).executeWithoutResult(status -> {
-                var inserted = new java.util.HashSet<>(baseMapper.batchInsertReturning(clientDiscoveryList));
-                var discovered = clientDiscoveryList.stream().filter(row -> inserted.remove(row.getHash())).toList();
+        if (deduped.isEmpty()) {
+            return;
+        }
+
+        List<String> hashStrings = deduped.keySet().stream().map(String::valueOf).toList();
+        Set<String> knownHashes = KNOWN_HASHES_FILTER.mightContainBatch(
+                stringStringRedisTemplate,
+                RedisKeyConstant.CLIENT_DISCOVERY_KNOWN_HASHES.getKey(),
+                hashStrings
+        );
+        List<ClientDiscovery> clientDiscoveryList = new ArrayList<>(deduped.size());
+        for (Map.Entry<Long, ClientDiscovery> entry : deduped.entrySet()) {
+            if (!knownHashes.contains(String.valueOf(entry.getKey()))) {
+                clientDiscoveryList.add(entry.getValue());
+            }
+        }
+        if (clientDiscoveryList.isEmpty()) {
+            return;
+        }
+
+        clientDiscoveryList.sort(Comparator.comparingLong(ClientDiscovery::getHash));
+        new TransactionTemplate(transactionManager).executeWithoutResult(status -> {
+            var inserted = new HashSet<>(baseMapper.batchInsertReturning(clientDiscoveryList));
+            var discovered = clientDiscoveryList.stream().filter(row -> inserted.remove(row.getHash())).toList();
+            if (!discovered.isEmpty()) {
                 careerIngestionService.featuresByApp(userAppId, discovered);
-            });
+            }
+        });
+        List<String> committedHashes = clientDiscoveryList.stream()
+                .map(row -> String.valueOf(row.getHash()))
+                .toList();
+        KNOWN_HASHES_FILTER.addBatch(
+                stringStringRedisTemplate,
+                RedisKeyConstant.CLIENT_DISCOVERY_KNOWN_HASHES.getKey(),
+                committedHashes,
+                KNOWN_HASHES_TTL
+        );
+    }
+
+    private void evictKnownHashesCache() {
+        if (stringStringRedisTemplate == null) {
+            return;
+        }
+        try {
+            stringStringRedisTemplate.delete(RedisKeyConstant.CLIENT_DISCOVERY_KNOWN_HASHES.getKey());
+        } catch (Exception e) {
+            log.debug("Failed to evict known client discovery Bloom filter from Redis", e);
         }
     }
 

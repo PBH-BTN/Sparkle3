@@ -9,6 +9,7 @@ import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
 import java.time.OffsetDateTime;
+import java.util.List;
 
 /**
  * <p>
@@ -19,6 +20,8 @@ import java.time.OffsetDateTime;
  * @since 2025-11-29
  */
 public interface BanHistoryMapper extends BaseMapper<BanHistory> {
+
+    int batchInsert(@Param("list") @NotNull List<BanHistory> list);
 
     @Nullable
     PeerTrafficSummaryResultDto sumPeerIpTraffic(@NotNull OffsetDateTime afterTimestamp, @NotNull String peerIp);

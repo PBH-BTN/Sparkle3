@@ -1,6 +1,9 @@
 package com.ghostchu.btn.sparkle.controller.ping;
 
 import com.fasterxml.jackson.annotation.JsonProperty;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.ghostchu.btn.sparkle.constants.RedisKeyConstant;
+import com.ghostchu.btn.sparkle.service.btnability.RuleSnapshotCache;
 import com.ghostchu.btn.sparkle.controller.ping.dto.BtnRuleset;
 import com.ghostchu.btn.sparkle.exception.PowCaptchaFailureException;
 import com.ghostchu.btn.sparkle.service.IRuleService;
@@ -21,6 +24,7 @@ import org.jetbrains.annotations.NotNull;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.data.redis.core.RedisTemplate;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.stereotype.Component;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -43,6 +47,10 @@ public class PingRulePeerIdentityController extends BasePingController {
     private RedisTemplate<String, String> redisTemplate;
     @Autowired
     private PointAwardContext pointAwardContext;
+    @Autowired(required = false)
+    private RuleSnapshotCache ruleSnapshotCache;
+    @Autowired(required = false)
+    private ObjectMapper objectMapper;
 
     @BtnApplicationSecurity
     @SecurityRequirement
@@ -119,6 +127,18 @@ public class PingRulePeerIdentityController extends BasePingController {
                     0
             );
         }
+        if (ruleSnapshotCache != null) {
+            RuleSnapshotCache.Snapshot cached = ruleSnapshotCache.getSnapshot(
+                    RedisKeyConstant.RULE_PEER_IDENTITY_VERSION,
+                    RedisKeyConstant.RULE_PEER_IDENTITY_VALUE
+            );
+            if (cached != null) {
+                return ResponseEntity.ok()
+                        .header("X-BTN-ContentVersion", cached.version())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .body(cached.value());
+            }
+        }
         var peerId = ruleService.getRulesByType("peer_id");
         var clientName = ruleService.getRulesByType("client_name");
         var port = ruleService.getRulesByType("port");
@@ -156,9 +176,26 @@ public class PingRulePeerIdentityController extends BasePingController {
         ruleset.setClientNameRules(clientNameRules);
         ruleset.setPortRules(portRules);
         ruleset.setScriptRules(scriptRules);
-        int ver = Objects.hash(peerId, clientName, port, script);
-        ruleset.setVersion(String.valueOf(ver));
-        return ResponseEntity.ok().header("X-BTN-ContentVersion", String.valueOf(ver)).body(ruleset);
+        String ver = String.valueOf(Objects.hash(peerId, clientName, port, script));
+        ruleset.setVersion(ver);
+        if (ruleSnapshotCache != null && objectMapper != null) {
+            try {
+                String json = objectMapper.writeValueAsString(ruleset);
+                ruleSnapshotCache.putSnapshot(
+                        RedisKeyConstant.RULE_PEER_IDENTITY_VERSION,
+                        RedisKeyConstant.RULE_PEER_IDENTITY_VALUE,
+                        ver,
+                        json
+                );
+                return ResponseEntity.ok()
+                        .header("X-BTN-ContentVersion", ver)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .body(json);
+            } catch (Exception ignored) {
+                // Fall back to returning the object directly
+            }
+        }
+        return ResponseEntity.ok().header("X-BTN-ContentVersion", ver).body(ruleset);
     }
 
     @Component

@@ -8,6 +8,7 @@ import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
 import java.time.OffsetDateTime;
+import java.util.List;
 
 /**
  * <p>
@@ -22,7 +23,13 @@ public interface TorrentMapper extends BaseMapper<Torrent> {
     Torrent findTorrentByIdentifier(@NotNull String identifier);
 
     @NotNull
+    List<Torrent> findTorrentsByIdentifiers(@Param("identifiers") @NotNull List<String> identifiers);
+
+    @NotNull
     Torrent upsert(@NotNull Torrent torrent);
+
+    @NotNull
+    List<Torrent> batchUpsert(@Param("torrents") @NotNull List<Torrent> torrents);
 
     UniversalCountDto countTimeStatistics(@Param("now") OffsetDateTime now);
 }

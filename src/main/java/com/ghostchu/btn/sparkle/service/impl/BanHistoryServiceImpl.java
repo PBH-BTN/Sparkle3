@@ -112,6 +112,19 @@ public class BanHistoryServiceImpl extends ServiceImpl<BanHistoryMapper, BanHist
         if (candidates.isEmpty()) {
             return;
         }
+        var torrentSpecs = candidates.stream()
+                .map(candidate -> {
+                    var btnBan = candidate.ban();
+                    return new ITorrentService.TorrentSpec(
+                            btnBan.getTorrentIdentifier(),
+                            btnBan.getTorrentSize(),
+                            btnBan.isTorrentIsPrivate(),
+                            null,
+                            null
+                    );
+                })
+                .toList();
+        Map<String, TorrentRegistration> resolvedTorrents = torrentService.getOrCreateTorrents(torrentSpecs);
         var prepared = new java.util.HashMap<BanSubmissionGuard.Candidate, BanHistory>();
         for (var candidate : candidates) {
             var btnBan = candidate.ban();
@@ -120,13 +133,10 @@ public class BanHistoryServiceImpl extends ServiceImpl<BanHistoryMapper, BanHist
                 structuredDataMap = BanStructuredData.parse(objectMapper, btnBan.getStructuredData());
             }
             var inet = candidate.ip();
-            TorrentRegistration registration = torrentService.getOrCreateTorrent(
-                    btnBan.getTorrentIdentifier(),
-                    btnBan.getTorrentSize(),
-                    btnBan.isTorrentIsPrivate(),
-                    null,
-                    null
-            );
+            TorrentRegistration registration = resolvedTorrents.get(btnBan.getTorrentIdentifier());
+            if (registration == null) {
+                continue;
+            }
             prepared.put(candidate, new BanHistory()
                     .setInsertTime(nowTime)
                     .setPopulateTime(candidate.banAt())
@@ -153,7 +163,9 @@ public class BanHistoryServiceImpl extends ServiceImpl<BanHistoryMapper, BanHist
             var accepted = banSubmissionGuard.filter(userAppId, candidates, nowTime, settings)
                     .stream().map(prepared::get).toList();
             if (!accepted.isEmpty()) {
-                baseMapper.insert(accepted, 1000);
+                for (int i = 0; i < accepted.size(); i += 500) {
+                    baseMapper.batchInsert(accepted.subList(i, Math.min(i + 500, accepted.size())));
+                }
                 careerIngestionService.bans(userId, accepted, heartbeatWindow);
             }
             return accepted;

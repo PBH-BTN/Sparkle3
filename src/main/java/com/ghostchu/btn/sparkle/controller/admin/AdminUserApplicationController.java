@@ -163,6 +163,7 @@ public class AdminUserApplicationController {
         if (request.btnBypass() != null) {
             application.setBtnBypass(request.btnBypass());
             userappService.updateById(application);
+            userappService.evictAuthCacheById(application.getId());
         }
         return new ApplicationCredentials(
                 toView(application, owner),
