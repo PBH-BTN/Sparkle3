@@ -5,7 +5,7 @@ import { useRouter } from 'vue-router'
 import type { LineSeriesOption } from 'echarts/charts'
 import type { EChartsCoreOption } from 'echarts/core'
 import type { FormInstance, TableColumnData } from '@arco-design/web-vue'
-import { IconRefresh, IconSearch } from '@arco-design/web-vue/es/icon'
+import { IconRefresh, IconSearch, IconTag } from '@arco-design/web-vue/es/icon'
 import PageHeader from '@/components/PageHeader.vue'
 import IpTags from '@/components/IpTags.vue'
 import IpTagDialog from '@/components/admin/IpTagDialog.vue'
@@ -483,9 +483,16 @@ onMounted(() => {
         </template>
         <template #ipTags="{ record }">
           <IpTags :tags="record.ipTags" />
-          <a-button v-if="canManage && record.peerIp" size="mini" type="text" @click="tagDialog?.open([record.peerIp])">
-            {{ t('ipTags.quick') }}
-          </a-button>
+          <a-tooltip v-if="canManage && record.peerIp" :content="t('ipTags.quick')">
+            <a-button
+              size="mini"
+              type="text"
+              :aria-label="t('ipTags.quick')"
+              @click="tagDialog?.open([record.peerIp])"
+            >
+              <template #icon><IconTag /></template>
+            </a-button>
+          </a-tooltip>
         </template>
         <template #geoIp="{ record }">
           <GeoIpCell :record="record" />

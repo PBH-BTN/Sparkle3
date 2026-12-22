@@ -9,6 +9,7 @@ import {
   IconLock,
   IconRefresh,
   IconSearch,
+  IconTag,
 } from '@arco-design/web-vue/es/icon'
 import PageHeader from '@/components/PageHeader.vue'
 import IpTags from '@/components/IpTags.vue'
@@ -438,15 +439,20 @@ onMounted(async () => {
         <template #userAppId="{ record }">
           <div class="userapp-actions">
             <code>{{ record.userappId ?? 'N/A' }}</code>
-            <a-button
+            <a-tooltip
               v-if="record.userappId && (session.user?.admin || session.user?.moderator)"
-              size="mini"
-              status="danger"
-              @click="openQuickBan(record)"
+              :content="t('banHistory.quickDisable')"
             >
-              <template #icon><IconLock /></template>
-              {{ t('banHistory.quickDisable') }}
-            </a-button>
+              <a-button
+                type="text"
+                size="mini"
+                status="danger"
+                :aria-label="t('banHistory.quickDisable')"
+                @click="openQuickBan(record)"
+              >
+                <template #icon><IconLock /></template>
+              </a-button>
+            </a-tooltip>
           </div>
         </template>
         <template #torrentId="{ record }">{{ record.torrentId ?? 'N/A' }}</template>
@@ -483,9 +489,16 @@ onMounted(async () => {
         <template #toPeerTraffic="{ record }">{{ formatBytes(record.toPeerTraffic) }}</template>
         <template #ipTags="{ record }">
           <IpTags :tags="record.ipTags" />
-          <a-button v-if="canManage && record.peerIp" size="mini" type="text" @click="tagDialog?.open([record.peerIp])">
-            {{ t('ipTags.quick') }}
-          </a-button>
+          <a-tooltip v-if="canManage && record.peerIp" :content="t('ipTags.quick')">
+            <a-button
+              size="mini"
+              type="text"
+              :aria-label="t('ipTags.quick')"
+              @click="tagDialog?.open([record.peerIp])"
+            >
+              <template #icon><IconTag /></template>
+            </a-button>
+          </a-tooltip>
         </template>
         <template #geoIp="{ record }">
           <GeoIpCell :record="record" />

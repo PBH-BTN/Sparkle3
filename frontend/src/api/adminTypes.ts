@@ -1421,12 +1421,25 @@ export interface SaveDataRetentionRuleInput {
   filterExpression: RetentionFilterNode
 }
 
+export interface IpTagCategory {
+  id: number
+  name: string
+  icon?: string | null
+  tagCount: number
+}
+export interface IpTagCategoryEdit {
+  name: string
+  icon?: string | null
+}
 export type IpTagInfo = import('./types').IpTag & {
   id: number
   revision: number
   subscribed: boolean
   ruleCount: number
   updatedAt: string | null
+  categoryId?: number | null
+  categoryName?: string | null
+  effectiveIcon?: string | null
 }
 export type IpTagSubscription = { id: number; host: string; count: number; type?: 'url' | 'asn' }
 export type IpTagEdit = import('./types').IpTag & {
@@ -1435,6 +1448,7 @@ export type IpTagEdit = import('./types').IpTag & {
   subscriptionUrls?: string[]
   subscriptionAsns?: string[]
   keepSubscriptions?: number[]
+  categoryId?: number | null
 }
 export type IpTagDetail = IpTagEdit & { subscriptions: IpTagSubscription[] }
 

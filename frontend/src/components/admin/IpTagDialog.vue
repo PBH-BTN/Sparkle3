@@ -4,7 +4,8 @@ import { useI18n } from 'vue-i18n'
 import { Message } from '@arco-design/web-vue'
 import { adminApi } from '@/api/admin'
 import { ApiError } from '@/api/http'
-import type { IpTagInfo, IpTagSubscription } from '@/api/adminTypes'
+import type { IpTagCategory, IpTagInfo, IpTagSubscription } from '@/api/adminTypes'
+import IpTagIcon, { IP_TAG_ICON_NAMES } from '@/components/IpTagIcon.vue'
 
 const emit = defineEmits<{ saved: [] }>()
 const { t } = useI18n()
@@ -14,18 +15,26 @@ const saving = ref(false)
 const quick = ref(false)
 const existing = ref(false)
 const choices = ref<IpTagInfo[]>([])
+const categories = ref<IpTagCategory[]>([])
 const total = ref(0)
 const target = ref<number>()
 const editing = ref<number>()
 const revision = ref<number>()
 const name = ref('')
 const color = ref('#165dff')
+const categoryId = ref<number | undefined>(undefined)
+const icon = ref<string | undefined>(undefined)
 const content = ref('')
 const urls = ref('')
 const asns = ref('')
 const subscriptions = ref<IpTagSubscription[]>([])
 const urlSubscriptions = computed(() => subscriptions.value.filter(s => s.type !== 'asn'))
 const asnSubscriptions = computed(() => subscriptions.value.filter(s => s.type === 'asn'))
+const previewIcon = computed(() => {
+  if (icon.value) return icon.value
+  if (categoryId.value) return categories.value.find(c => c.id === categoryId.value)?.icon ?? null
+  return null
+})
 const disabled = computed(() => busy.value || saving.value || (existing.value ? !target.value : !name.value.trim()))
 
 function removeSubscription(id: number) {
@@ -44,7 +53,7 @@ async function more() {
   }
 }
 
-async function open(networks?: string[], id?: number) {
+async function open(networks?: string[], id?: number, defaultCategoryId?: number | null) {
   if (busy.value || saving.value) return
   quick.value = !!networks
   existing.value = false
@@ -53,6 +62,8 @@ async function open(networks?: string[], id?: number) {
   target.value = undefined
   name.value = ''
   color.value = '#165dff'
+  categoryId.value = defaultCategoryId && defaultCategoryId > 0 ? defaultCategoryId : undefined
+  icon.value = undefined
   urls.value = ''
   asns.value = ''
   subscriptions.value = []
@@ -62,10 +73,13 @@ async function open(networks?: string[], id?: number) {
   visible.value = true
   busy.value = true
   try {
+    categories.value = await adminApi.ipTagCategories()
     if (id) {
       const data = await adminApi.ipTag(id)
       name.value = data.name
       color.value = data.color
+      categoryId.value = data.categoryId ?? undefined
+      icon.value = data.icon ?? undefined
       content.value = data.networks.join('\n')
       subscriptions.value = data.subscriptions
       revision.value = data.revision
@@ -89,7 +103,12 @@ async function save() {
       await adminApi.appendIpTag(target.value, networks)
     } else {
       await adminApi.saveIpTag({
-        name: name.value.trim(), color: color.value, networks, revision: revision.value,
+        name: name.value.trim(),
+        color: color.value,
+        categoryId: categoryId.value ?? null,
+        icon: icon.value || null,
+        networks,
+        revision: revision.value,
         subscriptionUrls: quick.value ? undefined : urls.value.split(/\r?\n/).map(line => line.trim()).filter(Boolean),
         subscriptionAsns: quick.value ? undefined : asns.value.split(/[\r\n,\s]+/).map(item => item.trim()).filter(Boolean),
         keepSubscriptions: quick.value ? undefined : subscriptions.value.map(source => source.id),
@@ -115,7 +134,7 @@ defineExpose({ open })
     width="min(540px, 94vw)" :on-before-ok="save" :ok-button-props="{ disabled }" :ok-loading="saving"
     :mask-closable="!saving" :closable="!saving" :cancel-button-props="{ disabled: saving }">
     <a-spin :loading="busy" style="width: 100%">
-      <a-form :model="{ name, color, content, target }" layout="vertical">
+      <a-form :model="{ name, color, categoryId, icon, content, target }" layout="vertical">
         <a-form-item v-if="quick && choices.length">
           <a-radio-group v-model="existing" type="button">
             <a-radio :value="true">{{ t('ipTags.existing') }}</a-radio>
@@ -125,7 +144,13 @@ defineExpose({ open })
         <a-form-item v-if="existing" :label="t('ipTags.choose')">
           <a-select v-model="target" allow-search :placeholder="t('ipTags.choose')">
             <a-option v-for="item in choices" :key="item.id" :value="item.id" :label="item.name">
-              <a-tag :color="item.color">{{ item.name }}</a-tag>
+              <a-space size="mini">
+                <a-tag :color="item.color">
+                  <template v-if="item.effectiveIcon" #icon><IpTagIcon :name="item.effectiveIcon" /></template>
+                  {{ item.name }}
+                </a-tag>
+                <span v-if="item.categoryName" style="color: var(--color-text-3); font-size: 12px">{{ item.categoryName }}</span>
+              </a-space>
             </a-option>
           </a-select>
           <a-button v-if="choices.length < total" :disabled="busy" @click="more">{{ t('ipTags.more') }}</a-button>
@@ -134,10 +159,33 @@ defineExpose({ open })
           <a-form-item :label="t('ipTags.name')" required>
             <a-input v-model="name" :max-length="64" show-word-limit />
           </a-form-item>
+          <a-form-item :label="t('ipTags.category')">
+            <a-select v-model="categoryId" allow-clear :placeholder="t('ipTags.uncategorized')">
+              <a-option v-for="cat in categories" :key="cat.id" :value="cat.id" :label="cat.name">
+                <a-space size="mini">
+                  <IpTagIcon v-if="cat.icon" :name="cat.icon" />
+                  <span>{{ cat.name }}</span>
+                </a-space>
+              </a-option>
+            </a-select>
+          </a-form-item>
+          <a-form-item :label="t('ipTags.icon')" :extra="t('ipTags.iconInheritHint')">
+            <a-select v-model="icon" allow-clear allow-search :placeholder="t('ipTags.iconPlaceholder')">
+              <a-option v-for="iconName in IP_TAG_ICON_NAMES" :key="iconName" :value="iconName" :label="iconName">
+                <a-space size="mini">
+                  <IpTagIcon :name="iconName" />
+                  <span>{{ iconName }}</span>
+                </a-space>
+              </a-option>
+            </a-select>
+          </a-form-item>
           <a-form-item :label="t('ipTags.color')">
             <a-space wrap>
               <input v-model="color" type="color" :aria-label="t('ipTags.color')" />
-              <a-tag :color="color">{{ name || t('ipTags.name') }}</a-tag>
+              <a-tag :color="color">
+                <template v-if="previewIcon" #icon><IpTagIcon :name="previewIcon" /></template>
+                {{ name || t('ipTags.name') }}
+              </a-tag>
             </a-space>
           </a-form-item>
         </template>

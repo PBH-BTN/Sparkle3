@@ -4,7 +4,7 @@ import { useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import type { EChartsCoreOption } from 'echarts/core'
 import { Message, type FormInstance } from '@arco-design/web-vue'
-import { IconCopy, IconDownload, IconRefresh, IconSearch } from '@arco-design/web-vue/es/icon'
+import { IconCopy, IconDownload, IconRefresh, IconSearch, IconTag } from '@arco-design/web-vue/es/icon'
 import { historyApi } from '@/api'
 import { adminApi } from '@/api/admin'
 import { useSessionStore } from '@/stores/session'
@@ -428,7 +428,11 @@ onMounted(() => {
                   </div>
                   <div v-if="canManage" class="network-actions">
                     <BanRuleAction :hits="coverage?.matches[row.network]" :disabled="!coverage" @add="openRule([row.network])" />
-                    <a-button type="text" size="mini" @click="tagDialog?.open([row.network])">{{ t('ipTags.quick') }}</a-button>
+                    <a-tooltip :content="t('ipTags.quick')">
+                      <a-button type="text" size="mini" :aria-label="t('ipTags.quick')" @click="tagDialog?.open([row.network])">
+                        <template #icon><IconTag /></template>
+                      </a-button>
+                    </a-tooltip>
                   </div>
                 </div>
               </div>
@@ -474,9 +478,11 @@ onMounted(() => {
                 <a-table-column :title="t('ipTags.column')" :width="190">
                   <template #cell="{ record }">
                     <IpTags :tags="result.ipTags?.[record.network]" />
-                    <a-button v-if="canManage" type="text" size="mini" @click="tagDialog?.open([record.network])">
-                      {{ t('ipTags.quick') }}
-                    </a-button>
+                    <a-tooltip v-if="canManage" :content="t('ipTags.quick')">
+                      <a-button type="text" size="mini" :aria-label="t('ipTags.quick')" @click="tagDialog?.open([record.network])">
+                        <template #icon><IconTag /></template>
+                      </a-button>
+                    </a-tooltip>
                   </template>
                 </a-table-column>
                 <a-table-column :title="t('banRanking.bans')" align="right">

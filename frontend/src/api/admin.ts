@@ -1,6 +1,8 @@
 import { request } from './http'
 import type {
   ClientFeatures,
+  IpTagCategory,
+  IpTagCategoryEdit,
   IpTagInfo,
   IpTagEdit,
   IpTagDetail,
@@ -129,7 +131,30 @@ export const adminApi = {
     request<ClientFeatures>('/api/admin/client-features', { method: 'PUT', body: JSON.stringify(body) }, { notifyOnError: false }),
   deleteUnknownClients: () =>
     request<{ deleted: number }>('/api/admin/client-discovery/unknown', { method: 'DELETE' }),
-  ipTags: (page = 1) => request<{ records: IpTagInfo[]; total: number; refreshingIds: number[] }>(tagPath + '?page=' + page),
+  ipTags: (page = 1, categoryId?: number | null) => {
+    const params = new URLSearchParams({ page: String(page) })
+    if (categoryId !== undefined && categoryId !== null) params.set('categoryId', String(categoryId))
+    return request<{ records: IpTagInfo[]; total: number; refreshingIds: number[] }>(tagPath + '?' + params.toString())
+  },
+  ipTagCategories: () => request<IpTagCategory[]>(tagPath + '/categories'),
+  createIpTagCategory: (data: IpTagCategoryEdit) =>
+    request<IpTagCategory>(tagPath + '/categories', {
+      method: 'POST', body: JSON.stringify(data),
+    }, { notifyOnError: false }),
+  updateIpTagCategory: (id: number, data: IpTagCategoryEdit) =>
+    request<void>(tagPath + '/categories/' + id, {
+      method: 'PUT', body: JSON.stringify(data),
+    }, { notifyOnError: false }),
+  deleteIpTagCategory: (id: number) =>
+    request<void>(tagPath + '/categories/' + id, { method: 'DELETE' }, { notifyOnError: false }),
+  batchMoveIpTags: (ids: number[], categoryId: number | null) =>
+    request<void>(tagPath + '/batch/move', {
+      method: 'POST', body: JSON.stringify({ ids, categoryId }),
+    }, { notifyOnError: false }),
+  batchDeleteIpTags: (ids: number[]) =>
+    request<void>(tagPath + '/batch/delete', {
+      method: 'POST', body: JSON.stringify({ ids }),
+    }, { notifyOnError: false }),
   ipTag: (id: number) => request<IpTagDetail>(tagPath + '/' + id),
   saveIpTag: (data: IpTagEdit, id?: number) =>
     request<void>(id ? tagPath + '/' + id : tagPath, {

@@ -636,6 +636,7 @@ export interface GeoIpFilterOptions {
 export interface IpTag {
   name: string
   color: string
+  icon?: string | null
 }
 
 export interface BanHistoryRecord {
