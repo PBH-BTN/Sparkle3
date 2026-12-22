@@ -61,7 +61,7 @@ export default {
     categoryConflict: 'Category name already exists, or a tag in this category conflicts with an uncategorized tag.',
     categoryDeleteConfirm: 'Tags in this category will become uncategorized. Delete it?',
     icon: 'Icon',
-    iconPlaceholder: 'Select an icon (optional)',
+    iconPlaceholder: 'Select or enter an icon name (optional, e.g. icon-cloud)',
     iconInheritHint: 'Leave empty to use the category icon.',
     noIcon: 'No icon',
     selectedCount: '{count} selected',

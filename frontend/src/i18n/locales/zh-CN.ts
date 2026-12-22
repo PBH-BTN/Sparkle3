@@ -61,7 +61,7 @@ export default {
     categoryConflict: '分类名称已存在，或该分类下存在与未分类重名的标签。',
     categoryDeleteConfirm: '删除分类后，该分类下的标签将归入未分类。确认删除？',
     icon: '图标',
-    iconPlaceholder: '选择图标（可选）',
+    iconPlaceholder: '选择或输入图标名（可选，如 icon-cloud）',
     iconInheritHint: '留空时默认使用所属分类的图标。',
     noIcon: '无图标',
     selectedCount: '已选 {count} 项',

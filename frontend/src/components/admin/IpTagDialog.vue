@@ -5,7 +5,7 @@ import { Message } from '@arco-design/web-vue'
 import { adminApi } from '@/api/admin'
 import { ApiError } from '@/api/http'
 import type { IpTagCategory, IpTagInfo, IpTagSubscription } from '@/api/adminTypes'
-import IpTagIcon, { IP_TAG_ICON_NAMES } from '@/components/IpTagIcon.vue'
+import IpTagIcon, { IP_TAG_ICON_NAMES, hasIpTagIcon } from '@/components/IpTagIcon.vue'
 import {
   IPV4_TAG_PREFIXES,
   IPV6_TAG_PREFIXES,
@@ -127,7 +127,7 @@ async function save() {
         name: name.value.trim(),
         color: color.value,
         categoryId: categoryId.value ?? null,
-        icon: icon.value || null,
+        icon: icon.value?.trim() || null,
         networks,
         revision: revision.value,
         subscriptionUrls: quick.value ? undefined : urls.value.split(/\r?\n/).map(line => line.trim()).filter(Boolean),
@@ -191,7 +191,10 @@ defineExpose({ open })
             </a-select>
           </a-form-item>
           <a-form-item :label="t('ipTags.icon')" :extra="t('ipTags.iconInheritHint')">
-            <a-select v-model="icon" allow-clear allow-search :placeholder="t('ipTags.iconPlaceholder')">
+            <a-select v-model="icon" allow-clear allow-search allow-create :placeholder="t('ipTags.iconPlaceholder')">
+              <template v-if="hasIpTagIcon(icon)" #prefix>
+                <IpTagIcon :name="icon" />
+              </template>
               <a-option v-for="iconName in IP_TAG_ICON_NAMES" :key="iconName" :value="iconName" :label="iconName">
                 <a-space size="mini">
                   <IpTagIcon :name="iconName" />

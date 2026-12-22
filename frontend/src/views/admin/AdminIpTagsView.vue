@@ -9,7 +9,7 @@ import { ApiError } from '@/api/http'
 import type { IpTagCategory, IpTagInfo, UserIpTagSubmission } from '@/api/adminTypes'
 import PageHeader from '@/components/PageHeader.vue'
 import IpTagDialog from '@/components/admin/IpTagDialog.vue'
-import IpTagIcon, { IP_TAG_ICON_NAMES } from '@/components/IpTagIcon.vue'
+import IpTagIcon, { IP_TAG_ICON_NAMES, hasIpTagIcon } from '@/components/IpTagIcon.vue'
 
 const { t } = useI18n()
 const { formatDate, formatNumber } = useFormatters()
@@ -132,7 +132,7 @@ async function saveCategory() {
   if (!trimmed || savingCategory.value) return false
   savingCategory.value = true
   try {
-    const payload = { name: trimmed, icon: categoryIcon.value || null }
+    const payload = { name: trimmed, icon: categoryIcon.value?.trim() || null }
     if (editingCategory.value) {
       await adminApi.updateIpTagCategory(editingCategory.value.id, payload)
     } else {
@@ -143,7 +143,7 @@ async function saveCategory() {
     return true
   } catch (error) {
     const status = error instanceof ApiError ? error.status : 0
-    Message.error(t(status === 409 ? 'ipTags.categoryConflict' : 'ipTags.failed'))
+    Message.error(t(status === 409 ? 'ipTags.categoryConflict' : status === 400 ? 'ipTags.invalid' : 'ipTags.failed'))
     return false
   } finally {
     savingCategory.value = false
@@ -601,7 +601,10 @@ onUnmounted(() => {
           <a-input v-model="categoryName" :max-length="64" show-word-limit />
         </a-form-item>
         <a-form-item :label="t('ipTags.icon')">
-          <a-select v-model="categoryIcon" allow-clear allow-search :placeholder="t('ipTags.iconPlaceholder')">
+          <a-select v-model="categoryIcon" allow-clear allow-search allow-create :placeholder="t('ipTags.iconPlaceholder')">
+            <template v-if="hasIpTagIcon(categoryIcon)" #prefix>
+              <IpTagIcon :name="categoryIcon" />
+            </template>
             <a-option v-for="iconName in IP_TAG_ICON_NAMES" :key="iconName" :value="iconName" :label="iconName">
               <a-space size="mini">
                 <IpTagIcon :name="iconName" />
