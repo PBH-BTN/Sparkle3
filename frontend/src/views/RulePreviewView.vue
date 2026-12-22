@@ -28,7 +28,7 @@ const filteredEntries = computed(() => {
   const entries = activeSection.value?.entries ?? []
   if (!term) return entries
   return entries.filter((entry) =>
-    [sourceLabel(entry.source), entry.category ?? '', entry.content]
+    [sourceLabel(entry.source), entryTitle(entry), entry.content]
       .join('\n')
       .toLowerCase()
       .includes(term),
@@ -43,6 +43,12 @@ function sourceLabel(source: string) {
   const key = `rulePreview.sources.${source}`
   const translated = t(key)
   return translated === key ? source : translated
+}
+
+function entryTitle(entry: RulePreviewEntry) {
+  if (entry.category) return entry.category
+  if (entry.source === 'manual-summary') return t('rulePreview.manualSummaryTitle')
+  return t('rulePreview.generatedRule')
 }
 
 async function load() {
@@ -130,7 +136,7 @@ onMounted(load)
                 <header>
                   <div class="rule-entry-heading">
                     <a-tag color="gray">{{ sourceLabel(entry.source) }}</a-tag>
-                    <strong>{{ entry.category || t('rulePreview.generatedRule') }}</strong>
+                    <strong>{{ entryTitle(entry) }}</strong>
                   </div>
                   <div class="rule-entry-actions">
                     <span>

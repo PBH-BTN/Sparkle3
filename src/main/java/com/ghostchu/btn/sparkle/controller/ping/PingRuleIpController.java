@@ -2,17 +2,20 @@ package com.ghostchu.btn.sparkle.controller.ping;
 
 import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.fasterxml.jackson.annotation.JsonProperty;
+import com.ghostchu.btn.sparkle.constants.PointCategory;
+import com.ghostchu.btn.sparkle.constants.RedisKeyConstant;
 import com.ghostchu.btn.sparkle.exception.PowCaptchaFailureException;
+import com.ghostchu.btn.sparkle.service.IRuleService;
+import com.ghostchu.btn.sparkle.service.RuleSubscriptionService;
+import com.ghostchu.btn.sparkle.service.btn.BtnRuntimeConfigService;
+import com.ghostchu.btn.sparkle.service.btnability.DynamicSparkleBtnAbility;
 import com.ghostchu.btn.sparkle.service.btnability.IPAllowListRuleProvider;
 import com.ghostchu.btn.sparkle.service.btnability.IPDenyListRuleProvider;
 import com.ghostchu.btn.sparkle.service.btnability.IPPermissiveListRuleProvider;
-import com.ghostchu.btn.sparkle.service.btn.BtnRuntimeConfigService;
-import com.ghostchu.btn.sparkle.service.btnability.DynamicSparkleBtnAbility;
-import com.ghostchu.btn.sparkle.constants.PointCategory;
-import com.ghostchu.btn.sparkle.constants.RedisKeyConstant;
 import com.ghostchu.btn.sparkle.service.btnability.RuleSnapshotCache;
 import com.ghostchu.btn.sparkle.service.points.PointAwardContext;
 import com.ghostchu.btn.sparkle.util.HexUtil;
+import com.google.common.hash.Hashing;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.enums.ParameterIn;
@@ -37,6 +40,7 @@ import java.security.NoSuchAlgorithmException;
 import java.util.List;
 import java.util.Objects;
 import java.util.StringJoiner;
+import java.util.function.Function;
 
 @RestController
 public class PingRuleIpController extends BasePingController {
@@ -50,7 +54,6 @@ public class PingRuleIpController extends BasePingController {
     @Autowired
     private List<IPPermissiveListRuleProvider> ipPermissiveListRuleProviders;
 
-
     @Autowired
     private BtnRuntimeConfigService configService;
 
@@ -59,6 +62,9 @@ public class PingRuleIpController extends BasePingController {
 
     @Autowired(required = false)
     private RuleSnapshotCache ruleSnapshotCache;
+
+    @Autowired(required = false)
+    private IRuleService ruleService;
 
     @BtnApplicationSecurity
     @SecurityRequirement
@@ -120,8 +126,8 @@ public class PingRuleIpController extends BasePingController {
                 && !validatePowCaptcha()) {
             throw new PowCaptchaFailureException();
         }
-        var userapp = authenticateForRulesPoints();
-        if (userapp != null) {
+        var userapp = authenticateForRules();
+        if (userapp != null && !userapp.isSuspended() && pointAwardContext != null) {
             pointAwardContext.recordConfigured(
                     userapp.getOwner(),
                     PointCategory.RULES_FETCH,
@@ -129,51 +135,20 @@ public class PingRuleIpController extends BasePingController {
                     0
             );
         }
-        if (ruleSnapshotCache != null) {
-            String cachedVersion = ruleSnapshotCache.getVersion(RedisKeyConstant.RULE_IP_DENYLIST_VERSION);
-            if (cachedVersion != null) {
-                if (Objects.equals(cachedVersion, version)) {
-                    return ResponseEntity.noContent().header("X-BTN-ContentVersion", cachedVersion).build();
-                }
-                String cachedValue = ruleSnapshotCache.getValue(RedisKeyConstant.RULE_IP_DENYLIST_VALUE);
-                if (cachedValue != null) {
-                    return ResponseEntity.status(200).header("X-BTN-ContentVersion", cachedVersion)
-                            .contentType(MediaType.TEXT_PLAIN).body(cachedValue);
-                }
-            }
-        }
-        MessageDigest versionDigest = MessageDigest.getInstance("SHA-256");
-        for (IPDenyListRuleProvider ipDenyListRuleProvider : ipDenyListRuleProviders) {
-            var v = ipDenyListRuleProvider.getVersion();
-            if (v == null) continue;
-            versionDigest.update(v.getBytes(StandardCharsets.UTF_8));
-        }
-        byte[] digest = versionDigest.digest();
-        String listVersion = HexUtil.bytesToHex(digest);
-        if (ruleSnapshotCache == null && Objects.equals(listVersion, version)) {
-            return ResponseEntity.noContent().header("X-BTN-ContentVersion", listVersion).build();
-        }
-        StringJoiner joiner = new StringJoiner("\n\n");
-        for (IPDenyListRuleProvider ipDenyListRuleProvider : ipDenyListRuleProviders) {
-            var content = ipDenyListRuleProvider.getContent();
-            if (content != null && !content.isBlank()) {
-                joiner.add(content);
-            }
-        }
-        String body = joiner.toString();
-        if (ruleSnapshotCache != null) {
-            ruleSnapshotCache.putSnapshot(
-                    RedisKeyConstant.RULE_IP_DENYLIST_VERSION,
-                    RedisKeyConstant.RULE_IP_DENYLIST_VALUE,
-                    listVersion,
-                    body
-            );
-        }
-        if (Objects.equals(listVersion, version)) {
-            return ResponseEntity.noContent().header("X-BTN-ContentVersion", listVersion).build();
-        }
-        return ResponseEntity.status(200).header("X-BTN-ContentVersion", listVersion)
-                .contentType(MediaType.TEXT_PLAIN).body(body);
+        var policy = RuleSubscriptionService.resolvePolicy(userapp);
+        ResponseEntity<@NotNull String> response = serveIpList(
+                "ip_denylist",
+                version,
+                policy,
+                RedisKeyConstant.RULE_IP_DENYLIST_VERSION,
+                RedisKeyConstant.RULE_IP_DENYLIST_VALUE,
+                ipDenyListRuleProviders,
+                IPDenyListRuleProvider::getVersion,
+                IPDenyListRuleProvider::getContent
+        );
+        return ResponseEntity.status(response.getStatusCode())
+                .headers(response.getHeaders())
+                .body(response.getBody());
     }
 
     @BtnApplicationSecurity
@@ -237,8 +212,8 @@ public class PingRuleIpController extends BasePingController {
                 && !validatePowCaptcha()) {
             throw new PowCaptchaFailureException();
         }
-        var userapp = authenticateForRulesPoints();
-        if (userapp != null) {
+        var userapp = authenticateForRules();
+        if (userapp != null && !userapp.isSuspended() && pointAwardContext != null) {
             pointAwardContext.recordConfigured(
                     userapp.getOwner(),
                     PointCategory.RULES_FETCH,
@@ -246,51 +221,17 @@ public class PingRuleIpController extends BasePingController {
                     0
             );
         }
-        if (ruleSnapshotCache != null) {
-            String cachedVersion = ruleSnapshotCache.getVersion(RedisKeyConstant.RULE_IP_ALLOWLIST_VERSION);
-            if (cachedVersion != null) {
-                if (Objects.equals(cachedVersion, version)) {
-                    return ResponseEntity.noContent().header("X-BTN-ContentVersion", cachedVersion).build();
-                }
-                String cachedValue = ruleSnapshotCache.getValue(RedisKeyConstant.RULE_IP_ALLOWLIST_VALUE);
-                if (cachedValue != null) {
-                    return ResponseEntity.status(200).header("X-BTN-ContentVersion", cachedVersion)
-                            .contentType(MediaType.TEXT_PLAIN).body(cachedValue);
-                }
-            }
-        }
-        MessageDigest versionDigest = MessageDigest.getInstance("SHA-256");
-        for (IPAllowListRuleProvider ipAllowListRuleProvider : ipAllowListRuleProviders) {
-            var v = ipAllowListRuleProvider.getVersion();
-            if (v == null) continue;
-            versionDigest.update(v.getBytes(StandardCharsets.UTF_8));
-        }
-        byte[] digest = versionDigest.digest();
-        String listVersion = HexUtil.bytesToHex(digest);
-        if (ruleSnapshotCache == null && Objects.equals(listVersion, version)) {
-            return ResponseEntity.noContent().header("X-BTN-ContentVersion", listVersion).build();
-        }
-        StringJoiner joiner = new StringJoiner("\n\n");
-        for (IPAllowListRuleProvider ipAllowListRuleProvider : ipAllowListRuleProviders) {
-            var content = ipAllowListRuleProvider.getContent();
-            if (content != null && !content.isBlank()) {
-                joiner.add(content);
-            }
-        }
-        String body = joiner.toString();
-        if (ruleSnapshotCache != null) {
-            ruleSnapshotCache.putSnapshot(
-                    RedisKeyConstant.RULE_IP_ALLOWLIST_VERSION,
-                    RedisKeyConstant.RULE_IP_ALLOWLIST_VALUE,
-                    listVersion,
-                    body
-            );
-        }
-        if (Objects.equals(listVersion, version)) {
-            return ResponseEntity.noContent().header("X-BTN-ContentVersion", listVersion).build();
-        }
-        return ResponseEntity.status(200).header("X-BTN-ContentVersion", listVersion)
-                .contentType(MediaType.TEXT_PLAIN).body(body);
+        var policy = RuleSubscriptionService.resolvePolicy(userapp);
+        return serveIpList(
+                "ip_allowlist",
+                version,
+                policy,
+                RedisKeyConstant.RULE_IP_ALLOWLIST_VERSION,
+                RedisKeyConstant.RULE_IP_ALLOWLIST_VALUE,
+                ipAllowListRuleProviders,
+                IPAllowListRuleProvider::getVersion,
+                IPAllowListRuleProvider::getContent
+        );
     }
 
     @BtnApplicationSecurity
@@ -355,8 +296,8 @@ public class PingRuleIpController extends BasePingController {
                 && !validatePowCaptcha()) {
             throw new PowCaptchaFailureException();
         }
-        var userapp = authenticateForRulesPoints();
-        if (userapp != null) {
+        var userapp = authenticateForRules();
+        if (userapp != null && !userapp.isSuspended() && pointAwardContext != null) {
             pointAwardContext.recordConfigured(
                     userapp.getOwner(),
                     PointCategory.RULES_FETCH,
@@ -373,47 +314,119 @@ public class PingRuleIpController extends BasePingController {
             return ResponseEntity.status(200).header("X-BTN-ContentVersion", emptyVersion)
                     .contentType(MediaType.TEXT_PLAIN).body("");
         }
+        var policy = RuleSubscriptionService.resolvePolicy(userapp);
+        return serveIpList(
+                "ip_permissivelist",
+                version,
+                policy,
+                RedisKeyConstant.RULE_IP_PERMISSIVELIST_VERSION,
+                RedisKeyConstant.RULE_IP_PERMISSIVELIST_VALUE,
+                ipPermissiveListRuleProviders,
+                IPPermissiveListRuleProvider::getVersion,
+                IPPermissiveListRuleProvider::getContent
+        );
+    }
+
+    private <T> ResponseEntity<@NotNull String> serveIpList(
+            String ruleType,
+            String requestedVersion,
+            RuleSubscriptionService.FilterPolicy policy,
+            RedisKeyConstant versionKey,
+            RedisKeyConstant valueKey,
+            List<T> providers,
+            Function<T, String> versionFn,
+            Function<T, String> contentFn
+    ) throws NoSuchAlgorithmException {
+        String profileHash = policy.cacheProfileHash();
         if (ruleSnapshotCache != null) {
-            String cachedVersion = ruleSnapshotCache.getVersion(RedisKeyConstant.RULE_IP_PERMISSIVELIST_VERSION);
+            String cachedVersion = ruleSnapshotCache.getVersion(versionKey, profileHash);
             if (cachedVersion != null) {
-                if (Objects.equals(cachedVersion, version)) {
+                if (Objects.equals(cachedVersion, requestedVersion)) {
                     return ResponseEntity.noContent().header("X-BTN-ContentVersion", cachedVersion).build();
                 }
-                String cachedValue = ruleSnapshotCache.getValue(RedisKeyConstant.RULE_IP_PERMISSIVELIST_VALUE);
+                String cachedValue = ruleSnapshotCache.getValue(valueKey, profileHash);
                 if (cachedValue != null) {
                     return ResponseEntity.status(200).header("X-BTN-ContentVersion", cachedVersion)
                             .contentType(MediaType.TEXT_PLAIN).body(cachedValue);
                 }
             }
         }
+
         MessageDigest versionDigest = MessageDigest.getInstance("SHA-256");
-        for (IPPermissiveListRuleProvider provider : ipPermissiveListRuleProviders) {
-            var v = provider.getVersion();
-            if (v == null) continue;
-            versionDigest.update(v.getBytes(StandardCharsets.UTF_8));
+        if (profileHash != null) {
+            versionDigest.update(("filter:" + profileHash).getBytes(StandardCharsets.UTF_8));
         }
-        byte[] digest = versionDigest.digest();
-        String listVersion = HexUtil.bytesToHex(digest);
-        if (ruleSnapshotCache == null && Objects.equals(listVersion, version)) {
-            return ResponseEntity.noContent().header("X-BTN-ContentVersion", listVersion).build();
-        }
-        StringJoiner joiner = new StringJoiner("\n\n");
-        for (IPPermissiveListRuleProvider provider : ipPermissiveListRuleProviders) {
-            var content = provider.getContent();
-            if (content != null && !content.isBlank()) {
-                joiner.add(content);
+        String filteredManualContent = null;
+        if (policy.allEnabled()) {
+            for (T provider : providers) {
+                var v = versionFn.apply(provider);
+                if (v == null) continue;
+                versionDigest.update(v.getBytes(StandardCharsets.UTF_8));
+            }
+        } else {
+            for (T provider : providers) {
+                String source = RuleSubscriptionService.providerSource(provider);
+                if ("manual".equals(source)) {
+                    if (ruleService != null) {
+                        filteredManualContent = ruleService.manualIpList(
+                                ruleType,
+                                category -> policy.allows(RuleSubscriptionService.manualKey(ruleType, category)),
+                                category -> policy.allows(RuleSubscriptionService.ipTagKey(ruleType, category))
+                        );
+                        String manualVer = Hashing.crc32c()
+                                .hashString(filteredManualContent, StandardCharsets.UTF_8)
+                                .toString();
+                        versionDigest.update(manualVer.getBytes(StandardCharsets.UTF_8));
+                    }
+                    continue;
+                }
+                if (!policy.allows(RuleSubscriptionService.providerKey(ruleType, source))) {
+                    continue;
+                }
+                var v = versionFn.apply(provider);
+                if (v == null) continue;
+                versionDigest.update(v.getBytes(StandardCharsets.UTF_8));
             }
         }
+
+        byte[] digest = versionDigest.digest();
+        String listVersion = HexUtil.bytesToHex(digest);
+        if (ruleSnapshotCache == null && Objects.equals(listVersion, requestedVersion)) {
+            return ResponseEntity.noContent().header("X-BTN-ContentVersion", listVersion).build();
+        }
+
+        StringJoiner joiner = new StringJoiner("\n\n");
+        if (policy.allEnabled()) {
+            for (T provider : providers) {
+                var content = contentFn.apply(provider);
+                if (content != null && !content.isBlank()) {
+                    joiner.add(content);
+                }
+            }
+        } else {
+            for (T provider : providers) {
+                String source = RuleSubscriptionService.providerSource(provider);
+                if ("manual".equals(source)) {
+                    if (filteredManualContent != null && !filteredManualContent.isBlank()) {
+                        joiner.add(filteredManualContent);
+                    }
+                    continue;
+                }
+                if (!policy.allows(RuleSubscriptionService.providerKey(ruleType, source))) {
+                    continue;
+                }
+                var content = contentFn.apply(provider);
+                if (content != null && !content.isBlank()) {
+                    joiner.add(content);
+                }
+            }
+        }
+
         String body = joiner.toString();
         if (ruleSnapshotCache != null) {
-            ruleSnapshotCache.putSnapshot(
-                    RedisKeyConstant.RULE_IP_PERMISSIVELIST_VERSION,
-                    RedisKeyConstant.RULE_IP_PERMISSIVELIST_VALUE,
-                    listVersion,
-                    body
-            );
+            ruleSnapshotCache.putSnapshot(versionKey, valueKey, profileHash, listVersion, body);
         }
-        if (Objects.equals(listVersion, version)) {
+        if (Objects.equals(listVersion, requestedVersion)) {
             return ResponseEntity.noContent().header("X-BTN-ContentVersion", listVersion).build();
         }
         return ResponseEntity.status(200).header("X-BTN-ContentVersion", listVersion)

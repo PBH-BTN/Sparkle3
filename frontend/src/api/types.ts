@@ -565,6 +565,22 @@ export interface GithubRegistrationResult {
   userId: string
 }
 
+export type RuleFilterMode = 'BLACKLIST' | 'WHITELIST'
+
+export interface SelectableRuleset {
+  key: string
+  type: RulePreviewType
+  source: string
+  category: string | null
+}
+
+export interface UpdateUserApplicationPayload {
+  comment: string
+  useManagedRules: boolean
+  ruleFilterMode: RuleFilterMode
+  ruleFilterSets: string[]
+}
+
 export interface UserApplication {
   id: number
   appId: string
@@ -576,6 +592,9 @@ export interface UserApplication {
   unbanAt: string | null
   btnBypass: boolean | null
   exemptIps: string[]
+  useManagedRules: boolean
+  ruleFilterMode: RuleFilterMode
+  ruleFilterSets: string[]
 }
 
 export interface ApplicationCredentials {

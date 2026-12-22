@@ -718,7 +718,27 @@ export default {
     credentialsMissing:
       'These credentials are no longer available. Create an application or reset its secret again.',
     createdSuccess: 'User application created.',
+    updatedSuccess: 'User application updated.',
     deletedSuccess: 'User application deleted.',
+    edit: 'Edit',
+    editTitle: 'Edit application',
+    appNameRequired: 'Application name is required.',
+    appNameTooLong: 'Application name must not exceed 100 characters.',
+    ruleDelivery: 'Ruleset delivery',
+    useManagedRules: 'Use BTN managed rulesets',
+    useManagedRulesHint:
+      'Automatically receives all BTN-managed rulesets, including newly added ones.',
+    filterMode: 'Delivery mode',
+    blacklistMode: 'Blacklist',
+    whitelistMode: 'Whitelist',
+    availableRulesets: 'Available rulesets',
+    blacklistRulesets: 'Blacklist rulesets',
+    whitelistRulesets: 'Whitelist rulesets',
+    blacklistModeTip:
+      'Blacklist mode: the client receives all rulesets except those in the right-hand "Blacklist rulesets" column. Newly added BTN rulesets are delivered automatically.',
+    whitelistModeTip:
+      'Whitelist mode: the client only receives rulesets in the right-hand "Whitelist rulesets" column. If left empty, no rules are delivered, and newly added BTN rulesets will not be enabled automatically.',
+    rulesetsLoadFailed: 'Failed to load available rulesets. Please try again.',
   },
   exports: {
     button: 'Export',
@@ -1007,6 +1027,7 @@ export default {
       'The content below is generated dynamically and is provided for reference only. These rules are not a replacement for anti-cheat tools and clients such as PeerBanHelper, because they do not include Peer ID or client-name rules and do not perform real-time anti-cheat against local data. Statistics and rules may be delayed by tens of minutes or several hours. Rules hosted only on GitHub are not shown on this page.',
     noRules: 'No content is currently available for this rule type.',
     generatedRule: 'Generated rule',
+    manualSummaryTitle: 'Combined manual rules',
     emptyGeneratedContent:
       'No content has been generated yet. The module may not have run, or no records currently match.',
     entryCount: '{count} rule entries',
@@ -1031,7 +1052,9 @@ export default {
       script: 'Script rule content distributed to clients by category.',
     },
     sources: {
+      'manual-summary': 'Manual rules (summary)',
       manual: 'Manual rules',
+      ip_tag: 'IP tag',
       overdownload: 'Over-download analysis',
       'untrusted-vote': 'Untrusted vote analysis',
       'concurrent-download': 'Concurrent download analysis',

@@ -25,6 +25,7 @@ public enum RedisKeyConstant {
     RULE_IP_PERMISSIVELIST_VALUE("sparkle:rule:ip_permissivelist:value"),
     RULE_PEER_IDENTITY_VERSION("sparkle:rule:peer_identity:version"),
     RULE_PEER_IDENTITY_VALUE("sparkle:rule:peer_identity:value"),
+    RULE_CUSTOM_SNAPSHOT_KEYS("sparkle:rule:custom:keys"),
     CLIENT_DISCOVERY_KNOWN_HASHES("sparkle:client_discovery:known_hashes:bf:v1"),
     ANALYSE_UNTRUSTED_VOTE_VERSION("sparkle:analyse:untrusted_vote:version"),
     ANALYSE_UNTRUSTED_VOTE_VALUE("sparkle:analyse:untrusted_vote:value"),

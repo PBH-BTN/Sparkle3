@@ -80,6 +80,7 @@ declare module 'vue' {
     ATimeline: typeof import('@arco-design/web-vue')['Timeline']
     ATimelineItem: typeof import('@arco-design/web-vue')['TimelineItem']
     ATooltip: typeof import('@arco-design/web-vue')['Tooltip']
+    ATransfer: typeof import('@arco-design/web-vue')['Transfer']
     AUpload: typeof import('@arco-design/web-vue')['Upload']
     BanHistoryTimescaleRetentionSettings: typeof import('./components/admin/BanHistoryTimescaleRetentionSettings.vue')['default']
     BanRuleAction: typeof import('./components/admin/BanRuleAction.vue')['default']

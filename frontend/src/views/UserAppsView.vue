@@ -1,18 +1,25 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
+import { computed, onMounted, reactive, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { Message, type TableColumnData } from '@arco-design/web-vue'
 import {
   IconCopy,
   IconDelete,
+  IconEdit,
   IconPlus,
   IconRefresh,
 } from '@arco-design/web-vue/es/icon'
 import PageHeader from '@/components/PageHeader.vue'
 import EmptyState from '@/components/EmptyState.vue'
 import { uiApi } from '@/api'
-import type { ApplicationBypassIp, ApplicationCredentials, UserApplication } from '@/api/types'
+import type {
+  ApplicationBypassIp,
+  ApplicationCredentials,
+  RuleFilterMode,
+  SelectableRuleset,
+  UserApplication,
+} from '@/api/types'
 import { errorMessage, useFormatters } from '@/utils/format'
 import { geoIp } from '@/utils/peerRecords'
 
@@ -37,11 +44,11 @@ const columns = computed<TableColumnData[]>(() => [
     title: t('userApps.exemptIps'),
     dataIndex: 'exemptIps',
     slotName: 'exemptIps',
-    width: 260,
+    width: 240,
   },
   { title: t('common.lastSeenAt'), dataIndex: 'lastSeenAt', slotName: 'lastSeenAt', width: 190 },
   { title: t('userApps.status'), dataIndex: 'bannedAt', slotName: 'status', width: 110 },
-  { title: t('common.actions'), slotName: 'actions', width: 220, fixed: 'right' },
+  { title: t('common.actions'), slotName: 'actions', width: 280, fixed: 'right' },
 ])
 
 const bypassApplication = ref<UserApplication | null>(null)
@@ -68,6 +75,128 @@ async function showBypassIps(application: UserApplication) {
     if (request === bypassRequest) bypassFailed.value = true
   } finally {
     if (request === bypassRequest) bypassLoading.value = false
+  }
+}
+
+const editVisible = ref(false)
+const editSaving = ref(false)
+const editingApp = ref<UserApplication | null>(null)
+const rulesetsLoading = ref(false)
+const rulesetsFailed = ref(false)
+const selectableRulesets = ref<SelectableRuleset[]>([])
+const editForm = reactive<{
+  comment: string
+  useManagedRules: boolean
+  ruleFilterMode: RuleFilterMode
+  ruleFilterSets: string[]
+}>({
+  comment: '',
+  useManagedRules: true,
+  ruleFilterMode: 'BLACKLIST',
+  ruleFilterSets: [],
+})
+
+function sourceLabel(source: string) {
+  const key = `rulePreview.sources.${source}`
+  const translated = t(key)
+  return translated === key ? source : translated
+}
+
+function typeLabel(type: string) {
+  const key = `rulePreview.types.${type}`
+  const translated = t(key)
+  return translated === key ? type : translated
+}
+
+function formatRulesetLabel(ruleset: SelectableRuleset) {
+  const typeText = typeLabel(ruleset.type)
+  const sourceText = sourceLabel(ruleset.source)
+  if (ruleset.category) {
+    return `[${typeText}] ${sourceText} - ${ruleset.category}`
+  }
+  return `[${typeText}] ${sourceText}`
+}
+
+const transferData = computed(() => {
+  const items = selectableRulesets.value.map((ruleset) => ({
+    value: ruleset.key,
+    label: formatRulesetLabel(ruleset),
+  }))
+  const known = new Set(items.map((item) => item.value))
+  for (const selectedKey of editForm.ruleFilterSets) {
+    if (!known.has(selectedKey)) {
+      items.push({ value: selectedKey, label: selectedKey })
+      known.add(selectedKey)
+    }
+  }
+  return items
+})
+
+const transferTitles = computed<[string, string]>(() => [
+  t('userApps.availableRulesets'),
+  editForm.ruleFilterMode === 'WHITELIST'
+    ? t('userApps.whitelistRulesets')
+    : t('userApps.blacklistRulesets'),
+])
+
+const modeHint = computed(() =>
+  editForm.ruleFilterMode === 'WHITELIST'
+    ? t('userApps.whitelistModeTip')
+    : t('userApps.blacklistModeTip'),
+)
+
+async function loadSelectableRulesets() {
+  rulesetsLoading.value = true
+  rulesetsFailed.value = false
+  try {
+    selectableRulesets.value = await uiApi.userAppRulesets()
+  } catch {
+    rulesetsFailed.value = true
+  } finally {
+    rulesetsLoading.value = false
+  }
+}
+
+async function openEditModal(application: UserApplication) {
+  editingApp.value = application
+  editForm.comment = application.comment ?? ''
+  editForm.useManagedRules = application.useManagedRules ?? true
+  editForm.ruleFilterMode = application.ruleFilterMode ?? 'BLACKLIST'
+  editForm.ruleFilterSets = [...(application.ruleFilterSets ?? [])]
+  editVisible.value = true
+  if (selectableRulesets.value.length === 0 || rulesetsFailed.value) {
+    await loadSelectableRulesets()
+  }
+}
+
+async function saveEdit() {
+  if (!editingApp.value) return
+  const trimmedComment = editForm.comment.trim()
+  if (!trimmedComment) {
+    Message.warning(t('userApps.appNameRequired'))
+    return
+  }
+  if (trimmedComment.length > 100) {
+    Message.warning(t('userApps.appNameTooLong'))
+    return
+  }
+  editSaving.value = true
+  try {
+    const updated = await uiApi.updateUserApp(editingApp.value.appId, {
+      comment: trimmedComment,
+      useManagedRules: editForm.useManagedRules,
+      ruleFilterMode: editForm.ruleFilterMode,
+      ruleFilterSets: editForm.useManagedRules ? [] : [...editForm.ruleFilterSets],
+    })
+    applications.value = applications.value.map((item) =>
+      item.appId === updated.appId ? updated : item,
+    )
+    editVisible.value = false
+    Message.success(t('userApps.updatedSuccess'))
+  } catch (error) {
+    Message.error(errorMessage(error, t('common.requestFailed')))
+  } finally {
+    editSaving.value = false
   }
 }
 
@@ -141,7 +270,7 @@ onMounted(loadApplications)
           :data="applications"
           :loading="loading"
           :pagination="false"
-          :scroll="{ x: 1280 }"
+          :scroll="{ x: 1340 }"
           row-key="appId"
           stripe
         >
@@ -189,6 +318,15 @@ onMounted(loadApplications)
 
           <template #actions="{ record }">
             <a-space>
+              <a-button
+                type="text"
+                size="small"
+                :disabled="actionLoading === record.appId"
+                @click="openEditModal(record)"
+              >
+                <template #icon><IconEdit /></template>
+                {{ t('userApps.edit') }}
+              </a-button>
               <a-popconfirm
                 :content="t('userApps.resetConfirm')"
                 position="left"
@@ -288,6 +426,14 @@ onMounted(loadApplications)
               </a-alert>
 
               <footer class="mobile-app-actions">
+                <a-button
+                  long
+                  :disabled="actionLoading === application.appId"
+                  @click="openEditModal(application)"
+                >
+                  <template #icon><IconEdit /></template>
+                  {{ t('userApps.edit') }}
+                </a-button>
                 <a-popconfirm
                   :content="t('userApps.resetConfirm')"
                   position="top"
@@ -321,6 +467,69 @@ onMounted(loadApplications)
         </a-spin>
       </div>
     </a-card>
+
+    <a-modal
+      v-model:visible="editVisible"
+      :title="t('userApps.editTitle')"
+      :ok-loading="editSaving"
+      :mask-closable="!editSaving"
+      width="min(820px, calc(100vw - 32px))"
+      @ok="saveEdit"
+    >
+      <a-form :model="editForm" layout="vertical">
+        <a-form-item :label="t('userApps.appName')" :help="t('userApps.appNameHelp')" required>
+          <a-input
+            v-model="editForm.comment"
+            :placeholder="t('userApps.appNamePlaceholder')"
+            :max-length="100"
+            show-word-limit
+          />
+        </a-form-item>
+
+        <a-form-item :label="t('userApps.ruleDelivery')">
+          <div class="managed-rules-toggle">
+            <a-checkbox v-model="editForm.useManagedRules">
+              {{ t('userApps.useManagedRules') }}
+            </a-checkbox>
+            <p class="managed-rules-hint">{{ t('userApps.useManagedRulesHint') }}</p>
+          </div>
+        </a-form-item>
+
+        <template v-if="!editForm.useManagedRules">
+          <a-form-item :label="t('userApps.filterMode')">
+            <a-radio-group v-model="editForm.ruleFilterMode" type="button">
+              <a-radio value="BLACKLIST">{{ t('userApps.blacklistMode') }}</a-radio>
+              <a-radio value="WHITELIST">{{ t('userApps.whitelistMode') }}</a-radio>
+            </a-radio-group>
+          </a-form-item>
+
+          <a-form-item>
+            <a-alert v-if="rulesetsFailed" type="error" class="rulesets-alert">
+              {{ t('userApps.rulesetsLoadFailed') }}
+              <template #action>
+                <a-button size="small" @click="loadSelectableRulesets">
+                  {{ t('common.retry') }}
+                </a-button>
+              </template>
+            </a-alert>
+            <a-spin v-else :loading="rulesetsLoading" class="rules-transfer-spin">
+              <a-transfer
+                v-model="editForm.ruleFilterSets"
+                class="rules-transfer"
+                :data="transferData"
+                :title="transferTitles"
+                show-search
+              />
+            </a-spin>
+          </a-form-item>
+
+          <a-alert type="info" show-icon>
+            {{ modeHint }}
+          </a-alert>
+        </template>
+      </a-form>
+    </a-modal>
+
     <a-modal v-model:visible="bypassVisible" :title="t('userApps.bypassIpsTitle', { name: bypassApplication?.comment || '' })" :footer="false" width="min(720px, calc(100vw - 32px))">
       <p class="bypass-ip-note">{{ t('userApps.bypassIpsNote') }}</p>
       <a-alert v-if="bypassFailed" type="error">
@@ -352,6 +561,35 @@ onMounted(loadApplications)
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.managed-rules-toggle {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.managed-rules-hint {
+  margin: 0;
+  color: var(--color-text-3);
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.rules-transfer-spin,
+.rulesets-alert {
+  width: 100%;
+}
+
+.rules-transfer {
+  width: 100%;
+}
+
+.rules-transfer :deep(.arco-transfer-view) {
+  flex: 1 1 0;
+  width: auto;
+  min-width: 0;
+  height: 320px;
 }
 
 .mobile-applications {
@@ -441,7 +679,7 @@ onMounted(loadApplications)
 
 .mobile-app-actions {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 8px;
   margin-top: 16px;
 }
@@ -454,6 +692,16 @@ onMounted(loadApplications)
   .mobile-applications {
     display: block;
     padding: 16px;
+  }
+
+  .rules-transfer {
+    flex-direction: column;
+    gap: 12px;
+  }
+
+  .rules-transfer :deep(.arco-transfer-view) {
+    width: 100%;
+    height: 240px;
   }
 }
 </style>

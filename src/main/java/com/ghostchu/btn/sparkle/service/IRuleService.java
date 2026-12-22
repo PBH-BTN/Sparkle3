@@ -12,6 +12,7 @@ import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.Map;
 import java.util.StringJoiner;
+import java.util.function.Predicate;
 
 /**
  * <p>
@@ -54,10 +55,25 @@ public interface IRuleService extends IService<Rule> {
 
     /** PBH consumes a comment for one address only. Keep saved comments and ignore blank lines. */
     default String manualIpList(String type) {
+        return manualIpList(type, ignored -> true, ignored -> true);
+    }
+
+    /**
+     * Builds the manual IP list for the given type, optionally filtering manual rule categories
+     * and IP tag categories.
+     */
+    default String manualIpList(
+            String type,
+            Predicate<String> manualCategoryFilter,
+            Predicate<String> tagCategoryFilter
+    ) {
         StringJoiner lines = new StringJoiner("\n");
         boolean tagsOnly = isTagType(type);
         List<Rule> manual = tagsOnly || "ip_allowlist".equals(type) ? List.of() : getRulesByType(type);
         for (Rule rule : manual) {
+            if (manualCategoryFilter != null && !manualCategoryFilter.test(rule.getCategory())) {
+                continue;
+            }
             String comment = "# [Sparkle3 手动规则] " + rule.getCategory().replaceAll("\\R", " ");
             rule.getContent().lines().map(String::strip).filter(line -> !line.isEmpty()).forEach(line -> {
                 if (!line.startsWith("#")) lines.add(comment);
@@ -67,6 +83,9 @@ public interface IRuleService extends IService<Rule> {
         String tagType = tagsOnly ? type : TAG_TYPES.get(type);
         if (tagType != null) {
             for (Rule tag : getRulesByType(tagType)) {
+                if (tagCategoryFilter != null && !tagCategoryFilter.test(tag.getCategory())) {
+                    continue;
+                }
                 String comment = "# [Sparkle3 IP标签] " + tag.getCategory().replaceAll("\\R", " ");
                 tag.getContent().lines().filter(line -> !line.isBlank()).forEach(line -> lines.add(comment).add(line));
             }

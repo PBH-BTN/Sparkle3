@@ -6,10 +6,12 @@ import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.springframework.data.redis.core.RedisCallback;
 import org.springframework.data.redis.core.RedisTemplate;
+import org.springframework.data.redis.core.SetOperations;
 import org.springframework.data.redis.core.ValueOperations;
 
 import java.util.Collection;
 import java.util.List;
+import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
@@ -24,13 +26,16 @@ import static org.mockito.Mockito.when;
 class RuleSnapshotCacheTest {
     private RedisTemplate<String, String> redis;
     private ValueOperations<String, String> valueOps;
+    private SetOperations<String, String> setOps;
     private RuleSnapshotCache cache;
 
     @BeforeEach
     void setUp() {
         redis = mock(RedisTemplate.class);
         valueOps = mock(ValueOperations.class);
+        setOps = mock(SetOperations.class);
         when(redis.opsForValue()).thenReturn(valueOps);
+        when(redis.opsForSet()).thenReturn(setOps);
         cache = new RuleSnapshotCache(redis);
     }
 
@@ -77,5 +82,22 @@ class RuleSnapshotCacheTest {
         assertEquals(8, captor.getValue().size());
         assertTrue(captor.getValue().contains(RedisKeyConstant.RULE_IP_DENYLIST_VERSION.getKey()));
         assertTrue(captor.getValue().contains(RedisKeyConstant.RULE_PEER_IDENTITY_VALUE.getKey()));
+    }
+
+    @Test
+    void evictsTrackedCustomProfileSnapshotKeysTogetherWithDefaultKeys() {
+        String customVerKey = RedisKeyConstant.RULE_IP_DENYLIST_VERSION.getKey() + ":abc123";
+        String customValKey = RedisKeyConstant.RULE_IP_DENYLIST_VALUE.getKey() + ":abc123";
+        when(setOps.members(RedisKeyConstant.RULE_CUSTOM_SNAPSHOT_KEYS.getKey()))
+                .thenReturn(Set.of(customVerKey, customValKey));
+
+        cache.evictAll();
+        @SuppressWarnings("unchecked")
+        ArgumentCaptor<Collection<String>> captor = ArgumentCaptor.forClass(Collection.class);
+        verify(redis).delete(captor.capture());
+        assertTrue(captor.getValue().contains(customVerKey));
+        assertTrue(captor.getValue().contains(customValKey));
+        assertTrue(captor.getValue().contains(RedisKeyConstant.RULE_CUSTOM_SNAPSHOT_KEYS.getKey()));
+        assertEquals(11, captor.getValue().size());
     }
 }

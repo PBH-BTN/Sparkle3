@@ -33,6 +33,14 @@ public interface IUserappService extends IService<Userapp> {
 
     @NotNull Userapp resetUserApplicationSecret(long id);
 
+    @NotNull Userapp updateUserApplication(
+            long id,
+            @NotNull String comment,
+            boolean useManagedRules,
+            @NotNull String ruleFilterMode,
+            @NotNull List<String> ruleFilterSets
+    );
+
     boolean deleteUserAppById(long id);
 
     @NotNull Userapp createUserAppForUser(Long userId, String comment, InetAddress creatorIp);

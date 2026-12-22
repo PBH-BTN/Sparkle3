@@ -2,14 +2,16 @@ package com.ghostchu.btn.sparkle.controller.ping;
 
 import com.fasterxml.jackson.annotation.JsonProperty;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.ghostchu.btn.sparkle.constants.PointCategory;
 import com.ghostchu.btn.sparkle.constants.RedisKeyConstant;
-import com.ghostchu.btn.sparkle.service.btnability.RuleSnapshotCache;
 import com.ghostchu.btn.sparkle.controller.ping.dto.BtnRuleset;
+import com.ghostchu.btn.sparkle.entity.Rule;
 import com.ghostchu.btn.sparkle.exception.PowCaptchaFailureException;
 import com.ghostchu.btn.sparkle.service.IRuleService;
+import com.ghostchu.btn.sparkle.service.RuleSubscriptionService;
 import com.ghostchu.btn.sparkle.service.btn.BtnRuntimeConfigService;
 import com.ghostchu.btn.sparkle.service.btnability.DynamicSparkleBtnAbility;
-import com.ghostchu.btn.sparkle.constants.PointCategory;
+import com.ghostchu.btn.sparkle.service.btnability.RuleSnapshotCache;
 import com.ghostchu.btn.sparkle.service.points.PointAwardContext;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
@@ -118,8 +120,8 @@ public class PingRulePeerIdentityController extends BasePingController {
                 && !validatePowCaptcha()) {
             throw new PowCaptchaFailureException();
         }
-        var userapp = authenticateForRulesPoints();
-        if (userapp != null) {
+        var userapp = authenticateForRules();
+        if (userapp != null && !userapp.isSuspended() && pointAwardContext != null) {
             pointAwardContext.recordConfigured(
                     userapp.getOwner(),
                     PointCategory.RULES_FETCH,
@@ -127,10 +129,13 @@ public class PingRulePeerIdentityController extends BasePingController {
                     0
             );
         }
+        var policy = RuleSubscriptionService.resolvePolicy(userapp);
+        String profileHash = policy.cacheProfileHash();
         if (ruleSnapshotCache != null) {
             RuleSnapshotCache.Snapshot cached = ruleSnapshotCache.getSnapshot(
                     RedisKeyConstant.RULE_PEER_IDENTITY_VERSION,
-                    RedisKeyConstant.RULE_PEER_IDENTITY_VALUE
+                    RedisKeyConstant.RULE_PEER_IDENTITY_VALUE,
+                    profileHash
             );
             if (cached != null) {
                 return ResponseEntity.ok()
@@ -139,10 +144,10 @@ public class PingRulePeerIdentityController extends BasePingController {
                         .body(cached.value());
             }
         }
-        var peerId = ruleService.getRulesByType("peer_id");
-        var clientName = ruleService.getRulesByType("client_name");
-        var port = ruleService.getRulesByType("port");
-        var script = ruleService.getRulesByType("script");
+        List<Rule> peerId = filterPeerRules("peer_id", ruleService.getRulesByType("peer_id"), policy);
+        List<Rule> clientName = filterPeerRules("client_name", ruleService.getRulesByType("client_name"), policy);
+        List<Rule> port = filterPeerRules("port", ruleService.getRulesByType("port"), policy);
+        List<Rule> script = filterPeerRules("script", ruleService.getRulesByType("script"), policy);
 
         Map<String, List<String>> peerIdRules = new HashMap<>();
         Map<String, List<String>> clientNameRules = new HashMap<>();
@@ -176,7 +181,9 @@ public class PingRulePeerIdentityController extends BasePingController {
         ruleset.setClientNameRules(clientNameRules);
         ruleset.setPortRules(portRules);
         ruleset.setScriptRules(scriptRules);
-        String ver = String.valueOf(Objects.hash(peerId, clientName, port, script));
+        String ver = profileHash == null
+                ? String.valueOf(Objects.hash(peerId, clientName, port, script))
+                : String.valueOf(Objects.hash(profileHash, peerId, clientName, port, script));
         ruleset.setVersion(ver);
         if (ruleSnapshotCache != null && objectMapper != null) {
             try {
@@ -184,6 +191,7 @@ public class PingRulePeerIdentityController extends BasePingController {
                 ruleSnapshotCache.putSnapshot(
                         RedisKeyConstant.RULE_PEER_IDENTITY_VERSION,
                         RedisKeyConstant.RULE_PEER_IDENTITY_VALUE,
+                        profileHash,
                         ver,
                         json
                 );
@@ -196,6 +204,19 @@ public class PingRulePeerIdentityController extends BasePingController {
             }
         }
         return ResponseEntity.ok().header("X-BTN-ContentVersion", ver).body(ruleset);
+    }
+
+    private static List<Rule> filterPeerRules(
+            String type,
+            List<Rule> rules,
+            RuleSubscriptionService.FilterPolicy policy
+    ) {
+        if (policy.allEnabled() || rules.isEmpty()) {
+            return rules;
+        }
+        return rules.stream()
+                .filter(rule -> policy.allows(RuleSubscriptionService.manualKey(type, rule.getCategory())))
+                .toList();
     }
 
     @Component
@@ -229,23 +250,4 @@ public class PingRulePeerIdentityController extends BasePingController {
             return "rule_peer_identity";
         }
     }
-
-//
-//    @AllArgsConstructor
-//    @NoArgsConstructor
-//    @Data
-//    public static class IpAllowListBtnModule implements SparkleBtnAbility{
-//        @Value("${sparkle.ping.rule-ip-denylist.endpoint}")
-//        private String endpoint;
-//        @Value("${sparkle.ping.rule-ip-denylist.interval}")
-//        private long interval;
-//        @Value("${sparkle.ping.rule-ip-denylist.random-initial-delay}")
-//        @JsonProperty("random_initial_delay")
-//        private long randomInitialDelay;
-//
-//        @Override
-//        public String getConfigKey() {
-//            return "ip_allowlist";
-//        }
-//    }
 }

@@ -5,6 +5,7 @@ import com.baomidou.mybatisplus.annotation.IdType;
 import com.baomidou.mybatisplus.annotation.TableField;
 import com.baomidou.mybatisplus.annotation.TableId;
 import com.baomidou.mybatisplus.annotation.TableName;
+import com.ghostchu.btn.sparkle.converter.JsonbTypeHandler;
 import com.ghostchu.btn.sparkle.util.SuspensionStatus;
 import lombok.Getter;
 import lombok.Setter;
@@ -15,6 +16,7 @@ import java.io.Serial;
 import java.io.Serializable;
 import java.net.InetAddress;
 import java.time.OffsetDateTime;
+import java.util.List;
 
 /**
  * <p>
@@ -78,6 +80,15 @@ public class Userapp implements Serializable {
 
     @TableField("btn_bypass")
     private Boolean btnBypass;
+
+    @TableField("use_managed_rules")
+    private Boolean useManagedRules;
+
+    @TableField("rule_filter_mode")
+    private String ruleFilterMode;
+
+    @TableField(value = "rule_filter_sets", typeHandler = JsonbTypeHandler.class)
+    private List<String> ruleFilterSets;
 
     @TableField(exist = false)
     private Long banCount;

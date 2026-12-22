@@ -105,13 +105,18 @@ public class BasePingController {
     }
 
     @Nullable
-    protected Userapp authenticateForRulesPoints() {
+    protected Userapp authenticateForRules() {
         try {
-            Userapp userapp = verifyUserApplicationFailSafe();
-            return userapp == null || userapp.isSuspended() ? null : userapp;
+            return verifyUserApplicationFailSafe();
         } catch (AccessDeniedException exception) {
             return null;
         }
+    }
+
+    @Nullable
+    protected Userapp authenticateForRulesPoints() {
+        Userapp userapp = authenticateForRules();
+        return userapp == null || userapp.isSuspended() ? null : userapp;
     }
 
     public String cutPeerId(String in) {

@@ -1,6 +1,7 @@
 package com.ghostchu.btn.sparkle.controller.ui.userapp.dto;
 
 import com.ghostchu.btn.sparkle.entity.Userapp;
+import com.ghostchu.btn.sparkle.service.RuleSubscriptionService;
 import io.swagger.v3.oas.annotations.media.Schema;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
@@ -36,6 +37,12 @@ public class UserApplicationDto implements Serializable {
     private Boolean btnBypass;
     @Schema(description = "Recent heartbeat IP addresses for an active BTN Bypass application. Empty when unavailable.")
     private List<String> exemptIps;
+    @Schema(description = "Whether this application uses the full BTN managed ruleset.")
+    private Boolean useManagedRules;
+    @Schema(description = "Custom ruleset filter mode when managed rules are disabled (BLACKLIST or WHITELIST).")
+    private String ruleFilterMode;
+    @Schema(description = "Selected ruleset keys for blacklist or whitelist filtering.")
+    private List<String> ruleFilterSets;
 
     public UserApplicationDto(Userapp userapp, List<String> exemptIps) {
         this.id = userapp.getId();
@@ -50,5 +57,12 @@ public class UserApplicationDto implements Serializable {
         }
         this.btnBypass = userapp.getBtnBypass();
         this.exemptIps = exemptIps == null ? List.of() : List.copyOf(exemptIps);
+        this.useManagedRules = userapp.getUseManagedRules() == null ? Boolean.TRUE : userapp.getUseManagedRules();
+        this.ruleFilterMode = userapp.getRuleFilterMode() == null
+                ? RuleSubscriptionService.MODE_BLACKLIST
+                : userapp.getRuleFilterMode();
+        this.ruleFilterSets = userapp.getRuleFilterSets() == null
+                ? List.of()
+                : List.copyOf(userapp.getRuleFilterSets());
     }
 }

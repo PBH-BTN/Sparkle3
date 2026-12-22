@@ -9,6 +9,8 @@ import com.ghostchu.btn.sparkle.exception.UserApplicationNotFoundException;
 import com.ghostchu.btn.sparkle.security.SparkleUserDetails;
 import com.ghostchu.btn.sparkle.service.IUserappService;
 import com.ghostchu.btn.sparkle.service.IUserappsHeartbeatService;
+import com.ghostchu.btn.sparkle.service.RuleSubscriptionService;
+import com.ghostchu.btn.sparkle.service.RuleSubscriptionService.SelectableRuleset;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.enums.ParameterIn;
@@ -25,6 +27,7 @@ import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
@@ -51,6 +54,7 @@ public class UserApplicationApiController {
     private final IUserappService userappService;
     private final IUserappsHeartbeatService heartbeatService;
     private final com.ghostchu.btn.sparkle.service.UserApplicationBypassService bypassService;
+    private final RuleSubscriptionService ruleSubscriptionService;
 
     @GetMapping
     @Operation(summary = "List BTN applications",
@@ -94,6 +98,16 @@ public class UserApplicationApiController {
                         ))
                 ))
                 .toList();
+    }
+
+    @GetMapping("/rulesets")
+    @Operation(summary = "List selectable BTN rulesets",
+        description = "Lists all currently available dynamic, manual, and IP tag rulesets that can be included or excluded for a BTN application.")
+    @ApiResponse(responseCode = "200", description = "OK",
+        useReturnTypeSchema = true)
+    public List<SelectableRuleset> listRulesets(@AuthenticationPrincipal SparkleUserDetails userDetails) {
+        requirePrincipal(userDetails);
+        return ruleSubscriptionService.listSelectableRulesets();
     }
 
     @GetMapping("/{appId}/bypass-ips")
@@ -140,20 +154,70 @@ public class UserApplicationApiController {
             HttpServletRequest servletRequest
     ) {
         requirePrincipal(userDetails);
-        String comment = request == null ? null : request.comment();
-        if (comment == null || comment.isBlank()) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Application name is required");
-        }
-        comment = comment.trim();
-        if (comment.length() > 100) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Application name must not exceed 100 characters");
-        }
+        String comment = validateComment(request == null ? null : request.comment());
         var application = userappService.createUserAppForUser(
                 userDetails.getUserId(),
                 comment,
                 InetAddress.ofLiteral(servletRequest.getRemoteAddr())
         );
         return credentials(application);
+    }
+
+    @AuditWrite(module = APPLICATIONS, operation = UPDATE, target = Target.APPLICATION, targetVariable = "appId")
+    @PutMapping("/{appId}")
+    @Operation(summary = "Update a BTN application",
+        description = "Updates the display name and rule subscription settings for a BTN application owned by the current user.")
+    @ApiResponse(responseCode = "200", description = "OK",
+        useReturnTypeSchema = true)
+    @ApiResponse(responseCode = "400", description = "The application name or rule filter configuration is invalid.",
+            content = @Content(mediaType = "application/json", schema = @Schema(ref = "#/components/schemas/ApiError")))
+    @ApiResponse(responseCode = "403", description = "The application belongs to another account or the browser CSRF token is invalid.",
+            content = @Content(mediaType = "application/json", schema = @Schema(ref = "#/components/schemas/ApiError")))
+    @ApiResponse(responseCode = "404", description = "No BTN application has the supplied identifier.",
+            content = @Content(mediaType = "application/json", schema = @Schema(ref = "#/components/schemas/ApiError")))
+    public UserApplicationDto update(
+            @Parameter(name = "appId", in = ParameterIn.PATH,
+                description = "Public identifier of the BTN application.",
+                required = true,
+                schema = @Schema(type = "string"))
+            @PathVariable String appId,
+            @RequestBody UpdateUserApplicationRequest request,
+            @AuthenticationPrincipal SparkleUserDetails userDetails
+    ) throws UserApplicationNotFoundException, AccessDeniedException {
+        var application = requireOwnedApplication(appId, userDetails);
+        String comment = validateComment(request == null ? null : request.comment());
+        boolean useManagedRules = request == null || request.useManagedRules() == null || request.useManagedRules();
+        String mode;
+        try {
+            mode = RuleSubscriptionService.normalizeMode(request == null ? null : request.ruleFilterMode());
+        } catch (IllegalArgumentException exception) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, exception.getMessage());
+        }
+        List<String> selectedSets = RuleSubscriptionService.normalizeSelectedKeys(
+                request == null ? null : request.ruleFilterSets()
+        );
+        var updated = userappService.updateUserApplication(
+                application.getId(),
+                comment,
+                useManagedRules,
+                mode,
+                selectedSets
+        );
+        List<String> exemptIps = List.of();
+        if (Boolean.TRUE.equals(updated.getBtnBypass()) && !updated.isSuspended()) {
+            OffsetDateTime endAt = OffsetDateTime.now();
+            var heartbeats = heartbeatService.fetchHeartBeatsByUserAppIdsInTimeRange(
+                    List.of(updated.getId()),
+                    endAt.minusHours(1),
+                    endAt
+            );
+            LinkedHashSet<String> ips = new LinkedHashSet<>();
+            for (var heartbeat : heartbeats) {
+                ips.add(heartbeat.getIp().getHostAddress());
+            }
+            exemptIps = new ArrayList<>(ips);
+        }
+        return new UserApplicationDto(updated, exemptIps);
     }
 
     @AuditWrite(module = APPLICATIONS, operation = UPDATE, target = Target.APPLICATION, targetVariable = "appId")
@@ -219,6 +283,17 @@ public class UserApplicationApiController {
         userappService.deleteUserAppById(application.getId());
     }
 
+    private String validateComment(String rawComment) {
+        if (rawComment == null || rawComment.isBlank()) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Application name is required");
+        }
+        String trimmed = rawComment.trim();
+        if (trimmed.length() > 100) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Application name must not exceed 100 characters");
+        }
+        return trimmed;
+    }
+
     private com.ghostchu.btn.sparkle.entity.Userapp requireOwnedApplication(
             String appId,
             SparkleUserDetails userDetails
@@ -252,6 +327,19 @@ public class UserApplicationApiController {
             @Schema(description = "Application name, with surrounding whitespace removed.", minLength = 1,
                     maxLength = 100, requiredMode = Schema.RequiredMode.REQUIRED)
             String comment
+    ) {
+    }
+
+    public record UpdateUserApplicationRequest(
+            @Schema(description = "Application name, with surrounding whitespace removed.", minLength = 1,
+                    maxLength = 100, requiredMode = Schema.RequiredMode.REQUIRED)
+            String comment,
+            @Schema(description = "Whether to use the full BTN managed ruleset. Defaults to true.")
+            Boolean useManagedRules,
+            @Schema(description = "Filter mode when managed rules are disabled: BLACKLIST or WHITELIST. Defaults to BLACKLIST.")
+            String ruleFilterMode,
+            @Schema(description = "Ruleset keys selected in the blacklist or whitelist.")
+            List<String> ruleFilterSets
     ) {
     }
 }

@@ -11,7 +11,6 @@ import com.ghostchu.btn.sparkle.service.btnability.IPPermissiveListRuleProvider;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.jetbrains.annotations.NotNull;
-import org.springframework.aop.support.AopUtils;
 import org.springframework.stereotype.Service;
 
 import java.time.OffsetDateTime;
@@ -21,6 +20,8 @@ import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.StringJoiner;
+import java.util.TreeMap;
 
 @Service
 @Slf4j
@@ -39,7 +40,7 @@ public class RulePreviewService {
     private final IRuleService ruleService;
 
     public @NotNull RulePreviewResponse preview() {
-        List<RulePreviewSection> sections = new ArrayList<>(ipSections(false));
+        List<RulePreviewSection> sections = new ArrayList<>(previewIpSections());
 
         List<Rule> peerRules = ruleService.list(IRuleService.activeRules()
                 .in("type", PEER_RULE_TYPES)
@@ -63,6 +64,78 @@ public class RulePreviewService {
             ));
         }
         return new RulePreviewResponse(List.copyOf(sections), OffsetDateTime.now(ZoneOffset.UTC));
+    }
+
+    private List<RulePreviewSection> previewIpSections() {
+        return List.of(
+                new RulePreviewSection("ip_denylist", previewIpEntries(denyListProviders, "ip_denylist", "ip_tag", true)),
+                new RulePreviewSection("ip_allowlist", previewIpEntries(allowListProviders, "ip_allowlist", "ip_tag_allowlist", false)),
+                new RulePreviewSection("ip_permissivelist", previewIpEntries(permissiveListProviders, "ip_permissivelist", "ip_tag_permissivelist", true))
+        );
+    }
+
+    private List<RulePreviewEntry> previewIpEntries(
+            List<?> providers,
+            String manualType,
+            String tagType,
+            boolean includeManualRules
+    ) {
+        List<RulePreviewEntry> entries = new ArrayList<>();
+        // Combined manual summary entry (matches the aggregated manual output used by GitHub sync)
+        providers.stream()
+                .filter(provider -> "manual".equals(providerSource(provider)))
+                .findFirst()
+                .ifPresent(provider -> {
+                    RulePreviewEntry summary = providerEntry(provider, false);
+                    entries.add(new RulePreviewEntry("manual-summary", null, summary.content()));
+                });
+
+        // Dynamic analysis / GeoIP / BTN bypass providers
+        entries.addAll(providerEntries(
+                providers.stream().filter(provider -> !"manual".equals(providerSource(provider))).toList(),
+                false
+        ));
+
+        // Individual manual rules split by category
+        if (includeManualRules && ruleService != null) {
+            entries.addAll(groupedManualEntries(ruleService.getRulesByType(manualType)));
+        }
+
+        // Individual IP tag rules split by tag category
+        if (ruleService != null) {
+            ruleService.getRulesByType(tagType).stream()
+                    .sorted(Comparator.comparing(
+                            rule -> rule.getCategory() == null ? "" : rule.getCategory(),
+                            String.CASE_INSENSITIVE_ORDER
+                    ))
+                    .forEach(tag -> entries.add(new RulePreviewEntry(
+                            "ip_tag",
+                            tag.getCategory(),
+                            tag.getContent() == null ? "" : tag.getContent()
+                    )));
+        }
+        return List.copyOf(entries);
+    }
+
+    private List<RulePreviewEntry> groupedManualEntries(List<Rule> rules) {
+        if (rules == null || rules.isEmpty()) {
+            return List.of();
+        }
+        Map<String, StringJoiner> byCategory = new TreeMap<>(String.CASE_INSENSITIVE_ORDER);
+        for (Rule rule : rules) {
+            String category = rule.getCategory() == null ? "" : rule.getCategory();
+            StringJoiner joiner = byCategory.computeIfAbsent(category, ignored -> new StringJoiner("\n"));
+            if (rule.getContent() != null) {
+                rule.getContent().lines()
+                        .map(String::strip)
+                        .filter(line -> !line.isEmpty())
+                        .forEach(joiner::add);
+            }
+        }
+        List<RulePreviewEntry> result = new ArrayList<>(byCategory.size());
+        byCategory.forEach((category, joiner) ->
+                result.add(new RulePreviewEntry("manual", category, joiner.toString())));
+        return result;
     }
 
     List<RulePreviewSection> ipSections(boolean separateManualRules) {
@@ -122,51 +195,38 @@ public class RulePreviewService {
     private List<RulePreviewEntry> providerEntries(List<?> providers, boolean requireComplete) {
         return providers.stream()
                 .sorted(Comparator.comparing(this::providerSource))
-                .map(provider -> {
-                    try {
-                        String content;
-                        if (provider instanceof IPDenyListRuleProvider denyProvider) {
-                            content = denyProvider.getContent();
-                        } else if (provider instanceof IPAllowListRuleProvider allowProvider) {
-                            content = allowProvider.getContent();
-                        } else {
-                            content = ((IPPermissiveListRuleProvider) provider).getContent();
-                        }
-                        return new RulePreviewEntry(
-                                providerSource(provider),
-                                null,
-                                content == null ? "" : content
-                        );
-                    } catch (Exception exception) {
-                        if (requireComplete) {
-                            throw new IllegalStateException("Unable to load IP deny rules from "
-                                    + providerSource(provider));
-                        }
-                        log.warn("Unable to load rule preview provider {}: {}",
-                                providerSource(provider),
-                                exception.getMessage());
-                        return new RulePreviewEntry(providerSource(provider), null, "");
-                    }
-                })
+                .map(provider -> providerEntry(provider, requireComplete))
                 .toList();
     }
 
+    private RulePreviewEntry providerEntry(Object provider, boolean requireComplete) {
+        try {
+            String content;
+            if (provider instanceof IPDenyListRuleProvider denyProvider) {
+                content = denyProvider.getContent();
+            } else if (provider instanceof IPAllowListRuleProvider allowProvider) {
+                content = allowProvider.getContent();
+            } else {
+                content = ((IPPermissiveListRuleProvider) provider).getContent();
+            }
+            return new RulePreviewEntry(
+                    providerSource(provider),
+                    null,
+                    content == null ? "" : content
+            );
+        } catch (Exception exception) {
+            if (requireComplete) {
+                throw new IllegalStateException("Unable to load IP deny rules from "
+                        + providerSource(provider));
+            }
+            log.warn("Unable to load rule preview provider {}: {}",
+                    providerSource(provider),
+                    exception.getMessage());
+            return new RulePreviewEntry(providerSource(provider), null, "");
+        }
+    }
+
     String providerSource(Object provider) {
-        String simpleName = AopUtils.getTargetClass(provider).getSimpleName();
-        return switch (simpleName) {
-            case "RuleServiceImpl", "ManualIpAllowListRuleProvider", "ManualIpPermissiveListRuleProvider" -> "manual";
-            case "AnalyseRuleOverDownloadServiceImpl" -> "overdownload";
-            case "AnalyseRuleUnTrustVoteServiceImpl" -> "untrusted-vote";
-            case "AnalyseRuleConcurrentDownloadServiceImpl" -> "concurrent-download";
-            case "AnalyseMassDownloadServiceImpl" -> "mass-download-monitor";
-            case "AnalyseRandomIdentityServiceImpl" -> "random-identity";
-            case "AnalyseRain000IdentityServiceImpl" -> "rain000-identity";
-            case "AnalyseGopeedDevIdentityServiceImpl" -> "gopeeddev-identity";
-            case "AnalyseDatacenterHighRiskServiceImpl" -> "datacenter-high-risk";
-            case "GeoIpCityBlacklistService" -> "geoip-city-blacklist";
-            case "GeoIpPermissiveService" -> "geoip-permissive";
-            case "AnalyseBtnBypassServiceImpl" -> "btn-bypass";
-            default -> simpleName;
-        };
+        return RuleSubscriptionService.providerSource(provider);
     }
 }

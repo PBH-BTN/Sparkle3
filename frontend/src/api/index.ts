@@ -52,6 +52,7 @@ import type {
   RankingResponse,
   TrafficRank,
   RulePreviewResponse,
+  SelectableRuleset,
   SessionResponse,
   SubmissionRecord,
   SubmissionType,
@@ -61,6 +62,7 @@ import type {
   SwarmPeerInsightsResponse,
   BanPeerInsightsResponse,
   StatisticsSource,
+  UpdateUserApplicationPayload,
   UserApiToken,
   UserApplication,
   UserProfileResponse,
@@ -219,10 +221,16 @@ export const uiApi = {
     }),
   userAppBypassIps: (appId: string) => request<import('./types').ApplicationBypassIp[]>(`/api/ui/userapps/${encodeURIComponent(appId)}/bypass-ips`),
   userApps: () => request<UserApplication[]>('/api/ui/userapps'),
+  userAppRulesets: () => request<SelectableRuleset[]>('/api/ui/userapps/rulesets'),
   createUserApp: (comment: string) =>
     request<ApplicationCredentials>('/api/ui/userapps', {
       method: 'POST',
       body: JSON.stringify({ comment }),
+    }),
+  updateUserApp: (appId: string, body: UpdateUserApplicationPayload) =>
+    request<UserApplication>(`/api/ui/userapps/${encodeURIComponent(appId)}`, {
+      method: 'PUT',
+      body: JSON.stringify(body),
     }),
   resetUserAppSecret: (appId: string) =>
     request<ApplicationCredentials>(`/api/ui/userapps/${encodeURIComponent(appId)}/reset-secret`, {

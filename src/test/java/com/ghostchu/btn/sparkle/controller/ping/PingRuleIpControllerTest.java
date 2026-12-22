@@ -2,22 +2,32 @@ package com.ghostchu.btn.sparkle.controller.ping;
 
 import com.ghostchu.btn.sparkle.controller.ping.PingRuleIpController.IpDenyListBtnModule;
 import com.ghostchu.btn.sparkle.controller.ping.PingRuleIpController.IpPermissiveListBtnModule;
+import com.ghostchu.btn.sparkle.entity.Rule;
 import com.ghostchu.btn.sparkle.entity.Userapp;
+import com.ghostchu.btn.sparkle.service.IRuleService;
+import com.ghostchu.btn.sparkle.service.IUserappService;
 import com.ghostchu.btn.sparkle.service.btn.BtnRuntimeConfigService;
+import com.ghostchu.btn.sparkle.service.btnability.IPDenyListRuleProvider;
 import com.ghostchu.btn.sparkle.service.btnability.IPPermissiveListRuleProvider;
+import com.ghostchu.btn.sparkle.service.impl.RuleServiceImpl;
 import com.ghostchu.btn.sparkle.service.impl.UserappConfigServiceImpl;
 import com.ghostchu.btn.sparkle.service.points.PointAwardContext;
+import com.ghostchu.btn.sparkle.service.points.PointsService;
 import jakarta.servlet.http.HttpServletRequest;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.HttpStatus;
+import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.test.util.ReflectionTestUtils;
 
+import java.net.InetAddress;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
@@ -58,6 +68,78 @@ class PingRuleIpControllerTest {
 
         var disabledUnchanged = controller.ipPermissiveList(disabledVersion);
         assertEquals(HttpStatus.NO_CONTENT, disabledUnchanged.getStatusCode());
+    }
+
+    @Test
+    void filtersDenyListAccordingToUserApplicationBlacklistAndWhitelist() throws Exception {
+        PingRuleIpController controller = new PingRuleIpController();
+        BtnRuntimeConfigService configService = mock(BtnRuntimeConfigService.class);
+        when(configService.booleanValue("ruleIpDenylist", "powCaptcha")).thenReturn(false);
+
+        RuleServiceImpl manualProvider = new RuleServiceImpl() {
+            @Override
+            public List<Rule> getRulesByType(String type) {
+                if ("ip_denylist".equals(type)) {
+                    return List.of(
+                            new Rule().setCategory("aria2 刷流").setContent("49.79.241.0/24"),
+                            new Rule().setCategory("PCDN Filler (IP)").setContent("58.253.117.0/24")
+                    );
+                }
+                return List.of();
+            }
+        };
+        IPDenyListRuleProvider dynamicProvider = new IPDenyListRuleProvider() {
+            @Override
+            public String getVersion() {
+                return "dyn-v1";
+            }
+
+            @Override
+            public String getContent() {
+                return "203.0.113.0/24";
+            }
+        };
+
+        MockHttpServletRequest request = new MockHttpServletRequest();
+        request.addHeader("X-BTN-AppID", "app-1");
+        request.addHeader("X-BTN-AppSecret", "secret-1");
+
+        Userapp blacklistApp = new Userapp()
+                .setId(1L)
+                .setOwner(10L)
+                .setAppId("app-1")
+                .setUseManagedRules(false)
+                .setRuleFilterMode("BLACKLIST")
+                .setRuleFilterSets(List.of("ip_denylist:manual:aria2 刷流"));
+        IUserappService userappService = mock(IUserappService.class);
+        when(userappService.loginViaCredential(eq("app-1"), eq("secret-1"), any(), any(InetAddress.class), any()))
+                .thenReturn(blacklistApp);
+
+        ReflectionTestUtils.setField(controller, "configService", configService);
+        ReflectionTestUtils.setField(controller, "request", request);
+        ReflectionTestUtils.setField(controller, "userappService", userappService);
+        ReflectionTestUtils.setField(controller, "pointsService", mock(PointsService.class));
+        ReflectionTestUtils.setField(controller, "pointAwardContext", mock(PointAwardContext.class));
+        ReflectionTestUtils.setField(controller, "ruleService", (IRuleService) manualProvider);
+        ReflectionTestUtils.setField(controller, "ipDenyListRuleProviders", List.of(manualProvider, dynamicProvider));
+
+        var blacklistResp = controller.ipDenyList("");
+        String blacklistBody = String.valueOf(blacklistResp.getBody());
+        assertFalse(blacklistBody.contains("49.79.241.0/24"));
+        assertTrue(blacklistBody.contains("58.253.117.0/24"));
+        assertTrue(blacklistBody.contains("203.0.113.0/24"));
+
+        blacklistApp.setRuleFilterMode("WHITELIST")
+                .setRuleFilterSets(List.of("ip_denylist:manual:aria2 刷流"));
+        var whitelistResp = controller.ipDenyList("");
+        String whitelistBody = String.valueOf(whitelistResp.getBody());
+        assertTrue(whitelistBody.contains("49.79.241.0/24"));
+        assertFalse(whitelistBody.contains("58.253.117.0/24"));
+        assertFalse(whitelistBody.contains("203.0.113.0/24"));
+        assertNotEquals(
+                blacklistResp.getHeaders().getFirst("X-BTN-ContentVersion"),
+                whitelistResp.getHeaders().getFirst("X-BTN-ContentVersion")
+        );
     }
 
     @Test

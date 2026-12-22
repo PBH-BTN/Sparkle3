@@ -3,11 +3,13 @@ package com.ghostchu.btn.sparkle.service.impl;
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
+import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.ghostchu.btn.sparkle.constants.RedisKeyConstant;
 import com.ghostchu.btn.sparkle.entity.Userapp;
 import com.ghostchu.btn.sparkle.mapper.UserappMapper;
 import com.ghostchu.btn.sparkle.service.IUserappService;
+import com.ghostchu.btn.sparkle.service.RuleSubscriptionService;
 import com.ghostchu.btn.sparkle.service.VersionAlertService;
 import com.ghostchu.btn.sparkle.service.account.UserAccountDeletionService;
 import com.ghostchu.btn.sparkle.service.btn.BtnRuntimeConfigService;
@@ -127,6 +129,9 @@ public class UserappServiceImpl extends ServiceImpl<UserappMapper, Userapp> impl
                 newRegister.setCreatedAt(OffsetDateTime.now());
                 newRegister.setInstallationId(installationId);
                 newRegister.setBtnBypass(false);
+                newRegister.setUseManagedRules(true);
+                newRegister.setRuleFilterMode(RuleSubscriptionService.MODE_BLACKLIST);
+                newRegister.setRuleFilterSets(List.of());
                 if (baseMapper.insert(newRegister) <= 0)
                     throw new IllegalStateException("Failed to create userapp for user");
                 userApp = newRegister;
@@ -350,6 +355,7 @@ public class UserappServiceImpl extends ServiceImpl<UserappMapper, Userapp> impl
         static final CacheLookup NEGATIVE_HIT = new CacheLookup(true, null);
     }
 
+    @JsonIgnoreProperties(ignoreUnknown = true)
     record CachedUserapp(
             Long id,
             String appId,
@@ -365,7 +371,10 @@ public class UserappServiceImpl extends ServiceImpl<UserappMapper, Userapp> impl
             String createIp,
             OffsetDateTime lastSeenAt,
             String lastUserAgent,
-            Boolean btnBypass
+            Boolean btnBypass,
+            Boolean useManagedRules,
+            String ruleFilterMode,
+            List<String> ruleFilterSets
     ) {
         static CachedUserapp fromEntity(Userapp u) {
             return new CachedUserapp(
@@ -383,7 +392,10 @@ public class UserappServiceImpl extends ServiceImpl<UserappMapper, Userapp> impl
                     u.getCreateIp() != null ? u.getCreateIp().getHostAddress() : null,
                     u.getLastSeenAt(),
                     u.getLastUserAgent(),
-                    u.getBtnBypass()
+                    u.getBtnBypass(),
+                    u.getUseManagedRules(),
+                    u.getRuleFilterMode(),
+                    u.getRuleFilterSets() == null ? List.of() : List.copyOf(u.getRuleFilterSets())
             );
         }
 
@@ -403,7 +415,10 @@ public class UserappServiceImpl extends ServiceImpl<UserappMapper, Userapp> impl
                     .setCreateIp(createIp != null ? InetAddress.ofLiteral(createIp) : null)
                     .setLastSeenAt(lastSeenAt)
                     .setLastUserAgent(lastUserAgent)
-                    .setBtnBypass(btnBypass);
+                    .setBtnBypass(btnBypass)
+                    .setUseManagedRules(useManagedRules == null ? Boolean.TRUE : useManagedRules)
+                    .setRuleFilterMode(ruleFilterMode == null ? RuleSubscriptionService.MODE_BLACKLIST : ruleFilterMode)
+                    .setRuleFilterSets(ruleFilterSets == null ? List.of() : List.copyOf(ruleFilterSets));
         }
     }
 
@@ -437,6 +452,29 @@ public class UserappServiceImpl extends ServiceImpl<UserappMapper, Userapp> impl
     }
 
     @Override
+    public @NotNull Userapp updateUserApplication(
+            long id,
+            @NotNull String comment,
+            boolean useManagedRules,
+            @NotNull String ruleFilterMode,
+            @NotNull List<String> ruleFilterSets
+    ) {
+        Userapp userapp = baseMapper.selectById(id);
+        if (userapp == null) {
+            throw new IllegalStateException("Userapp for update not found");
+        }
+        userapp.setComment(comment);
+        userapp.setUseManagedRules(useManagedRules);
+        userapp.setRuleFilterMode(RuleSubscriptionService.normalizeMode(ruleFilterMode));
+        userapp.setRuleFilterSets(RuleSubscriptionService.normalizeSelectedKeys(ruleFilterSets));
+        if (baseMapper.updateById(userapp) <= 0) {
+            throw new IllegalStateException("Failed to update userapp");
+        }
+        evictAuthCacheById(id);
+        return userapp;
+    }
+
+    @Override
     public boolean deleteUserAppById(long id) {
         boolean deleted = baseMapper.deleteById(id) > 0;
         if (deleted) {
@@ -455,6 +493,9 @@ public class UserappServiceImpl extends ServiceImpl<UserappMapper, Userapp> impl
         userapp.setComment(comment);
         userapp.setCreateIp(creatorIp);
         userapp.setCreatedAt(OffsetDateTime.now());
+        userapp.setUseManagedRules(true);
+        userapp.setRuleFilterMode(RuleSubscriptionService.MODE_BLACKLIST);
+        userapp.setRuleFilterSets(List.of());
         if (baseMapper.insert(userapp) <= 0)
             throw new IllegalStateException("Failed to create userapp for user");
         return userapp;
