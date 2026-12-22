@@ -121,11 +121,12 @@ const transferData = computed(() => {
   const items = selectableRulesets.value.map((ruleset) => ({
     value: ruleset.key,
     label: formatRulesetLabel(ruleset),
+    disabled: false,
   }))
   const known = new Set(items.map((item) => item.value))
   for (const selectedKey of editForm.ruleFilterSets) {
     if (!known.has(selectedKey)) {
-      items.push({ value: selectedKey, label: selectedKey })
+      items.push({ value: selectedKey, label: selectedKey, disabled: false })
       known.add(selectedKey)
     }
   }
