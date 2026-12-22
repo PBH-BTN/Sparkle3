@@ -29,6 +29,7 @@ import com.ghostchu.btn.sparkle.mapper.UserappMapper;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import com.ghostchu.btn.sparkle.service.IUserappService;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
@@ -61,7 +62,7 @@ public class AccountDeletionFinalizer {
     private final AccountDeletionPendingRegistry pendingRegistry;
     private final OperationAuditTrail audit;
     @Autowired(required = false)
-    private IUserappService userappService;
+    private ObjectProvider<IUserappService> userappServiceProvider;
 
     @Transactional
     public boolean finalizeDeletion(long userId) {
@@ -118,6 +119,9 @@ public class AccountDeletionFinalizer {
                     .set(Userapp::getBannedAt, application.getBannedAt())
                     .set(Userapp::getBannedReason, application.getBannedReason())
                     .set(Userapp::getUnbanAt, null));
+            IUserappService userappService = userappServiceProvider != null
+                    ? userappServiceProvider.getIfAvailable()
+                    : null;
             if (userappService != null && application.getId() != null) {
                 userappService.evictAuthCacheById(application.getId());
             }
