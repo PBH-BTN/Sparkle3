@@ -31,11 +31,11 @@ public interface ISwarmTrackerService extends IService<SwarmTracker> {
 
     void syncSwarm(long userAppId, long userId, @NotNull List<BtnSwarm> swarms);
 
-    @NotNull IPage<SwarmTracker> fetchSwarmTrackersAfter(@NotNull OffsetDateTime afterTime, @Nullable String peerIp, @Nullable Long torrentId, @NotNull Page<SwarmTracker> page);
+    @NotNull IPage<SwarmTracker> fetchSwarmTrackersAfter(@NotNull OffsetDateTime afterTime, @Nullable String peerIp, @Nullable Long torrentId, @NotNull Page<SwarmTracker> page, boolean includePrivate);
 
-    PeerConcurrency countPeerConcurrency(@NotNull OffsetDateTime afterTime, @NotNull String peerIp);
+    PeerConcurrency countPeerConcurrency(@NotNull OffsetDateTime afterTime, @NotNull String peerIp, boolean includePrivate);
 
-    @Nullable PeerTrafficSummaryResultDto sumPeerIpTraffic(@NotNull OffsetDateTime afterTimestamp, @NotNull String peerIp);
+    @Nullable PeerTrafficSummaryResultDto sumPeerIpTraffic(@NotNull OffsetDateTime afterTimestamp, @NotNull String peerIp, boolean includePrivate);
 
     @NotNull IPage<SwarmTracker> querySwarmTracker(@NotNull SwarmTrackerQueryDto query,
                                                    @Nullable Long resolvedInfoHashId,

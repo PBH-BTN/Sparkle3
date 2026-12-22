@@ -1,5 +1,6 @@
 package com.ghostchu.btn.sparkle.service.export;
 
+import com.ghostchu.btn.sparkle.security.SwarmVisibility;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.ghostchu.btn.sparkle.controller.ui.banhistory.dto.BanHistoryQueryDto;
@@ -37,6 +38,9 @@ import java.util.stream.Stream;
 
 @Service
 public class ExportQueries {
+    @Autowired
+    private SwarmVisibility visibility;
+
     private static final List<String> BANS = List.of("populate_time", "torrent_id", "peer_ip", "peer_port",
             "peer_id", "peer_client_name", "peer_progress", "from_peer_traffic", "to_peer_traffic",
             "geo", "module_name", "rule", "description", "structured_data");
@@ -168,7 +172,7 @@ public class ExportQueries {
                     if (torrent == null) yield null;
                     torrentId = torrent.getId();
                 }
-                yield mapper.swarm(SwarmTrackerServiceImpl.buildQuery(q, torrentId)
+                yield mapper.swarm(SwarmTrackerServiceImpl.buildQuery(q, torrentId, visibility.allowsPrivate(job.userId()))
                         .orderByDesc("s.id"), limit);
             }
             case TRAFFIC -> traffic.exportDaily(job.userId(), limit);

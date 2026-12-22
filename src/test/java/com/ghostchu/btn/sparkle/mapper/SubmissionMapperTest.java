@@ -47,7 +47,12 @@ class SubmissionMapperTest {
             var empty = statement.getBoundSql(Map.of("type", types[i], "owner", 42L,
                     "applicationIds", java.util.List.of(), "start", OffsetDateTime.now(), "end", OffsetDateTime.now()));
             assertTrue(empty.getSql().contains("(NULL)"));
-            assertEquals(java.util.List.of("start", "end", "__frch_appId_0", "__frch_appId_1", "owner"), bound.getParameterMappings()
+            var bindings = new java.util.ArrayList<>(java.util.List.of("start", "end", "__frch_appId_0", "__frch_appId_1", "owner"));
+            if (types[i].equals("swarm")) {
+                bindings.addFirst("owner");
+                assertTrue(sql.contains("private_torrent IS TRUE"));
+            }
+            assertEquals(bindings, bound.getParameterMappings()
                     .stream().map(mapping -> mapping.getProperty()).toList());
         }
     }

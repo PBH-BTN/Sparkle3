@@ -46,7 +46,7 @@ public class IpQueryApiController {
 
     @GetMapping("/lookup")
     @Operation(summary = "Look up an address or CIDR",
-        description = "Returns statistics and classifications for the supplied IPv4 or IPv6 address or CIDR, together with the applicable comment policy.")
+        description = "Only administrators and moderators can see swarm data from private torrents. Returns statistics and classifications for the supplied IPv4 or IPv6 address or CIDR, together with the applicable comment policy.")
     @ApiResponse(responseCode = "200", description = "OK",
         useReturnTypeSchema = true)
     @ApiResponse(responseCode = "400", description = "The filter, address, or request content is invalid.",
@@ -59,7 +59,7 @@ public class IpQueryApiController {
             @RequestParam("query") String query
     )
             throws BusinessException {
-        return lookupService.lookup(query);
+        return lookupService.lookup(query, null);
     }
 
     @GetMapping("/comments")

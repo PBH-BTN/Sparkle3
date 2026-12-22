@@ -59,7 +59,8 @@
                     UNION ALL
                     SELECT last_time_seen AS event_time, peer_id
                     FROM swarm_tracker
-                    WHERE last_time_seen &gt;= #{startAt} AND last_time_seen &lt; #{endAt}
+                    WHERE NOT EXISTS (SELECT 1 FROM torrent t WHERE t.id = swarm_tracker.torrent_id AND t.private_torrent IS TRUE)
+                      AND last_time_seen &gt;= #{startAt} AND last_time_seen &lt; #{endAt}
                 ),
                 grouped AS (
                     SELECT COALESCE(NULLIF(peer_id, ''), 'Unknown') AS name, COUNT(*)::bigint AS value
@@ -153,7 +154,8 @@
                     UNION ALL
                     SELECT last_time_seen AS event_time, peer_client_name
                     FROM swarm_tracker
-                    WHERE last_time_seen &gt;= #{startAt} AND last_time_seen &lt; #{endAt}
+                    WHERE NOT EXISTS (SELECT 1 FROM torrent t WHERE t.id = swarm_tracker.torrent_id AND t.private_torrent IS TRUE)
+                      AND last_time_seen &gt;= #{startAt} AND last_time_seen &lt; #{endAt}
                 ),
                 grouped AS (
                     SELECT
@@ -321,7 +323,8 @@
                     UNION ALL
                     SELECT last_time_seen AS event_time, peer_geoip, peer_ip
                     FROM swarm_tracker
-                    WHERE last_time_seen &gt;= #{startAt} AND last_time_seen &lt; #{endAt}
+                    WHERE NOT EXISTS (SELECT 1 FROM torrent t WHERE t.id = swarm_tracker.torrent_id AND t.private_torrent IS TRUE)
+                      AND last_time_seen &gt;= #{startAt} AND last_time_seen &lt; #{endAt}
                 ),
                 grouped AS (
                     SELECT

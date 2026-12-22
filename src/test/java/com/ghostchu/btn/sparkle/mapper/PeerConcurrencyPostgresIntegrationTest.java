@@ -22,8 +22,9 @@ class PeerConcurrencyPostgresIntegrationTest {
             connection.setAutoCommit(false);
             try (var statement = connection.createStatement()) {
                 statement.execute("""
-                        CREATE TEMP TABLE swarm_tracker (peer_ip inet, last_time_seen timestamptz, peer_progress float8);
-                        INSERT INTO swarm_tracker VALUES
+                        CREATE TEMP TABLE torrent (id bigint, private_torrent boolean);
+                        CREATE TEMP TABLE swarm_tracker (peer_ip inet, last_time_seen timestamptz, peer_progress float8, torrent_id bigint DEFAULT 1);
+                        INSERT INTO swarm_tracker (peer_ip,last_time_seen,peer_progress) VALUES
                             ('192.0.2.1', '2026-02-01 00:00Z', 0.5),
                             ('192.0.2.1', '2026-02-01 12:00Z', 1.0),
                             ('192.0.2.2', '2026-02-01 12:00Z', 1.0),
@@ -42,9 +43,15 @@ class PeerConcurrencyPostgresIntegrationTest {
             try (var session = new SqlSessionFactoryBuilder().build(configuration).openSession(connection)) {
                 var mapper = session.getMapper(SwarmTrackerMapper.class);
                 var cutoff = OffsetDateTime.parse("2026-02-01T00:00:00Z");
-                assertEquals(new PeerConcurrency(3, 3), mapper.countPeerConcurrency(cutoff, "192.0.2.0/24"));
-                assertEquals(new PeerConcurrency(2, 1), mapper.countPeerConcurrency(cutoff, "192.0.2.1/32"));
-                assertEquals(new PeerConcurrency(0, 0), mapper.countPeerConcurrency(cutoff, "2001:db8::/32"));
+                assertEquals(new PeerConcurrency(3, 3), mapper.countPeerConcurrency(cutoff, "192.0.2.0/24", false));
+                assertEquals(new PeerConcurrency(2, 1), mapper.countPeerConcurrency(cutoff, "192.0.2.1/32", false));
+                assertEquals(new PeerConcurrency(0, 0), mapper.countPeerConcurrency(cutoff, "2001:db8::/32", false));
+                try (var insert = connection.createStatement()) {
+                    insert.execute("INSERT INTO torrent VALUES (1, true)");
+                }
+                session.clearCache();
+                assertEquals(new PeerConcurrency(0, 0), mapper.countPeerConcurrency(cutoff, "192.0.2.0/24", false));
+                assertEquals(new PeerConcurrency(3, 3), mapper.countPeerConcurrency(cutoff, "192.0.2.0/24", true));
             }
         }
     }

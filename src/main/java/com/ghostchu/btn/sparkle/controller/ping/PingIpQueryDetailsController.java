@@ -56,7 +56,7 @@ public class PingIpQueryDetailsController extends BasePingController {
 
     @Operation(
             summary = "Lookup",
-            description = "Returns the detailed IP lookup for an address or CIDR together with canComment. The publishing flag depends on "
+            description = "Private swarm data requires an active application owned by an administrator or moderator. Returns the detailed IP lookup for an address or CIDR together with canComment. The publishing flag depends on "
                     + "instance policy, application suspension, and owner eligibility. Send BTN application credentials. For automatic "
                     + "registration or login, when enabled, send the installation ID with the placeholder pair example-app-id and "
                     + "example-app-secret. Legacy credential placements are listed under security. When proof of work is enabled for "
@@ -187,7 +187,7 @@ public class PingIpQueryDetailsController extends BasePingController {
             throws
             BusinessException {
         Userapp app = authenticate("powCaptcha", false);
-        LookupResponse lookup = lookupService.lookup(query);
+        LookupResponse lookup = lookupService.lookup(query, app);
         return new Lookup(lookup, lookup.commentAccess().publishingEnabled() && !app.isSuspended() && eligible(app));
     }
 

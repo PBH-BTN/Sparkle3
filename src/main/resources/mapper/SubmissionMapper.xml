@@ -73,7 +73,12 @@
                        host(peer_ip) AS peer_ip, peer_port, peer_progress, NULL::double precision AS reporter_progress,
                        flags, peer_geoip, NULL::text AS rule, NULL::text AS description, NULL::jsonb AS structured_data,
                        first_time_seen, last_time_seen, user_progress
-                FROM swarm_tracker WHERE last_time_seen &gt;= #{start} AND last_time_seen &lt;= #{end}
+                FROM swarm_tracker
+                WHERE (EXISTS (SELECT 1 FROM "user" u WHERE u.id = #{owner}
+                               AND (u.banned_at IS NULL OR u.unban_at &lt;= CURRENT_TIMESTAMP)
+                               AND ('admin' = ANY(u.roles) OR 'moderator' = ANY(u.roles)))
+                       OR NOT EXISTS (SELECT 1 FROM torrent t WHERE t.id = swarm_tracker.torrent_id AND t.private_torrent IS TRUE))
+                  AND last_time_seen &gt;= #{start} AND last_time_seen &lt;= #{end}
                   AND userapps_id IN <include refid="applicationFilter"/>
             </otherwise>
         </choose>

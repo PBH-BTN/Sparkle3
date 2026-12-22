@@ -1,5 +1,6 @@
 package com.ghostchu.btn.sparkle.controller.ping;
 
+import com.ghostchu.btn.sparkle.entity.Userapp;
 import com.ghostchu.btn.sparkle.service.impl.QueryIpServiceImpl.IpQueryResult;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import com.ghostchu.btn.sparkle.exception.AccessDeniedException;
@@ -35,7 +36,7 @@ public class PingQueryIpController extends BasePingController {
 
     @Operation(
             summary = "Read BTN IP statistics",
-            description = "Returns the legacy BTN IP statistics for an address or CIDR. Results include recent ban, swarm, traffic, and "
+            description = "Private swarm data requires an active application owned by an administrator or moderator. Returns the legacy BTN IP statistics for an address or CIDR. Results include recent ban, swarm, traffic, and "
                     + "torrent aggregates, plus plain-text labels and details suitable for clients that localize labels. Send BTN "
                     + "application credentials. For automatic registration or login, when enabled, send the installation ID with the "
                     + "placeholder pair example-app-id and example-app-secret. Legacy credential placements are listed under security. "
@@ -116,13 +117,12 @@ public class PingQueryIpController extends BasePingController {
         if (configService.booleanValue("queryIp", "powCaptcha") && !validatePowCaptcha()) {
             throw new PowCaptchaFailureException();
         }
-        verifyUserApplicationForRead(true);
-        return ResponseEntity.ok(safeQuery(ip));
+        return ResponseEntity.ok(safeQuery(ip, verifyUserApplicationForRead(true)));
     }
 
     @Operation(
             summary = "Read BTN IP widget statistics",
-            description = "Returns the IP statistics consumed by the embedded BTN widget. This route uses the application credential without "
+            description = "Private swarm data requires an active application owned by an administrator or moderator. Returns the IP statistics consumed by the embedded BTN widget. This route uses the application credential without "
                     + "a proof-of-work challenge. Send BTN application credentials. For automatic registration or login, when enabled, "
                     + "send the installation ID with the placeholder pair example-app-id and example-app-secret. Legacy credential "
                     + "placements are listed under security.")
@@ -185,13 +185,12 @@ public class PingQueryIpController extends BasePingController {
             @RequestParam String ip
     )
             throws AccessDeniedException, UserApplicationNotFoundException {
-        verifyUserApplicationForRead(true);
-        return ResponseEntity.ok(safeQuery(ip));
+        return ResponseEntity.ok(safeQuery(ip, verifyUserApplicationForRead(true)));
     }
 
-    private QueryIpServiceImpl.IpQueryResult safeQuery(String ip) {
+    private QueryIpServiceImpl.IpQueryResult safeQuery(String ip, Userapp app) {
         try {
-            return queryIpService.queryIp(ip);
+            return queryIpService.queryIp(ip, app);
         } catch (IllegalArgumentException exception) {
             throw new ResponseStatusException(
                     HttpStatus.BAD_REQUEST,

@@ -1,5 +1,6 @@
 package com.ghostchu.btn.sparkle.service.ipquery;
 
+import com.ghostchu.btn.sparkle.entity.Userapp;
 import com.ghostchu.btn.sparkle.controller.ui.dto.IpQueryModels.CommentAccess;
 import com.ghostchu.btn.sparkle.controller.ui.dto.IpQueryModels.CommentScopeOption;
 import com.ghostchu.btn.sparkle.controller.ui.dto.IpQueryModels.GeoView;
@@ -27,7 +28,7 @@ public class IpQueryLookupService {
     private final AiModerationService moderationService;
     private final IpQueryCommentMapper commentMapper;
 
-    public LookupResponse lookup(String value) throws BusinessException {
+    public LookupResponse lookup(String value, Userapp app) throws BusinessException {
         IpScope scope = IpScope.parse(value);
         int commentPrefix = scope.defaultCommentPrefix();
         IpScope commentScope = scope.withCommentPrefix(commentPrefix);
@@ -65,7 +66,7 @@ public class IpQueryLookupService {
                 List.copyOf(commentScopes),
                 geoStart,
                 geoEnd,
-                queryIpService.queryIp(scope.canonicalCidr()),
+                queryIpService.queryIp(scope.canonicalCidr(), app),
                 access,
                 OffsetDateTime.now()
         );

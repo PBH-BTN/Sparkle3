@@ -40,10 +40,10 @@ public interface SwarmTrackerMapper extends BaseMapper<SwarmTracker> {
     void batchUpsert(List<SwarmTracker> swarms);
 
     PeerConcurrency countPeerConcurrency(@Param("afterTimestamp") OffsetDateTime afterTimestamp,
-                                         @Param("peerIp") String peerIp);
+                                         @Param("peerIp") String peerIp, @Param("includePrivate") boolean includePrivate);
 
     @NotNull
-    PeerTrafficSummaryResultDto sumPeerIpTraffic(@NotNull OffsetDateTime afterTimestamp, @NotNull String peerIp);
+    PeerTrafficSummaryResultDto sumPeerIpTraffic(@NotNull OffsetDateTime afterTimestamp, @NotNull String peerIp, @Param("includePrivate") boolean includePrivate);
 
     long countAll();
 

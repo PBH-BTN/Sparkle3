@@ -72,6 +72,7 @@ class PeerRecordSearchPostgresIntegrationTest {
         try (var session = openSession(SwarmTrackerMapper.class);
              var statement = session.getConnection().createStatement()) {
             statement.execute("""
+                    CREATE TEMP TABLE torrent (id bigint, private_torrent boolean);
                     CREATE TEMP TABLE swarm_tracker (
                         id bigint, torrent_id bigint, peer_ip inet, peer_port integer, peer_id varchar(20),
                         peer_client_name text, peer_progress double precision, user_progress double precision,
@@ -117,6 +118,7 @@ class PeerRecordSearchPostgresIntegrationTest {
         try (var session = openSessionWithXml(SwarmTrackerMapper.class, "mapper/SwarmTrackerMapper.xml");
              var statement = session.getConnection().createStatement()) {
             statement.execute("""
+                    CREATE TEMP TABLE torrent (id bigint, private_torrent boolean);
                     CREATE TEMP TABLE swarm_tracker (
                         id bigint PRIMARY KEY, userapps_id bigint, user_downloader varchar(255) NOT NULL,
                         torrent_id bigint NOT NULL, peer_ip inet NOT NULL, peer_port integer NOT NULL,
@@ -170,6 +172,11 @@ class PeerRecordSearchPostgresIntegrationTest {
                     """, SwarmTrackerQueryDto.class);
             var missingPage = service.querySwarmTracker(missing, null, new Page<>(1, 10));
             assertEquals(3L, missingPage.getTotal());
+            statement.execute("INSERT INTO torrent VALUES (7, true)");
+            session.clearCache();
+            var hidden = service.querySwarmTracker(xlQuery, null, new Page<>(1, 1));
+            assertEquals(0L, hidden.getTotal());
+            assertEquals(List.of(), hidden.getRecords());
             assertEquals(List.of(9L, 8L, 7L), missingPage.getRecords().stream().map(SwarmTracker::getId).toList());
         }
     }
@@ -195,8 +202,9 @@ class PeerRecordSearchPostgresIntegrationTest {
                         (3, '2026-02-05 00:00Z', '-qB3-', '{"as":null,"network":{"isp":""}}'),
                         (4, '2026-02-04 00:00Z', '-qB4-', NULL),
                         (5, '2026-02-03 00:00Z', '-UT5-', '{}');
+                    CREATE TEMP TABLE torrent (id bigint, private_torrent boolean);
                     CREATE TEMP TABLE swarm_tracker AS
-                        SELECT id, populate_time AS last_time_seen, peer_id, peer_geoip FROM ban_history;
+                        SELECT id, 7 AS torrent_id, populate_time AS last_time_seen, peer_id, peer_geoip FROM ban_history;
                     """);
             var bans = session.getMapper(BanHistoryMapper.class);
             var swarm = session.getMapper(SwarmTrackerMapper.class);

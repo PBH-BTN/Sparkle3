@@ -1,5 +1,7 @@
 package com.ghostchu.btn.sparkle.service.impl;
 
+import com.ghostchu.btn.sparkle.entity.Userapp;
+import com.ghostchu.btn.sparkle.security.SwarmVisibility;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import com.ghostchu.btn.sparkle.service.*;
@@ -27,6 +29,9 @@ import java.util.*;
 @Service
 public class QueryIpServiceImpl {
     @Autowired
+    private SwarmVisibility visibility;
+
+    @Autowired
     private IBanHistoryService banHistoryService;
     @Autowired
     private ISwarmTrackerService swarmTrackerService;
@@ -35,7 +40,8 @@ public class QueryIpServiceImpl {
     @Autowired
     private BtnRuntimeConfigService btnConfigService;
 
-    public @NotNull IpQueryResult queryIp(@NotNull String peerIp) {
+    public @NotNull IpQueryResult queryIp(@NotNull String peerIp, Userapp app) {
+        boolean includePrivate = app == null ? visibility.currentViewer() : visibility.applicationViewer(app);
         IpScope scope;
         try {
             scope = IpScope.parse(peerIp);
@@ -88,11 +94,11 @@ public class QueryIpServiceImpl {
                 OffsetDateTime.now().minus(swarmsCountingDuration, ChronoUnit.MILLIS),
                 peerIp,
                 null,
-                Page.of(1, 1000)
+                Page.of(1, 1000), includePrivate
         );
         var concurrency = swarmTrackerService.countPeerConcurrency(
                 OffsetDateTime.now().minus(concurrentDownloadWindow, ChronoUnit.MILLIS),
-                peerIp
+                peerIp, includePrivate
         );
         result.setSwarms(new IpQueryResult.IpQueryResultSwarms(
                 syncSwarmInterval,
@@ -105,7 +111,7 @@ public class QueryIpServiceImpl {
         long totalFromPeerTraffic = 0;
         var trafficMeasureSince = OffsetDateTime.now().minus(trafficMeasureDuration, ChronoUnit.MILLIS);
         var banHistoryTraffic = banHistoryService.sumPeerIpTraffic(trafficMeasureSince, peerIp);
-        var swarmTrackerTraffic = swarmTrackerService.sumPeerIpTraffic(trafficMeasureSince, peerIp);
+        var swarmTrackerTraffic = swarmTrackerService.sumPeerIpTraffic(trafficMeasureSince, peerIp, includePrivate);
         if (banHistoryTraffic != null) {
             totalToPeerTraffic += banHistoryTraffic.getSumToPeerTraffic();
             totalFromPeerTraffic += banHistoryTraffic.getSumFromPeerTraffic();
@@ -122,7 +128,7 @@ public class QueryIpServiceImpl {
                 (double) totalFromPeerTraffic / totalToPeerTraffic;
         result.setTraffic(new IpQueryResult.IpQueryTraffic(trafficMeasureDuration, totalToPeerTraffic, totalFromPeerTraffic, shareRatio));
         OffsetDateTime torrentsCountingSince = OffsetDateTime.now().minus(torrentsCountingDuration, ChronoUnit.MILLIS);
-        long torrentCount = banHistoryService.countPeerTorrents(torrentsCountingSince, peerIp);
+        long torrentCount = banHistoryService.countPeerTorrents(torrentsCountingSince, peerIp, includePrivate);
         result.setTorrents(new IpQueryResult.IpQueryTorrents(torrentsCountingDuration, torrentCount));
 
         var labels = labelService.labels(scope.network(),

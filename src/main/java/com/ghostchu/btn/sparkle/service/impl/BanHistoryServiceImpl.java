@@ -227,8 +227,8 @@ public class BanHistoryServiceImpl extends ServiceImpl<BanHistoryMapper, BanHist
     }
 
     @Override
-    public long countPeerTorrents(@NotNull OffsetDateTime afterTimestamp, @NotNull String peerIp) {
-        return this.baseMapper.countPeerTorrents(afterTimestamp, peerIp);
+    public long countPeerTorrents(@NotNull OffsetDateTime afterTimestamp, @NotNull String peerIp, boolean includePrivate) {
+        return this.baseMapper.countPeerTorrents(afterTimestamp, peerIp, includePrivate);
     }
 
     @Override

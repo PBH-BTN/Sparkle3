@@ -25,6 +25,7 @@
             FROM swarm_tracker
             WHERE peer_ip &lt;&lt;= #{peerIp}::inet
               AND last_time_seen >= #{afterTimestamp}
+          <if test="includePrivate != true">AND NOT EXISTS (SELECT 1 FROM torrent t WHERE t.id = swarm_tracker.torrent_id AND t.private_torrent IS TRUE)</if>
         ) AS torrents
     </select>
 <!--    <select id="estimateCountAll" resultType="long">-->

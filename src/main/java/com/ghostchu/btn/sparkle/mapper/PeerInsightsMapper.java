@@ -18,7 +18,8 @@ public interface PeerInsightsMapper {
                    COUNT(DISTINCT peer_ip) FILTER (WHERE family(peer_ip) = 6)
                        AS ipv6_peer_count
             FROM public.swarm_tracker
-            WHERE last_time_seen >= NOW() - INTERVAL '1 hour'
+            WHERE NOT EXISTS (SELECT 1 FROM torrent t WHERE t.id = swarm_tracker.torrent_id AND t.private_torrent IS TRUE)
+              AND last_time_seen >= NOW() - INTERVAL '1 hour'
               AND last_time_seen <= NOW()
             GROUP BY torrent_id
             ORDER BY peer_count DESC, torrent_id ASC
@@ -52,7 +53,8 @@ public interface PeerInsightsMapper {
             WITH top_torrents AS (
                 SELECT torrent_id, MAX(peer_count) AS max_peers
                 FROM public.swarm_hot_torrent_snapshot
-                WHERE captured_at >= NOW() - (#{days}::integer * INTERVAL '1 day')
+                WHERE NOT EXISTS (SELECT 1 FROM torrent t WHERE t.id = swarm_hot_torrent_snapshot.torrent_id AND t.private_torrent IS TRUE)
+                  AND captured_at >= NOW() - (#{days}::integer * INTERVAL '1 day')
                 GROUP BY torrent_id
                 ORDER BY max_peers DESC, torrent_id ASC
                 LIMIT 50

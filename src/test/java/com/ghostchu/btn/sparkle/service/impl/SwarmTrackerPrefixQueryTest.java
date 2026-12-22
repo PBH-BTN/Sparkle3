@@ -94,6 +94,7 @@ class SwarmTrackerPrefixQueryTest {
 
         QueryWrapper<SwarmTracker> filter = wrapperCaptor.getValue();
         assertThat(filter.getSqlSegment())
+                .contains("private_torrent IS TRUE")
                 .contains("peer_id ~>=~ #{ew.paramNameValuePairs.MPGENVAL1}")
                 .contains("peer_id ~<~ #{ew.paramNameValuePairs.MPGENVAL2}")
                 .doesNotContain("ORDER BY");

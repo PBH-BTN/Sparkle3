@@ -54,7 +54,7 @@ public class SwarmTrackerApiController {
     @AuditWrite(module = DATA, operation = IGNORE)
     @PostMapping("/query")
     @Operation(summary = "Search swarm observations",
-        description = "Searches reported observations by torrent, peer, traffic, progress and time filters. An unknown info hash yields an empty page. Without explicit filters the server skips counting, so total and pages are zero even when records are returned.")
+        description = "Only administrators and moderators can see swarm data from private torrents. Searches reported observations by torrent, peer, traffic, progress and time filters. An unknown info hash yields an empty page. Without explicit filters the server skips counting, so total and pages are zero even when records are returned.")
     @ApiResponse(responseCode = "200", description = "OK",
         useReturnTypeSchema = true)
     @ApiResponse(responseCode = "400", description = "Invalid IP address, GeoIP filter, port, torrent ID, byte count, progress, observation window or matching mode.",

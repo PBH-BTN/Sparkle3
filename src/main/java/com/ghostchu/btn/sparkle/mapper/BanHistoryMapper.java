@@ -23,7 +23,7 @@ public interface BanHistoryMapper extends BaseMapper<BanHistory> {
     @Nullable
     PeerTrafficSummaryResultDto sumPeerIpTraffic(@NotNull OffsetDateTime afterTimestamp, @NotNull String peerIp);
 
-    long countPeerTorrents(@Param("afterTimestamp") OffsetDateTime afterTimestamp, @Param("peerIp") String peerIp);
+    long countPeerTorrents(@Param("afterTimestamp") OffsetDateTime afterTimestamp, @Param("peerIp") String peerIp, @Param("includePrivate") boolean includePrivate);
 
     record NetworkCount(String network, int version, long bans, String geo, String sample) {}
 

@@ -1,5 +1,6 @@
 package com.ghostchu.btn.sparkle.service.impl;
 
+import com.ghostchu.btn.sparkle.security.SwarmVisibility;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.baomidou.mybatisplus.core.metadata.IPage;
@@ -76,6 +77,12 @@ import static com.ghostchu.btn.sparkle.service.impl.PeerRecordFilters.Text;
 @Service
 @Slf4j
 public class SwarmTrackerServiceImpl extends ServiceImpl<SwarmTrackerMapper, SwarmTracker> implements ISwarmTrackerService {
+    @Autowired
+    private SwarmVisibility visibility;
+
+    private static final String HIDE_PRIVATE =
+            "NOT EXISTS (SELECT 1 FROM torrent t WHERE t.id = torrent_id AND t.private_torrent IS TRUE)";
+
     @Autowired
     private CareerIngestionService careerIngestionService;
     @Autowired
@@ -380,8 +387,9 @@ public class SwarmTrackerServiceImpl extends ServiceImpl<SwarmTrackerMapper, Swa
 
 
     @Override
-    public @NotNull IPage<SwarmTracker> fetchSwarmTrackersAfter(@NotNull OffsetDateTime afterTime, @Nullable String peerIp, @Nullable Long torrentId, @NotNull Page<SwarmTracker> page) {
+    public @NotNull IPage<SwarmTracker> fetchSwarmTrackersAfter(@NotNull OffsetDateTime afterTime, @Nullable String peerIp, @Nullable Long torrentId, @NotNull Page<SwarmTracker> page, boolean includePrivate) {
         QueryWrapper<SwarmTracker> wrapper = new QueryWrapper<SwarmTracker>()
+                .apply(!includePrivate, HIDE_PRIVATE)
                 .eq(torrentId != null, "torrent_id", torrentId)
                 .ge("last_time_seen", afterTime)
                 .orderByDesc("last_time_seen");
@@ -398,13 +406,13 @@ public class SwarmTrackerServiceImpl extends ServiceImpl<SwarmTrackerMapper, Swa
     }
 
     @Override
-    public PeerConcurrency countPeerConcurrency(@NotNull OffsetDateTime afterTime, @NotNull String peerIp) {
-        return this.baseMapper.countPeerConcurrency(afterTime, peerIp);
+    public PeerConcurrency countPeerConcurrency(@NotNull OffsetDateTime afterTime, @NotNull String peerIp, boolean includePrivate) {
+        return this.baseMapper.countPeerConcurrency(afterTime, peerIp, includePrivate);
     }
 
     @Override
-    public @NotNull PeerTrafficSummaryResultDto sumPeerIpTraffic(@NotNull OffsetDateTime afterTimestamp, @NotNull String peerIp) {
-        return this.baseMapper.sumPeerIpTraffic(afterTimestamp, peerIp);
+    public @NotNull PeerTrafficSummaryResultDto sumPeerIpTraffic(@NotNull OffsetDateTime afterTimestamp, @NotNull String peerIp, boolean includePrivate) {
+        return this.baseMapper.sumPeerIpTraffic(afterTimestamp, peerIp, includePrivate);
     }
 
 //    @Scheduled(cron = "${sparkle.ping.sync-swarm.cleanup-cron}")
@@ -424,8 +432,9 @@ public class SwarmTrackerServiceImpl extends ServiceImpl<SwarmTrackerMapper, Swa
         if (usesPeerIdPrefixFilter(query)) {
             return querySwarmTrackerWithDeferredIds(query, resolvedInfoHashId, page);
         }
-        var wrapper = buildQuery(query, resolvedInfoHashId);
+        var wrapper = buildSortedQuery(query, resolvedInfoHashId);
         page.setSearchCount(!wrapper.isEmptyOfNormal());
+        wrapper.apply(visibility == null || !visibility.currentViewer(), HIDE_PRIVATE);
         if (query.getPeerIp() != null && !query.getPeerIp().isBlank()) {
             // PostgreSQL's network containment operator is unsupported by the count optimizer.
             page.setOptimizeCountSql(false);
@@ -437,6 +446,7 @@ public class SwarmTrackerServiceImpl extends ServiceImpl<SwarmTrackerMapper, Swa
                                                                  @Nullable Long resolvedInfoHashId,
                                                                  Page<SwarmTracker> page) {
         var filterWrapper = buildFilterWrapper(query, resolvedInfoHashId);
+        filterWrapper.apply(visibility == null || !visibility.currentViewer(), HIDE_PRIVATE);
         String sortColumn = resolveSortField(query);
         boolean descending = isDescending(query);
         long total = this.baseMapper.countByFilter(filterWrapper);
@@ -472,6 +482,15 @@ public class SwarmTrackerServiceImpl extends ServiceImpl<SwarmTrackerMapper, Swa
     }
 
     public static QueryWrapper<SwarmTracker> buildQuery(SwarmTrackerQueryDto query, Long resolvedInfoHashId) {
+        return buildQuery(query, resolvedInfoHashId, false);
+    }
+
+    public static QueryWrapper<SwarmTracker> buildQuery(SwarmTrackerQueryDto query, Long resolvedInfoHashId,
+                                                        boolean includePrivate) {
+        return buildSortedQuery(query, resolvedInfoHashId).apply(!includePrivate, HIDE_PRIVATE);
+    }
+
+    private static QueryWrapper<SwarmTracker> buildSortedQuery(SwarmTrackerQueryDto query, Long resolvedInfoHashId) {
         var wrapper = buildFilterWrapper(query, resolvedInfoHashId);
         String sort = resolveSortField(query);
         if (isDescending(query)) {
