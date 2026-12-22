@@ -2,7 +2,7 @@
 <!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
 <mapper namespace="com.ghostchu.btn.sparkle.mapper.IpTagMapper">
     <select id="lookup" resultType="com.ghostchu.btn.sparkle.mapper.IpTagMapper$Match">
-        SELECT DISTINCT q.address, t.name, t.color
+        SELECT DISTINCT q.address, t.name, t.color, COALESCE(NULLIF(t.icon, ''), c.icon) AS icon
         FROM unnest(string_to_array(#{addresses}, ',')) AS q(address)
         CROSS JOIN LATERAL (
             SELECT tag_id FROM ip_tag_members WHERE subnet >>= q.address::inet
@@ -12,8 +12,57 @@
             WHERE m.subnet >>= q.address::inet
         ) m
         JOIN ip_tags t ON t.id = m.tag_id
+        LEFT JOIN ip_tag_categories c ON c.id = t.category_id
         ORDER BY q.address, t.name, t.color
     </select>
+
+    <select id="list" resultType="com.ghostchu.btn.sparkle.controller.admin.dto.IpTagModels$TagInfo">
+        SELECT t.id, t.name, t.color, t.revision,
+               EXISTS (SELECT 1 FROM ip_tag_subscriptions WHERE tag_id = t.id) AS subscribed,
+               t.rule_count AS "ruleCount", t.updated_at AS "updatedAt",
+               t.category_id AS "categoryId", c.name AS "categoryName",
+               t.icon, COALESCE(NULLIF(t.icon, ''), c.icon) AS "effectiveIcon"
+        FROM ip_tags t
+        LEFT JOIN ip_tag_categories c ON c.id = t.category_id
+        <where>
+            <if test="categoryId != null and categoryId == 0">
+                t.category_id IS NULL
+            </if>
+            <if test="categoryId != null and categoryId &gt; 0">
+                t.category_id = #{categoryId}
+            </if>
+        </where>
+        ORDER BY t.name LIMIT 100 OFFSET #{offset}
+    </select>
+
+    <select id="count" resultType="long">
+        SELECT count(*) FROM ip_tags t
+        <where>
+            <if test="categoryId != null and categoryId == 0">
+                t.category_id IS NULL
+            </if>
+            <if test="categoryId != null and categoryId &gt; 0">
+                t.category_id = #{categoryId}
+            </if>
+        </where>
+    </select>
+
+    <update id="batchMove">
+        UPDATE ip_tags
+        SET category_id = #{categoryId}, revision = revision + 1
+        WHERE id IN
+        <foreach collection="ids" item="id" open="(" separator="," close=")">
+            #{id}
+        </foreach>
+    </update>
+
+    <delete id="batchDelete">
+        DELETE FROM ip_tags
+        WHERE id IN
+        <foreach collection="ids" item="id" open="(" separator="," close=")">
+            #{id}
+        </foreach>
+    </delete>
 
     <update id="updateStats">
         UPDATE ip_tags SET rule_count = (

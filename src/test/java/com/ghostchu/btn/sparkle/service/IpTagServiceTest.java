@@ -36,7 +36,7 @@ class IpTagServiceTest {
 
     @Test
     void refreshesOnlyTheRequestedTagAndPublishesOnEdit() throws IOException {
-        when(mapper.replace(5, "Test", "#123abc", 1)).thenReturn(1);
+        when(mapper.replace(5, "Test", "#123abc", null, null, 1)).thenReturn(1);
         when(mapper.subscribed(5)).thenReturn(true);
         service.save(5L, new TagEdit("Test", "#123abc", List.of(), 1L, null, null));
         verify(events).publishEvent(new IpTagService.RefreshRequested(5));
@@ -214,5 +214,33 @@ class IpTagServiceTest {
                 () -> service.save(1L, new TagEdit("A", "#123456", List.of(), 2L, null, null)));
         assertEquals(409, error.getStatusCode().value());
         verify(mapper, never()).clear(anyLong());
+    }
+
+    @Test
+    void createsAndUpdatesCategoryWithIconValidation() {
+        when(mapper.createCategory("ISP", "icon-cloud")).thenReturn(10L);
+        var created = service.createCategory(new com.ghostchu.btn.sparkle.controller.admin.dto.IpTagModels.TagCategoryEdit(" ISP ", " icon-cloud "));
+        assertEquals(10L, created.id());
+        assertEquals("ISP", created.name());
+        assertEquals("icon-cloud", created.icon());
+
+        assertThrows(ResponseStatusException.class,
+                () -> service.createCategory(new com.ghostchu.btn.sparkle.controller.admin.dto.IpTagModels.TagCategoryEdit("Bad", "invalid icon!")));
+    }
+
+    @Test
+    void batchMoveAndBatchDeleteValidateIdsAndCategory() {
+        when(mapper.categoryExists(3L)).thenReturn(true);
+        service.batchMove(new com.ghostchu.btn.sparkle.controller.admin.dto.IpTagModels.BatchMove(List.of(1L, 2L, 1L), 3L));
+        verify(mapper).batchMove(List.of(1L, 2L), 3L);
+
+        service.batchMove(new com.ghostchu.btn.sparkle.controller.admin.dto.IpTagModels.BatchMove(List.of(1L), 0L));
+        verify(mapper).batchMove(List.of(1L), null);
+
+        service.batchDelete(new com.ghostchu.btn.sparkle.controller.admin.dto.IpTagModels.BatchDelete(List.of(4L, 5L)));
+        verify(mapper).batchDelete(List.of(4L, 5L));
+
+        assertThrows(ResponseStatusException.class,
+                () -> service.batchDelete(new com.ghostchu.btn.sparkle.controller.admin.dto.IpTagModels.BatchDelete(List.of())));
     }
 }

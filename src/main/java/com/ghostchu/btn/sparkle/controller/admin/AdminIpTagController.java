@@ -27,8 +27,56 @@ public class AdminIpTagController {
     @GetMapping
     @Operation(summary = "List IP tags", description = "Returns 100 tags per page with rule counts, last update times and subscription status.")
     public TagList list(
-            @Parameter(description = "Page number starting at 1") @RequestParam(defaultValue = "1") int page) {
-        return service.list(page, refreshes.activeIds());
+            @Parameter(description = "Page number starting at 1") @RequestParam(defaultValue = "1") int page,
+            @Parameter(description = "Optional category filter: omit for all, 0 for uncategorized, or category ID") @RequestParam(required = false) Long categoryId) {
+        return service.list(page, categoryId, refreshes.activeIds());
+    }
+
+    @GetMapping("/categories")
+    @Operation(summary = "List IP tag categories", description = "Returns all IP tag categories with their tag counts.")
+    public java.util.List<TagCategory> listCategories() {
+        return service.listCategories();
+    }
+
+    @PostMapping("/categories")
+    @Operation(summary = "Create an IP tag category", description = "Creates a new category with an optional icon.")
+    @AuditWrite(module = CONFIGURATION, operation = CREATE, target = RULE)
+    public TagCategory createCategory(@RequestBody TagCategoryEdit request) {
+        return service.createCategory(request);
+    }
+
+    @PutMapping("/categories/{id}")
+    @Operation(summary = "Update an IP tag category", description = "Updates category name and icon.")
+    @ResponseStatus(org.springframework.http.HttpStatus.NO_CONTENT)
+    @AuditWrite(module = CONFIGURATION, operation = UPDATE, target = RULE, targetVariable = "id")
+    public void updateCategory(
+            @Parameter(description = "Category ID") @PathVariable long id,
+            @RequestBody TagCategoryEdit request) {
+        service.updateCategory(id, request);
+    }
+
+    @DeleteMapping("/categories/{id}")
+    @Operation(summary = "Delete an IP tag category", description = "Deletes a category and moves its tags to uncategorized.")
+    @ResponseStatus(org.springframework.http.HttpStatus.NO_CONTENT)
+    @AuditWrite(module = CONFIGURATION, operation = DELETE, target = RULE, targetVariable = "id")
+    public void deleteCategory(@Parameter(description = "Category ID") @PathVariable long id) {
+        service.deleteCategory(id);
+    }
+
+    @PostMapping("/batch/move")
+    @Operation(summary = "Batch move IP tags to a category", description = "Moves selected tags to the target category or uncategorized.")
+    @ResponseStatus(org.springframework.http.HttpStatus.NO_CONTENT)
+    @AuditWrite(module = CONFIGURATION, operation = UPDATE, target = RULE)
+    public void batchMove(@RequestBody BatchMove request) {
+        service.batchMove(request);
+    }
+
+    @PostMapping("/batch/delete")
+    @Operation(summary = "Batch delete IP tags", description = "Deletes selected tags and their members.")
+    @ResponseStatus(org.springframework.http.HttpStatus.NO_CONTENT)
+    @AuditWrite(module = CONFIGURATION, operation = DELETE, target = RULE)
+    public void batchDelete(@RequestBody BatchDelete request) {
+        service.batchDelete(request);
     }
 
     @GetMapping("/{id}")

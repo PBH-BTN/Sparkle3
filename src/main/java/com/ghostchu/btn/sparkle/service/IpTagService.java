@@ -19,6 +19,7 @@ import static org.springframework.http.HttpStatus.*;
 public class IpTagService {
     private static final Pattern PREFIX = Pattern.compile("0|[1-9][0-9]{0,2}");
     private static final Pattern COLOR = Pattern.compile("#[a-fA-F0-9]{6}");
+    private static final Pattern ICON = Pattern.compile("[a-zA-Z0-9_-]{1,64}");
     private final IpTagMapper mapper;
     private final IpTagCache cache;
     private final ApplicationEventPublisher events;
@@ -40,7 +41,7 @@ public class IpTagService {
         if (!missing.isEmpty()) {
             for (var match : mapper.lookup(String.join(",", missing))) {
                 result.computeIfAbsent(match.address(), ignored -> new ArrayList<>())
-                        .add(new IpTag(match.name(), match.color()));
+                        .add(new IpTag(match.name(), match.color(), match.icon()));
             }
             cache.write(missing, result);
         }
@@ -51,9 +52,14 @@ public class IpTagService {
     }
 
     public TagList list(int page, Set<Long> refreshing) {
+        return list(page, null, refreshing);
+    }
+
+    public TagList list(int page, Long categoryId, Set<Long> refreshing) {
         if (page < 1) throw new ResponseStatusException(BAD_REQUEST);
-        var tags = mapper.list((page - 1L) * 100);
-        return new TagList(tags, mapper.count(), tags.stream().map(TagInfo::id).filter(refreshing::contains).toList());
+        if (categoryId != null && categoryId < 0) throw new ResponseStatusException(BAD_REQUEST);
+        var tags = mapper.list((page - 1L) * 100, categoryId);
+        return new TagList(tags, mapper.count(categoryId), tags.stream().map(TagInfo::id).filter(refreshing::contains).toList());
     }
 
     @Transactional
@@ -67,22 +73,26 @@ public class IpTagService {
                         source.total(),
                         IpTagSubscriptions.isAsnSource(source.url()) ? "asn" : "url"))
                 .toList();
-        return new TagDetail(info.name(), info.color(), mapper.members(id), info.revision(), sources);
+        return new TagDetail(info.name(), info.color(), mapper.members(id), info.revision(), sources, info.categoryId(), info.icon());
     }
 
     @Transactional
     public void save(Long id, TagEdit edit) {
-        String name = Objects.toString(edit.name(), "").strip();
-        if (name.isEmpty() || name.length() > 64 || name.chars().anyMatch(Character::isISOControl)
-                || edit.color() == null || !COLOR.matcher(edit.color()).matches()) {
+        String name = normalizeName(edit.name());
+        String icon = normalizeIcon(edit.icon());
+        Long categoryId = normalizeCategoryId(edit.categoryId());
+        if (edit.color() == null || !COLOR.matcher(edit.color()).matches()) {
+            throw new ResponseStatusException(BAD_REQUEST);
+        }
+        if (categoryId != null && !mapper.categoryExists(categoryId)) {
             throw new ResponseStatusException(BAD_REQUEST);
         }
         var values = validate(edit.networks());
         try {
             if (id == null) {
-                id = mapper.create(name, edit.color());
+                id = mapper.create(name, edit.color(), categoryId, icon);
             } else {
-                if (edit.revision() == null || mapper.replace(id, name, edit.color(), edit.revision()) == 0) {
+                if (edit.revision() == null || mapper.replace(id, name, edit.color(), categoryId, icon, edit.revision()) == 0) {
                     throw new ResponseStatusException(CONFLICT);
                 }
                 mapper.clear(id);
@@ -159,5 +169,102 @@ public class IpTagService {
     @Transactional
     public void delete(long id, long revision) {
         if (mapper.delete(id, revision) == 0) throw new ResponseStatusException(CONFLICT);
+    }
+
+    public List<TagCategory> listCategories() {
+        return mapper.listCategories();
+    }
+
+    @Transactional
+    public TagCategory createCategory(TagCategoryEdit edit) {
+        if (edit == null) throw new ResponseStatusException(BAD_REQUEST);
+        String name = normalizeName(edit.name());
+        String icon = normalizeIcon(edit.icon());
+        try {
+            long id = mapper.createCategory(name, icon);
+            return new TagCategory(id, name, icon, 0);
+        } catch (org.springframework.dao.DuplicateKeyException duplicate) {
+            throw new ResponseStatusException(CONFLICT);
+        }
+    }
+
+    @Transactional
+    public void updateCategory(long id, TagCategoryEdit edit) {
+        if (edit == null) throw new ResponseStatusException(BAD_REQUEST);
+        String name = normalizeName(edit.name());
+        String icon = normalizeIcon(edit.icon());
+        try {
+            if (mapper.updateCategory(id, name, icon) == 0) {
+                throw new ResponseStatusException(NOT_FOUND);
+            }
+        } catch (org.springframework.dao.DuplicateKeyException duplicate) {
+            throw new ResponseStatusException(CONFLICT);
+        }
+    }
+
+    @Transactional
+    public void deleteCategory(long id) {
+        try {
+            if (mapper.deleteCategory(id) == 0) {
+                throw new ResponseStatusException(NOT_FOUND);
+            }
+        } catch (org.springframework.dao.DuplicateKeyException duplicate) {
+            throw new ResponseStatusException(CONFLICT);
+        }
+    }
+
+    @Transactional
+    public void batchMove(BatchMove request) {
+        if (request == null) throw new ResponseStatusException(BAD_REQUEST);
+        var ids = validateBatchIds(request.ids());
+        Long categoryId = normalizeCategoryId(request.categoryId());
+        if (categoryId != null && !mapper.categoryExists(categoryId)) {
+            throw new ResponseStatusException(BAD_REQUEST);
+        }
+        try {
+            mapper.batchMove(ids, categoryId);
+        } catch (org.springframework.dao.DuplicateKeyException duplicate) {
+            throw new ResponseStatusException(CONFLICT);
+        }
+    }
+
+    @Transactional
+    public void batchDelete(BatchDelete request) {
+        if (request == null) throw new ResponseStatusException(BAD_REQUEST);
+        var ids = validateBatchIds(request.ids());
+        mapper.batchDelete(ids);
+    }
+
+    private String normalizeName(String raw) {
+        String name = Objects.toString(raw, "").strip();
+        if (name.isEmpty() || name.length() > 64 || name.chars().anyMatch(Character::isISOControl)) {
+            throw new ResponseStatusException(BAD_REQUEST);
+        }
+        return name;
+    }
+
+    private String normalizeIcon(String raw) {
+        if (raw == null) return null;
+        String icon = raw.strip();
+        if (icon.isEmpty()) return null;
+        if (!ICON.matcher(icon).matches()) {
+            throw new ResponseStatusException(BAD_REQUEST);
+        }
+        return icon;
+    }
+
+    private Long normalizeCategoryId(Long categoryId) {
+        if (categoryId == null || categoryId == 0L) return null;
+        if (categoryId < 0L) throw new ResponseStatusException(BAD_REQUEST);
+        return categoryId;
+    }
+
+    private List<Long> validateBatchIds(List<Long> rawIds) {
+        if (rawIds == null || rawIds.isEmpty()) throw new ResponseStatusException(BAD_REQUEST);
+        var ids = rawIds.stream().filter(Objects::nonNull).distinct().toList();
+        if (ids.isEmpty() || ids.size() > 500 || ids.stream().anyMatch(id -> id <= 0)) {
+            throw new ResponseStatusException(BAD_REQUEST);
+        }
+        return ids;
     }
 }
