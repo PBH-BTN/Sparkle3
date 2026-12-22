@@ -204,8 +204,9 @@ public class UserappServiceImpl extends ServiceImpl<UserappMapper, Userapp> impl
         }
         List<UserappMapper.LastSeenUpdate> ordered = new ArrayList<>(snapshot.values());
         ordered.sort(Comparator.comparingLong(UserappMapper.LastSeenUpdate::id));
-        for (int i = 0; i < ordered.size(); i += LAST_SEEN_BATCH_SIZE) {
-            List<UserappMapper.LastSeenUpdate> chunk = ordered.subList(i, Math.min(i + LAST_SEEN_BATCH_SIZE, ordered.size()));
+        int batchSize = lastSeenBatchSize();
+        for (int i = 0; i < ordered.size(); i += batchSize) {
+            List<UserappMapper.LastSeenUpdate> chunk = ordered.subList(i, Math.min(i + batchSize, ordered.size()));
             try {
                 baseMapper.batchUpdateUserAppLastSeen(chunk);
             } catch (Exception e) {
@@ -281,8 +282,8 @@ public class UserappServiceImpl extends ServiceImpl<UserappMapper, Userapp> impl
             byte[] keyBytes = key.getBytes(StandardCharsets.UTF_8);
             byte[] valBytes = json.getBytes(StandardCharsets.UTF_8);
             byte[] indexBytes = indexKey.getBytes(StandardCharsets.UTF_8);
-            long ttlSec = AUTH_CACHE_TTL.toSeconds();
-            long indexTtlSec = AUTH_INDEX_TTL.toSeconds();
+            long ttlSec = authCacheTtlSeconds();
+            long indexTtlSec = ttlSec + 5L;
             stringStringRedisTemplate.executePipelined((RedisCallback<Object>) connection -> {
                 connection.stringCommands().setEx(keyBytes, ttlSec, valBytes);
                 connection.setCommands().sAdd(indexBytes, keyBytes);
@@ -298,11 +299,33 @@ public class UserappServiceImpl extends ServiceImpl<UserappMapper, Userapp> impl
         if (stringStringRedisTemplate == null) {
             return;
         }
+        long negTtlSec = authNegativeCacheTtlSeconds();
+        if (negTtlSec <= 0) {
+            return;
+        }
         try {
-            stringStringRedisTemplate.opsForValue().set(key, NEGATIVE_SENTINEL, AUTH_NEGATIVE_CACHE_TTL);
+            stringStringRedisTemplate.opsForValue().set(key, NEGATIVE_SENTINEL, Duration.ofSeconds(negTtlSec));
         } catch (Exception e) {
             log.debug("Failed to write negative userapp auth cache to Redis", e);
         }
+    }
+
+    private long authCacheTtlSeconds() {
+        if (btnConfigService == null) return AUTH_CACHE_TTL.toSeconds();
+        long v = btnConfigService.longValue("userappAuthCache", "userappAuthTtlSeconds");
+        return v > 0 ? v : AUTH_CACHE_TTL.toSeconds();
+    }
+
+    private long authNegativeCacheTtlSeconds() {
+        if (btnConfigService == null) return AUTH_NEGATIVE_CACHE_TTL.toSeconds();
+        long v = btnConfigService.longValue("userappAuthCache", "userappAuthNegativeTtlSeconds");
+        return v >= 0 ? v : AUTH_NEGATIVE_CACHE_TTL.toSeconds();
+    }
+
+    private int lastSeenBatchSize() {
+        if (btnConfigService == null) return LAST_SEEN_BATCH_SIZE;
+        long v = btnConfigService.longValue("userappAuthCache", "userappLastSeenBatchSize");
+        return v > 0 ? (int) Math.min(v, 5_000L) : LAST_SEEN_BATCH_SIZE;
     }
 
     private static String credentialCacheKey(String appId, String appSecret) {

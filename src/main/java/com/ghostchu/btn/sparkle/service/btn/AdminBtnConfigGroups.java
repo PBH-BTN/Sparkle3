@@ -25,7 +25,7 @@ public final class AdminBtnConfigGroups {
                 yield "reporting";
             }
             case "banReplaySuspension" -> "reporting-risk";
-            case "ruleIpDenylist", "ruleIpAllowlist", "ruleIpPermissivelist", "rulePeerIdentity" -> "rule-delivery";
+            case "ruleIpDenylist", "ruleIpAllowlist", "ruleIpPermissivelist", "rulePeerIdentity", "ruleSnapshotCache" -> "rule-delivery";
             case "queryIp", "queryIpStatistics" -> "query";
             case "rankingWeights" -> "ranking";
             case "userIpWarning" -> "reporting-risk";
@@ -36,7 +36,7 @@ public final class AdminBtnConfigGroups {
             case "banHistory" -> "maintenance";
             case "points" -> "points-timezone";
             case "versionAlert", "userContactEmail" -> "mail-identities";
-            case "userAvatar" -> "cache";
+            case "userAvatar", "torrentCache", "userappAuthCache", "clientDiscoveryCache" -> "cache";
             default -> throw new IllegalArgumentException("Unassigned admin configuration section");
         };
     }

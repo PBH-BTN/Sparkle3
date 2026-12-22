@@ -11,6 +11,7 @@ import com.ghostchu.btn.sparkle.mapper.ClientDiscoveryMapper;
 import com.ghostchu.btn.sparkle.service.AdminConfigService;
 import com.ghostchu.btn.sparkle.service.ClientFeatureService;
 import com.ghostchu.btn.sparkle.service.IClientDiscoveryService;
+import com.ghostchu.btn.sparkle.service.btn.BtnRuntimeConfigService;
 import com.ghostchu.btn.sparkle.util.HexUtil;
 import com.ghostchu.btn.sparkle.util.RedisBloomFilter;
 import com.google.common.hash.Hashing;
@@ -70,6 +71,8 @@ public class ClientDiscoveryServiceImpl extends ServiceImpl<ClientDiscoveryMappe
     @Autowired(required = false)
     @Qualifier("stringStringRedisTemplate")
     private RedisTemplate<String, String> stringStringRedisTemplate;
+    @Autowired(required = false)
+    private BtnRuntimeConfigService btnConfigService;
 
     @Override
     public int deleteUnknown(long operatorId) {
@@ -127,12 +130,18 @@ public class ClientDiscoveryServiceImpl extends ServiceImpl<ClientDiscoveryMappe
             return;
         }
 
-        List<String> hashStrings = deduped.keySet().stream().map(String::valueOf).toList();
-        Set<String> knownHashes = KNOWN_HASHES_FILTER.mightContainBatch(
-                stringStringRedisTemplate,
-                RedisKeyConstant.CLIENT_DISCOVERY_KNOWN_HASHES.getKey(),
-                hashStrings
-        );
+        boolean bloomEnabled = isBloomFilterEnabled();
+        Set<String> knownHashes;
+        if (bloomEnabled) {
+            List<String> hashStrings = deduped.keySet().stream().map(String::valueOf).toList();
+            knownHashes = KNOWN_HASHES_FILTER.mightContainBatch(
+                    stringStringRedisTemplate,
+                    RedisKeyConstant.CLIENT_DISCOVERY_KNOWN_HASHES.getKey(),
+                    hashStrings
+            );
+        } else {
+            knownHashes = Set.of();
+        }
         List<ClientDiscovery> clientDiscoveryList = new ArrayList<>(deduped.size());
         for (Map.Entry<Long, ClientDiscovery> entry : deduped.entrySet()) {
             if (!knownHashes.contains(String.valueOf(entry.getKey()))) {
@@ -151,15 +160,28 @@ public class ClientDiscoveryServiceImpl extends ServiceImpl<ClientDiscoveryMappe
                 careerIngestionService.featuresByApp(userAppId, discovered);
             }
         });
-        List<String> committedHashes = clientDiscoveryList.stream()
-                .map(row -> String.valueOf(row.getHash()))
-                .toList();
-        KNOWN_HASHES_FILTER.addBatch(
-                stringStringRedisTemplate,
-                RedisKeyConstant.CLIENT_DISCOVERY_KNOWN_HASHES.getKey(),
-                committedHashes,
-                KNOWN_HASHES_TTL
-        );
+        if (bloomEnabled) {
+            List<String> committedHashes = clientDiscoveryList.stream()
+                    .map(row -> String.valueOf(row.getHash()))
+                    .toList();
+            KNOWN_HASHES_FILTER.addBatch(
+                    stringStringRedisTemplate,
+                    RedisKeyConstant.CLIENT_DISCOVERY_KNOWN_HASHES.getKey(),
+                    committedHashes,
+                    Duration.ofSeconds(bloomFilterTtlSeconds())
+            );
+        }
+    }
+
+    private boolean isBloomFilterEnabled() {
+        return btnConfigService == null
+                || btnConfigService.booleanValue("clientDiscoveryCache", "clientDiscoveryBloomFilterEnabled");
+    }
+
+    private long bloomFilterTtlSeconds() {
+        if (btnConfigService == null) return KNOWN_HASHES_TTL.toSeconds();
+        long v = btnConfigService.longValue("clientDiscoveryCache", "clientDiscoveryBloomFilterTtlSeconds");
+        return v > 0 ? v : KNOWN_HASHES_TTL.toSeconds();
     }
 
     private void evictKnownHashesCache() {

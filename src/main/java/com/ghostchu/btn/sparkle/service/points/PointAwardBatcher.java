@@ -168,8 +168,9 @@ public class PointAwardBatcher {
 
         // 3. Commit in deterministic userId-ascending chunks; only set Redis bits AFTER DB commit succeeds
         submissions.sort(Comparator.comparingLong(s -> s.bucket().getUserId()));
-        for (int i = 0; i < submissions.size(); i += COMMIT_CHUNK_SIZE) {
-            List<FilteredSubmission> chunk = submissions.subList(i, Math.min(i + COMMIT_CHUNK_SIZE, submissions.size()));
+        int chunkSize = commitChunkSize();
+        for (int i = 0; i < submissions.size(); i += chunkSize) {
+            List<FilteredSubmission> chunk = submissions.subList(i, Math.min(i + chunkSize, submissions.size()));
             List<PointAwardBucket> buckets = chunk.stream().map(FilteredSubmission::bucket).toList();
             try {
                 pointsService.commitAll(buckets);
@@ -269,8 +270,8 @@ public class PointAwardBatcher {
             return;
         }
         String claimPrefix = RedisKeyConstant.POINTS_CLAIMED_DAY_PREFIX.getKey();
-        long claimTtlSec = CLAIMED_BITMAP_TTL.toSeconds();
-        long touchedTtlSec = TOUCHED_BITMAP_TTL.toSeconds();
+        long claimTtlSec = dailyClaimBitmapTtlSeconds();
+        long touchedTtlSec = appTouchBucketSeconds() + 30L;
         byte[] touchedKeyBytes = touchedBucketKey.getBytes(StandardCharsets.UTF_8);
 
         try {
@@ -295,9 +296,27 @@ public class PointAwardBatcher {
         }
     }
 
-    private static String currentTouchedBucketKey() {
+    private String currentTouchedBucketKey() {
         return RedisKeyConstant.POINTS_TOUCHED_APP_PREFIX.getKey()
-                + (Instant.now().getEpochSecond() / TOUCHED_BUCKET_SECONDS);
+                + (Instant.now().getEpochSecond() / appTouchBucketSeconds());
+    }
+
+    private int commitChunkSize() {
+        if (btnConfigService == null) return COMMIT_CHUNK_SIZE;
+        long v = btnConfigService.longValue("points", "batchCommitChunkSize");
+        return v > 0 ? (int) Math.min(v, 1_000L) : COMMIT_CHUNK_SIZE;
+    }
+
+    private long dailyClaimBitmapTtlSeconds() {
+        if (btnConfigService == null) return CLAIMED_BITMAP_TTL.toSeconds();
+        long hours = btnConfigService.longValue("points", "dailyClaimBitmapTtlHours");
+        return hours > 0 ? Duration.ofHours(hours).toSeconds() : CLAIMED_BITMAP_TTL.toSeconds();
+    }
+
+    private long appTouchBucketSeconds() {
+        if (btnConfigService == null) return TOUCHED_BUCKET_SECONDS;
+        long v = btnConfigService.longValue("points", "appTouchBucketSeconds");
+        return v > 0 ? v : TOUCHED_BUCKET_SECONDS;
     }
 
     private static boolean isBitmapEligible(@Nullable Long appId) {

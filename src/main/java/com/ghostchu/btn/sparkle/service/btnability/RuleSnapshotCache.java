@@ -1,6 +1,7 @@
 package com.ghostchu.btn.sparkle.service.btnability;
 
 import com.ghostchu.btn.sparkle.constants.RedisKeyConstant;
+import com.ghostchu.btn.sparkle.service.btn.BtnRuntimeConfigService;
 import lombok.extern.slf4j.Slf4j;
 import org.jetbrains.annotations.Nullable;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -32,6 +33,8 @@ public class RuleSnapshotCache {
 
     @Nullable
     private final RedisTemplate<String, String> stringStringRedisTemplate;
+    @Autowired(required = false)
+    private BtnRuntimeConfigService btnConfigService;
 
     @Autowired
     public RuleSnapshotCache(
@@ -42,7 +45,7 @@ public class RuleSnapshotCache {
     }
 
     public @Nullable String getVersion(RedisKeyConstant versionKey) {
-        if (stringStringRedisTemplate == null) {
+        if (stringStringRedisTemplate == null || snapshotTtlSeconds() <= 0) {
             return null;
         }
         try {
@@ -54,7 +57,7 @@ public class RuleSnapshotCache {
     }
 
     public @Nullable String getValue(RedisKeyConstant valueKey) {
-        if (stringStringRedisTemplate == null) {
+        if (stringStringRedisTemplate == null || snapshotTtlSeconds() <= 0) {
             return null;
         }
         try {
@@ -66,7 +69,7 @@ public class RuleSnapshotCache {
     }
 
     public @Nullable Snapshot getSnapshot(RedisKeyConstant versionKey, RedisKeyConstant valueKey) {
-        if (stringStringRedisTemplate == null) {
+        if (stringStringRedisTemplate == null || snapshotTtlSeconds() <= 0) {
             return null;
         }
         try {
@@ -87,7 +90,10 @@ public class RuleSnapshotCache {
         if (stringStringRedisTemplate == null || version == null || value == null) {
             return;
         }
-        long ttlSec = SNAPSHOT_TTL.toSeconds();
+        long ttlSec = snapshotTtlSeconds();
+        if (ttlSec <= 0) {
+            return;
+        }
         byte[] verKeyBytes = versionKey.getKey().getBytes(StandardCharsets.UTF_8);
         byte[] verValBytes = version.getBytes(StandardCharsets.UTF_8);
         byte[] valKeyBytes = valueKey.getKey().getBytes(StandardCharsets.UTF_8);
@@ -125,6 +131,12 @@ public class RuleSnapshotCache {
         } catch (Exception e) {
             log.debug("Failed to evict rule snapshots from Redis", e);
         }
+    }
+
+    private long snapshotTtlSeconds() {
+        if (btnConfigService == null) return SNAPSHOT_TTL.toSeconds();
+        long v = btnConfigService.longValue("ruleSnapshotCache", "ruleSnapshotTtlSeconds");
+        return v >= 0 ? v : SNAPSHOT_TTL.toSeconds();
     }
 
     public record Snapshot(String version, String value) {

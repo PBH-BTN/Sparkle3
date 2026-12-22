@@ -504,6 +504,9 @@ public final class BtnConfigCatalog {
                     "0 0 */2 * * *"
             ),
             Definition.timeZone("points", "timeZone", "Asia/Shanghai"),
+            Definition.integer("points", "batchCommitChunkSize", 100, 10, 1_000),
+            Definition.integer("points", "dailyClaimBitmapTtlHours", 48, 24, 168),
+            Definition.integer("points", "appTouchBucketSeconds", 120, 30, 3_600),
 
             Definition.email("versionAlert", "fromAddress", "sparkle@pbh-btn.com"),
             Definition.freeText("versionAlert", "fromName", "SparkleBTN 系统通知"),
@@ -519,7 +522,21 @@ public final class BtnConfigCatalog {
                     60_000,
                     31_536_000_000L
             ),
-            Definition.cron("userAvatar", "cleanupCron", "0 30 4 * * *")
+            Definition.cron("userAvatar", "cleanupCron", "0 30 4 * * *"),
+
+            Definition.integer("torrentCache", "torrentMetaTtlSeconds", 600, 30, 86_400),
+            Definition.bool("torrentCache", "torrentAdmitFilterEnabled", true),
+            Definition.integer("torrentCache", "torrentAdmitBucketSeconds", 300, 60, 3_600),
+            Definition.integer("torrentCache", "torrentAdmitTtlSeconds", 600, 60, 7_200),
+
+            Definition.integer("userappAuthCache", "userappAuthTtlSeconds", 60, 5, 3_600),
+            Definition.integer("userappAuthCache", "userappAuthNegativeTtlSeconds", 10, 0, 300),
+            Definition.integer("userappAuthCache", "userappLastSeenBatchSize", 500, 50, 5_000),
+
+            Definition.bool("clientDiscoveryCache", "clientDiscoveryBloomFilterEnabled", true),
+            Definition.integer("clientDiscoveryCache", "clientDiscoveryBloomFilterTtlSeconds", 86_400, 300, 604_800),
+
+            Definition.integer("ruleSnapshotCache", "ruleSnapshotTtlSeconds", 30, 0, 3_600)
     );
 
     private static final Map<String, Definition> BY_KEY;
@@ -580,6 +597,10 @@ public final class BtnConfigCatalog {
             case "versionAlert" -> "sparkle.version-alert";
             case "userContactEmail" -> "sparkle.user-contact-email";
             case "userAvatar" -> "sparkle.user-avatar";
+            case "torrentCache" -> "sparkle.cache.torrent";
+            case "userappAuthCache" -> "sparkle.cache.userapp-auth";
+            case "clientDiscoveryCache" -> "sparkle.cache.client-discovery";
+            case "ruleSnapshotCache" -> "sparkle.cache.rule-snapshot";
             default -> throw new IllegalArgumentException("Unknown BTN config section: " + section);
         };
         return prefix + "." + fieldToKey(field);

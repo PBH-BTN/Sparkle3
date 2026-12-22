@@ -6,6 +6,7 @@ import com.ghostchu.btn.sparkle.entity.Torrent;
 import com.ghostchu.btn.sparkle.mapper.TorrentMapper;
 import com.ghostchu.btn.sparkle.service.ITorrentService;
 import com.ghostchu.btn.sparkle.service.TorrentRegistration;
+import com.ghostchu.btn.sparkle.service.btn.BtnRuntimeConfigService;
 import com.ghostchu.btn.sparkle.util.RedisBloomFilter;
 import lombok.extern.slf4j.Slf4j;
 import org.jetbrains.annotations.NotNull;
@@ -50,6 +51,9 @@ public class TorrentServiceImpl extends ServiceImpl<TorrentMapper, Torrent> impl
     @Autowired
     @Qualifier("stringStringRedisTemplate")
     private RedisTemplate<String, String> stringStringRedisTemplate;
+
+    @Autowired(required = false)
+    private BtnRuntimeConfigService btnConfigService;
 
     @Override
     public @Nullable Torrent getTorrentByTorrentIdentifier(@NotNull String torrentIdentifier) {
@@ -196,19 +200,27 @@ public class TorrentServiceImpl extends ServiceImpl<TorrentMapper, Torrent> impl
         if (stringStringRedisTemplate == null || candidates.isEmpty()) {
             return;
         }
-        String admitKey = RedisKeyConstant.TORRENT_ADMIT_BF_PREFIX.getKey()
-                + (Instant.now().getEpochSecond() / ADMIT_BUCKET_SECONDS);
-        Set<String> admitted = ADMISSION_FILTER.checkAndAddBatch(
-                stringStringRedisTemplate,
-                admitKey,
-                candidates.keySet(),
-                ADMIT_BF_TTL
-        );
-        if (admitted.isEmpty()) {
-            return;
+        boolean admitEnabled = isAdmitFilterEnabled();
+        Set<String> admitted;
+        if (admitEnabled) {
+            long bucketSec = admitBucketSeconds();
+            Duration bfTtl = Duration.ofSeconds(admitTtlSeconds());
+            String admitKey = RedisKeyConstant.TORRENT_ADMIT_BF_PREFIX.getKey()
+                    + (Instant.now().getEpochSecond() / bucketSec);
+            admitted = ADMISSION_FILTER.checkAndAddBatch(
+                    stringStringRedisTemplate,
+                    admitKey,
+                    candidates.keySet(),
+                    bfTtl
+            );
+            if (admitted.isEmpty()) {
+                return;
+            }
+        } else {
+            admitted = candidates.keySet();
         }
         String prefix = RedisKeyConstant.TORRENT_META_PREFIX.getKey();
-        long ttlSeconds = REDIS_CACHE_TTL.toSeconds();
+        long ttlSeconds = metaTtlSeconds();
         try {
             stringStringRedisTemplate.executePipelined((RedisCallback<Object>) connection -> {
                 for (String identifier : admitted) {
@@ -225,6 +237,28 @@ public class TorrentServiceImpl extends ServiceImpl<TorrentMapper, Torrent> impl
         } catch (Exception e) {
             log.debug("Failed to write admitted torrent metadata to Redis", e);
         }
+    }
+
+    private long metaTtlSeconds() {
+        if (btnConfigService == null) return REDIS_CACHE_TTL.toSeconds();
+        long v = btnConfigService.longValue("torrentCache", "torrentMetaTtlSeconds");
+        return v > 0 ? v : REDIS_CACHE_TTL.toSeconds();
+    }
+
+    private boolean isAdmitFilterEnabled() {
+        return btnConfigService == null || btnConfigService.booleanValue("torrentCache", "torrentAdmitFilterEnabled");
+    }
+
+    private long admitBucketSeconds() {
+        if (btnConfigService == null) return ADMIT_BUCKET_SECONDS;
+        long v = btnConfigService.longValue("torrentCache", "torrentAdmitBucketSeconds");
+        return v > 0 ? v : ADMIT_BUCKET_SECONDS;
+    }
+
+    private long admitTtlSeconds() {
+        if (btnConfigService == null) return ADMIT_BF_TTL.toSeconds();
+        long v = btnConfigService.longValue("torrentCache", "torrentAdmitTtlSeconds");
+        return v > 0 ? v : ADMIT_BF_TTL.toSeconds();
     }
 
     private static TorrentSpec mergeSpec(TorrentSpec existing, TorrentSpec incoming) {
