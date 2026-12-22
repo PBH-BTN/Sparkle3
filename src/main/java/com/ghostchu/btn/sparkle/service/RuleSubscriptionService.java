@@ -5,6 +5,7 @@ import com.ghostchu.btn.sparkle.entity.Userapp;
 import com.ghostchu.btn.sparkle.service.btnability.IPAllowListRuleProvider;
 import com.ghostchu.btn.sparkle.service.btnability.IPDenyListRuleProvider;
 import com.ghostchu.btn.sparkle.service.btnability.IPPermissiveListRuleProvider;
+import com.ghostchu.btn.sparkle.service.impl.RuleServiceImpl;
 import io.swagger.v3.oas.annotations.media.Schema;
 import lombok.RequiredArgsConstructor;
 import org.jetbrains.annotations.NotNull;
@@ -43,7 +44,11 @@ public class RuleSubscriptionService {
     private final IRuleService ruleService;
 
     public static String providerSource(Object provider) {
-        String simpleName = AopUtils.getTargetClass(provider).getSimpleName();
+        Class<?> targetClass = AopUtils.getTargetClass(provider);
+        if (RuleServiceImpl.class.isAssignableFrom(targetClass)) {
+            return "manual";
+        }
+        String simpleName = targetClass.getSimpleName();
         return switch (simpleName) {
             case "RuleServiceImpl", "ManualIpAllowListRuleProvider", "ManualIpPermissiveListRuleProvider" -> "manual";
             case "AnalyseRuleOverDownloadServiceImpl" -> "overdownload";

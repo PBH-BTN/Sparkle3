@@ -181,6 +181,18 @@ public class UserApplicationApiController {
                 required = true,
                 schema = @Schema(type = "string"))
             @PathVariable String appId,
+            @io.swagger.v3.oas.annotations.parameters.RequestBody(required = true,
+                content = @Content(mediaType = "application/json", schema = @Schema(implementation = UpdateUserApplicationRequest.class),
+                    examples = {
+                        @ExampleObject(name = "request", value = """
+                        {
+                          "comment": "Home BTN client",
+                          "useManagedRules": false,
+                          "ruleFilterMode": "BLACKLIST",
+                          "ruleFilterSets": ["ip_denylist:manual:aria2"]
+                        }
+                        """)
+                    }))
             @RequestBody UpdateUserApplicationRequest request,
             @AuthenticationPrincipal SparkleUserDetails userDetails
     ) throws UserApplicationNotFoundException, AccessDeniedException {

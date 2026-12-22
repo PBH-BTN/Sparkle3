@@ -1,5 +1,6 @@
 package com.ghostchu.btn.sparkle.service;
 
+import com.baomidou.mybatisplus.core.conditions.Wrapper;
 import com.ghostchu.btn.sparkle.entity.Rule;
 import com.ghostchu.btn.sparkle.service.btnability.IPDenyListRuleProvider;
 import com.ghostchu.btn.sparkle.service.impl.RuleServiceImpl;
@@ -89,7 +90,7 @@ class RulePreviewServiceTest {
         when(manualProvider.getRulesByType("ip_tag_allowlist")).thenReturn(List.of());
         when(manualProvider.getRulesByType("ip_permissivelist")).thenReturn(List.of());
         when(manualProvider.getRulesByType("ip_tag_permissivelist")).thenReturn(List.of());
-        when(manualProvider.list(any())).thenReturn(List.of());
+        when(manualProvider.list(any(Wrapper.class))).thenReturn(List.of());
 
         RulePreviewService service = new RulePreviewService(
                 List.of(manualProvider),
