@@ -1,6 +1,7 @@
 package com.ghostchu.btn.sparkle.controller.admin;
 
 import com.ghostchu.btn.sparkle.controller.admin.dto.HeartbeatLookupModels.ApplicationMatch;
+import com.ghostchu.btn.sparkle.controller.admin.dto.HeartbeatLookupModels.IpMatch;
 import com.ghostchu.btn.sparkle.controller.handler.GlobalExceptionHandler;
 import com.ghostchu.btn.sparkle.entity.User;
 import com.ghostchu.btn.sparkle.mapper.UserAppsHeartbeatMapper;
@@ -26,6 +27,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 class AdminHeartbeatLookupControllerTest {
     private static final String PATH = "/api/admin/heartbeat-lookup";
+    private static final String IPS_PATH = "/api/admin/heartbeat-lookup/ips";
     private final UserAppsHeartbeatMapper mapper = mock(UserAppsHeartbeatMapper.class);
     private final IUserService users = mock(IUserService.class);
     private final MockMvc mvc = MockMvcBuilders.standaloneSetup(
@@ -95,6 +97,51 @@ class AdminHeartbeatLookupControllerTest {
     void checksCurrentRoleBeforeQuerying(String role) throws Exception {
         signIn("admin", role);
         mvc.perform(get(PATH).param("ip", "192.0.2.1")).andExpect(status().isForbidden());
+        mvc.perform(get(IPS_PATH).param("appId", "btn-app")).andExpect(status().isForbidden());
+        verifyNoInteractions(mapper);
+    }
+
+    @Test
+    void administratorCanLookUpIpsByAppIdWithBoundedPagination() throws Exception {
+        signIn("admin", "admin");
+        when(mapper.countMatchingIps("btn-app")).thenReturn(101L);
+        when(mapper.selectMatchingIps("btn-app", 100, 100)).thenReturn(List.of(
+                new IpMatch("192.0.2.1", "btn-app", "App comment", "9007199254740993", "Owner nickname",
+                        OffsetDateTime.parse("2026-02-01T10:00Z"),
+                        OffsetDateTime.parse("2026-02-01T11:00Z"))
+        ));
+
+        mvc.perform(get(IPS_PATH).param("appId", " btn-app ").param("page", "2").param("size", "500"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.records[0].ip").value("192.0.2.1"))
+                .andExpect(jsonPath("$.records[0].appId").value("btn-app"))
+                .andExpect(jsonPath("$.records[0].ownerId").value("9007199254740993"))
+                .andExpect(jsonPath("$.records[0].ownerNickname").value("Owner nickname"))
+                .andExpect(jsonPath("$.records[0].firstSeenAt").exists())
+                .andExpect(jsonPath("$.records[0].lastSeenAt").exists())
+                .andExpect(jsonPath("$.current").value(2))
+                .andExpect(jsonPath("$.size").value(100))
+                .andExpect(jsonPath("$.total").value(101))
+                .andExpect(jsonPath("$.pages").value(2));
+    }
+
+    @Test
+    void handlesEmptyIpResultsForAppId() throws Exception {
+        signIn("admin", "admin");
+        mvc.perform(get(IPS_PATH).param("appId", "missing-app"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.records").isEmpty())
+                .andExpect(jsonPath("$.total").value(0));
+        verify(mapper).countMatchingIps("missing-app");
+        verifyNoMoreInteractions(mapper);
+    }
+
+    @Test
+    void rejectsBlankOrMissingAppId() throws Exception {
+        signIn("admin", "admin");
+        mvc.perform(get(IPS_PATH)).andExpect(status().isBadRequest());
+        mvc.perform(get(IPS_PATH).param("appId", "   ")).andExpect(status().isBadRequest());
+        mvc.perform(get(IPS_PATH).param("appId", "a".repeat(129))).andExpect(status().isBadRequest());
         verifyNoInteractions(mapper);
     }
 

@@ -97,6 +97,27 @@
         LIMIT #{limit} OFFSET #{offset}
     </select>
 
+    <sql id="matchingApplicationHeartbeats">
+        FROM userapps_heartbeat h
+        JOIN userapp a ON a.id = h.userapp_id
+        JOIN "user" u ON u.id = a.owner
+        WHERE a.app_id = #{appId}
+    </sql>
+
+    <select id="countMatchingIps" resultType="long">
+        SELECT COUNT(*)
+        <include refid="matchingApplicationHeartbeats"/>
+    </select>
+
+    <select id="selectMatchingIps"
+            resultType="com.ghostchu.btn.sparkle.controller.admin.dto.HeartbeatLookupModels$IpMatch">
+        SELECT host(h.ip) AS ip, a.app_id, a.comment AS app_comment, u.id::text AS owner_id,
+               u.nickname AS owner_nickname, h.first_seen_at, h.last_seen_at
+        <include refid="matchingApplicationHeartbeats"/>
+        ORDER BY h.last_seen_at DESC, h.ip ASC
+        LIMIT #{limit} OFFSET #{offset}
+    </select>
+
     <resultMap id="ActiveHeartbeatResultMap" type="com.ghostchu.btn.sparkle.entity.UserappsHeartbeat">
         <id property="id" column="id"/>
         <result property="userappId" column="userapp_id"/>

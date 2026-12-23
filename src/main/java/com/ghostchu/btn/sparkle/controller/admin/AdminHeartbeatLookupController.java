@@ -2,6 +2,7 @@ package com.ghostchu.btn.sparkle.controller.admin;
 
 import com.ghostchu.btn.sparkle.controller.admin.dto.AdminModels.PageResult;
 import com.ghostchu.btn.sparkle.controller.admin.dto.HeartbeatLookupModels.ApplicationMatch;
+import com.ghostchu.btn.sparkle.controller.admin.dto.HeartbeatLookupModels.IpMatch;
 import com.ghostchu.btn.sparkle.exception.BusinessException;
 import com.ghostchu.btn.sparkle.service.AdminHeartbeatLookupService;
 import com.ghostchu.btn.sparkle.wrapper.StdResp;
@@ -47,8 +48,27 @@ public class AdminHeartbeatLookupController {
         return service.lookup(ip, page, size);
     }
 
+    @Operation(summary = "Find heartbeat IPs by BTN application",
+            description = "Finds retained heartbeat IP addresses associated with a BTN application ID.")
+    @ApiResponse(responseCode = "200", description = "Page of matching heartbeat IP addresses, most recent heartbeat first.",
+            useReturnTypeSchema = true)
+    @ApiResponse(responseCode = "400", description = "The application ID or pagination parameters are invalid.",
+            content = @Content(mediaType = "application/json",
+                    schema = @Schema(ref = "#/components/schemas/ApiError")))
+    @GetMapping("/ips")
+    public PageResult<IpMatch> lookupIps(
+            @Parameter(description = "Public BTN application ID.", example = "btn-app-id")
+            @RequestParam String appId,
+            @Parameter(description = "One-based page number.")
+            @RequestParam(defaultValue = "1") int page,
+            @Parameter(description = "Requested page size, clamped to 1–100.")
+            @RequestParam(defaultValue = "20") int size
+    ) throws BusinessException {
+        return service.lookupIps(appId, page, size);
+    }
+
     @ExceptionHandler({MissingServletRequestParameterException.class, MethodArgumentTypeMismatchException.class})
     ResponseEntity<StdResp<Void>> invalidParameters() {
-        return ResponseEntity.badRequest().body(new StdResp<>(false, "Check the IP address or CIDR and pagination", null));
+        return ResponseEntity.badRequest().body(new StdResp<>(false, "Check the query and pagination parameters", null));
     }
 }

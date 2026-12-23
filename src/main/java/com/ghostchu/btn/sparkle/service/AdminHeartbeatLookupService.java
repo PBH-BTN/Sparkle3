@@ -2,6 +2,7 @@ package com.ghostchu.btn.sparkle.service;
 
 import com.ghostchu.btn.sparkle.controller.admin.dto.AdminModels.PageResult;
 import com.ghostchu.btn.sparkle.controller.admin.dto.HeartbeatLookupModels.ApplicationMatch;
+import com.ghostchu.btn.sparkle.controller.admin.dto.HeartbeatLookupModels.IpMatch;
 import com.ghostchu.btn.sparkle.exception.BusinessException;
 import com.ghostchu.btn.sparkle.mapper.UserAppsHeartbeatMapper;
 import com.google.common.net.InetAddresses;
@@ -30,6 +31,25 @@ public class AdminHeartbeatLookupService {
         long total = mapper.countMatchingApplications(scope);
         List<ApplicationMatch> records = offset < total ? mapper.selectMatchingApplications(scope, offset, limit) : List.of();
         return new PageResult<>(records, current, limit, total, Math.ceilDiv(total, limit));
+    }
+
+    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
+    public PageResult<IpMatch> lookupIps(String appId, int page, int size) throws BusinessException {
+        String normalizedAppId = parseAppId(appId);
+        int current = Math.max(1, page);
+        int limit = Math.clamp(size, 1, 100);
+        long offset = (current - 1L) * limit;
+        long total = mapper.countMatchingIps(normalizedAppId);
+        List<IpMatch> records = offset < total ? mapper.selectMatchingIps(normalizedAppId, offset, limit) : List.of();
+        return new PageResult<>(records, current, limit, total, Math.ceilDiv(total, limit));
+    }
+
+    private static String parseAppId(String input) throws BusinessException {
+        String value = input == null ? "" : input.strip();
+        if (value.isEmpty() || value.length() > 128) {
+            throw new BusinessException(HttpStatus.BAD_REQUEST, "Enter a valid application ID");
+        }
+        return value;
     }
 
     private static String parseScope(String input) throws BusinessException {

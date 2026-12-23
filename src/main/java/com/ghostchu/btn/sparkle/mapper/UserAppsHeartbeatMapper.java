@@ -2,6 +2,7 @@ package com.ghostchu.btn.sparkle.mapper;
 
 import com.baomidou.mybatisplus.core.mapper.BaseMapper;
 import com.ghostchu.btn.sparkle.controller.admin.dto.HeartbeatLookupModels.ApplicationMatch;
+import com.ghostchu.btn.sparkle.controller.admin.dto.HeartbeatLookupModels.IpMatch;
 import com.ghostchu.btn.sparkle.entity.User;
 import com.ghostchu.btn.sparkle.entity.UserappsHeartbeat;
 import org.apache.ibatis.annotations.Param;
@@ -35,6 +36,11 @@ public interface UserAppsHeartbeatMapper extends BaseMapper<UserappsHeartbeat> {
 
     List<ApplicationMatch> selectMatchingApplications(@Param("scope") String scope, @Param("offset") long offset,
                                                        @Param("limit") int limit);
+
+    long countMatchingIps(@Param("appId") String appId);
+
+    List<IpMatch> selectMatchingIps(@Param("appId") String appId, @Param("offset") long offset,
+                                    @Param("limit") int limit);
 
     List<UserappsHeartbeat> selectActiveHeartbeatsBatch(
             @Param("startAt") OffsetDateTime startAt,

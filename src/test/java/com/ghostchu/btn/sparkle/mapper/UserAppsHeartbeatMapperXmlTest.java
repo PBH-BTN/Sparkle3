@@ -191,6 +191,41 @@ class UserAppsHeartbeatMapperXmlTest {
 
     @Test
     @EnabledIfEnvironmentVariable(named = "SPARKLE_FLYWAY_TEST_URL", matches = ".*/[^/?]*test[^/?]*(\\?.*)?")
+    void pagesMatchingIpsByApplicationIdOrderedByLatestHeartbeat() throws Exception {
+        try (var connection = DriverManager.getConnection(System.getenv("SPARKLE_FLYWAY_TEST_URL"),
+                System.getenv("SPARKLE_FLYWAY_TEST_USER"), System.getenv("SPARKLE_FLYWAY_TEST_PASSWORD"))) {
+            connection.setAutoCommit(false);
+            try (var statement = connection.createStatement()) {
+                statement.execute("""
+                        CREATE TEMP TABLE userapps_heartbeat (userapp_id bigint, ip inet, first_seen_at timestamptz, last_seen_at timestamptz);
+                        CREATE TEMP TABLE userapp (id bigint, app_id text, comment text, owner bigint);
+                        CREATE TEMP TABLE "user" (id bigint, nickname text);
+                        INSERT INTO "user" VALUES (9007199254740993, 'First owner');
+                        INSERT INTO userapp VALUES (10, 'app-a', 'App A', 9007199254740993);
+                        INSERT INTO userapps_heartbeat VALUES
+                            (10, '192.0.2.1', '2026-02-01 09:00Z', '2026-02-01 10:00Z'),
+                            (10, '2001:db8::1', '2026-02-01 08:00Z', '2026-02-01 12:00Z');
+                        """);
+            }
+            try (var session = new SqlSessionFactoryBuilder().build(configuration()).openSession(connection)) {
+                var mapper = session.getMapper(UserAppsHeartbeatMapper.class);
+                assertEquals(2, mapper.countMatchingIps("app-a"));
+                var first = mapper.selectMatchingIps("app-a", 0, 1).getFirst();
+                assertEquals("2001:db8::1", first.ip());
+                assertEquals("app-a", first.appId());
+                assertEquals("App A", first.appComment());
+                assertEquals("9007199254740993", first.ownerId());
+                assertEquals("First owner", first.ownerNickname());
+                assertEquals(OffsetDateTime.parse("2026-02-01T08:00Z"), first.firstSeenAt());
+                assertEquals(OffsetDateTime.parse("2026-02-01T12:00Z"), first.lastSeenAt());
+                assertEquals("192.0.2.1", mapper.selectMatchingIps("app-a", 1, 1).getFirst().ip());
+                assertEquals(0, mapper.countMatchingIps("missing-app"));
+            }
+        }
+    }
+
+    @Test
+    @EnabledIfEnvironmentVariable(named = "SPARKLE_FLYWAY_TEST_URL", matches = ".*/[^/?]*test[^/?]*(\\?.*)?")
     void selectActiveHeartbeatsBatchFiltersSuspendedOrDeletedAndPagesNegativeIds() throws Exception {
         try (var connection = DriverManager.getConnection(System.getenv("SPARKLE_FLYWAY_TEST_URL"),
                 System.getenv("SPARKLE_FLYWAY_TEST_USER"), System.getenv("SPARKLE_FLYWAY_TEST_PASSWORD"))) {
