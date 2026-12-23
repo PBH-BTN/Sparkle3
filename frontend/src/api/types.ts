@@ -587,11 +587,13 @@ export interface UserApplication {
   comment: string
   createdAt: string | null
   lastSeenAt: string | null
+  lastUserAgent: string | null
   bannedAt: string | null
   bannedReason: string | null
   unbanAt: string | null
   btnBypass: boolean | null
   exemptIps: string[]
+  heartbeatIps: string[]
   useManagedRules: boolean
   ruleFilterMode: RuleFilterMode
   ruleFilterSets: string[]

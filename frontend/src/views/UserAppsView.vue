@@ -308,13 +308,45 @@ onMounted(loadApplications)
           </template>
 
           <template #status="{ record }">
-            <a-tooltip
-              v-if="record.bannedAt"
-              :content="suspensionDetails(record)"
-            >
-              <a-tag color="red">{{ t('common.paused') }}</a-tag>
-            </a-tooltip>
-            <a-tag v-else color="green">{{ t('common.normal') }}</a-tag>
+            <a-popover position="left" trigger="hover">
+              <a-tag v-if="record.bannedAt" color="red" class="status-tag">
+                {{ t('common.paused') }}
+              </a-tag>
+              <a-tag v-else color="green" class="status-tag">
+                {{ t('common.normal') }}
+              </a-tag>
+              <template #content>
+                <div v-if="record.bannedAt" class="status-popover">
+                  <div class="status-popover-section">
+                    <div class="status-popover-label">{{ t('userApps.banReasonLabel') }}</div>
+                    <div class="status-popover-value">{{ record.bannedReason || 'N/A' }}</div>
+                  </div>
+                  <div class="status-popover-section">
+                    <div class="status-popover-label">{{ t('userApps.unbanAtLabel') }}</div>
+                    <div class="status-popover-value">
+                      {{ record.unbanAt ? formatDate(record.unbanAt) : t('userApps.permanentBan') }}
+                    </div>
+                  </div>
+                </div>
+                <div v-else class="status-popover">
+                  <div class="status-popover-section">
+                    <div class="status-popover-label">{{ t('userApps.lastUserAgent') }}</div>
+                    <div class="status-popover-value mono">
+                      {{ record.lastUserAgent || t('userApps.noUserAgent') }}
+                    </div>
+                  </div>
+                  <div class="status-popover-section">
+                    <div class="status-popover-label">{{ t('userApps.heartbeatIps') }}</div>
+                    <ul v-if="record.heartbeatIps?.length" class="status-ip-list">
+                      <li v-for="ip in record.heartbeatIps" :key="ip">
+                        <code class="mono">{{ ip }}</code>
+                      </li>
+                    </ul>
+                    <div v-else class="status-popover-muted">{{ t('userApps.noHeartbeatIps') }}</div>
+                  </div>
+                </div>
+              </template>
+            </a-popover>
           </template>
 
           <template #actions="{ record }">
@@ -382,13 +414,45 @@ onMounted(loadApplications)
                     {{ t('common.createdAt') }} · {{ formatDate(application.createdAt) }}
                   </span>
                 </div>
-                <a-tooltip
-                  v-if="application.bannedAt"
-                  :content="suspensionDetails(application)"
-                >
-                  <a-tag color="red">{{ t('common.paused') }}</a-tag>
-                </a-tooltip>
-                <a-tag v-else color="green">{{ t('common.normal') }}</a-tag>
+                <a-popover position="left" trigger="hover">
+                  <a-tag v-if="application.bannedAt" color="red" class="status-tag">
+                    {{ t('common.paused') }}
+                  </a-tag>
+                  <a-tag v-else color="green" class="status-tag">
+                    {{ t('common.normal') }}
+                  </a-tag>
+                  <template #content>
+                    <div v-if="application.bannedAt" class="status-popover">
+                      <div class="status-popover-section">
+                        <div class="status-popover-label">{{ t('userApps.banReasonLabel') }}</div>
+                        <div class="status-popover-value">{{ application.bannedReason || 'N/A' }}</div>
+                      </div>
+                      <div class="status-popover-section">
+                        <div class="status-popover-label">{{ t('userApps.unbanAtLabel') }}</div>
+                        <div class="status-popover-value">
+                          {{ application.unbanAt ? formatDate(application.unbanAt) : t('userApps.permanentBan') }}
+                        </div>
+                      </div>
+                    </div>
+                    <div v-else class="status-popover">
+                      <div class="status-popover-section">
+                        <div class="status-popover-label">{{ t('userApps.lastUserAgent') }}</div>
+                        <div class="status-popover-value mono">
+                          {{ application.lastUserAgent || t('userApps.noUserAgent') }}
+                        </div>
+                      </div>
+                      <div class="status-popover-section">
+                        <div class="status-popover-label">{{ t('userApps.heartbeatIps') }}</div>
+                        <ul v-if="application.heartbeatIps?.length" class="status-ip-list">
+                          <li v-for="ip in application.heartbeatIps" :key="ip">
+                            <code class="mono">{{ ip }}</code>
+                          </li>
+                        </ul>
+                        <div v-else class="status-popover-muted">{{ t('userApps.noHeartbeatIps') }}</div>
+                      </div>
+                    </div>
+                  </template>
+                </a-popover>
               </header>
 
               <div class="mobile-field">
@@ -550,6 +614,48 @@ onMounted(loadApplications)
 
 <style scoped>
 .bypass-ip-note { color: var(--color-text-3); line-height: 1.6; }
+.status-tag {
+  cursor: default;
+}
+
+.status-popover {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  max-width: 340px;
+}
+
+.status-popover-section {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.status-popover-label {
+  color: var(--color-text-3);
+  font-size: 12px;
+}
+
+.status-popover-value {
+  color: var(--color-text-1);
+  font-size: 13px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.status-popover-muted {
+  color: var(--color-text-3);
+  font-size: 12px;
+}
+
+.status-ip-list {
+  margin: 0;
+  padding-left: 16px;
+  max-height: 180px;
+  overflow-y: auto;
+  font-size: 12px;
+  line-height: 1.6;
+}
 .app-id-cell {
   display: flex;
   align-items: center;
