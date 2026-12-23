@@ -88,6 +88,9 @@ class BusinessConfigMigrationTest {
         ).getContentAsString(StandardCharsets.UTF_8)
                 + new ClassPathResource(
                 "db/migration/V104__ban_replay_suspension_duration.sql"
+        ).getContentAsString(StandardCharsets.UTF_8)
+                + new ClassPathResource(
+                "db/migration/V113__ban_submission_guard_window_config.sql"
         ).getContentAsString(StandardCharsets.UTF_8);
         Matcher matcher = SQL_DEFAULT_KEY.matcher(sql);
         Set<String> sqlKeys = new HashSet<>();
