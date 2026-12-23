@@ -948,6 +948,7 @@ export default {
     allModules: 'All modules',
     populateTime: 'Recorded at',
     userAppId: 'User application ID',
+    userAppSuspended: 'Application is suspended',
     quickDisable: 'Disable',
     quickDisableTitle: 'Disable user application #{id}',
     quickDisableHint:

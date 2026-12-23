@@ -204,7 +204,7 @@ const columns = computed<TableColumnData[]>(() => {
     result.splice(1, 0, {
       title: t('banHistory.userAppId'),
       slotName: 'userAppId',
-      width: 230,
+      width: 135,
     })
   }
   return result
@@ -445,6 +445,9 @@ onMounted(async () => {
         <template #populateTime="{ record }">{{ formatDate(record.populateTime) }}</template>
         <template #userAppId="{ record }">
           <div class="userapp-actions">
+            <a-tooltip v-if="record.userappSuspended" :content="t('banHistory.userAppSuspended')">
+              <IconLock class="userapp-suspended-icon" />
+            </a-tooltip>
             <code>{{ record.userappId ?? 'N/A' }}</code>
             <a-tooltip
               v-if="record.userappId && (session.user?.admin || session.user?.moderator)"
@@ -605,13 +608,18 @@ onMounted(async () => {
 .userapp-actions {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 4px;
 }
 
 .userapp-actions code {
-  min-width: 62px;
   color: var(--color-text-2);
   font-size: 12px;
+}
+
+.userapp-suspended-icon {
+  flex-shrink: 0;
+  color: rgb(var(--danger-6));
+  font-size: 13px;
 }
 
 .structured-data {

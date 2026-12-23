@@ -929,6 +929,7 @@ export default {
     allModules: '全部模块',
     populateTime: '记录时间',
     userAppId: '用户应用 ID',
+    userAppSuspended: '该应用已被封禁',
     quickDisable: '快速停用',
     quickDisableTitle: '停用用户应用 #{id}',
     quickDisableHint:

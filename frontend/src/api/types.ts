@@ -695,6 +695,7 @@ export interface BanHistoryRecord {
   id: number
   populateTime: string
   userappId: number | null
+  userappSuspended?: boolean | null
   torrentId: string | null
   peerIp: string | null
   peerPort: number | null
@@ -818,6 +819,8 @@ export interface ClientDiscoveryOptions {
 export interface SwarmTrackerRecord {
   ipTags: IpTag[]
   id: number
+  userappId?: number | null
+  userappSuspended?: boolean | null
   torrentId: string
   peerIp: string | null
   peerGeoip: BanHistoryRecord['peerGeoip']

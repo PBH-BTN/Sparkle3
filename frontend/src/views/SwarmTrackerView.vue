@@ -5,7 +5,7 @@ import { useRouter } from 'vue-router'
 import type { LineSeriesOption } from 'echarts/charts'
 import type { EChartsCoreOption } from 'echarts/core'
 import type { FormInstance, TableColumnData } from '@arco-design/web-vue'
-import { IconRefresh, IconSearch, IconTag } from '@arco-design/web-vue/es/icon'
+import { IconLock, IconRefresh, IconSearch, IconTag } from '@arco-design/web-vue/es/icon'
 import PageHeader from '@/components/PageHeader.vue'
 import IpTags from '@/components/IpTags.vue'
 import IpTagDialog from '@/components/admin/IpTagDialog.vue'
@@ -119,13 +119,14 @@ const {
   { pageSize: 100, sortBy: 'last_time_seen' },
 )
 
-const columns = computed<TableColumnData[]>(() => [
-  {
-    title: t('swarmTracker.torrentId'),
-    ...sortableColumn('torrent_id'),
-    slotName: 'torrentId',
-    width: 110,
-  },
+const columns = computed<TableColumnData[]>(() => {
+  const result: TableColumnData[] = [
+    {
+      title: t('swarmTracker.torrentId'),
+      ...sortableColumn('torrent_id'),
+      slotName: 'torrentId',
+      width: 110,
+    },
   {
     title: t('swarmTracker.peerIp'),
     ...sortableColumn('peer_ip'),
@@ -184,7 +185,16 @@ const columns = computed<TableColumnData[]>(() => [
     slotName: 'userProgress',
     width: 130,
   },
-])
+  ]
+  if (session.user?.admin) {
+    result.unshift({
+      title: t('banHistory.userAppId'),
+      slotName: 'userAppId',
+      width: 120,
+    })
+  }
+  return result
+})
 
 const peerPieOption = computed<EChartsCoreOption>(() =>
   distributionPieOption(
@@ -449,6 +459,14 @@ onMounted(() => {
             :description="t('swarmTracker.emptyText')"
           />
         </template>
+        <template #userAppId="{ record }">
+          <div class="userapp-id-cell">
+            <a-tooltip v-if="record.userappSuspended" :content="t('banHistory.userAppSuspended')">
+              <IconLock class="userapp-suspended-icon" />
+            </a-tooltip>
+            <code>{{ record.userappId ?? 'N/A' }}</code>
+          </div>
+        </template>
         <template #torrentId="{ record }">{{ record.torrentId }}</template>
         <template #peerIp="{ record }">
           <div class="peer-ip-cell">
@@ -542,6 +560,23 @@ onMounted(() => {
 
 .peer-ip-cell :deep(.arco-btn) {
   flex-shrink: 0;
+}
+
+.userapp-id-cell {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.userapp-id-cell code {
+  color: var(--color-text-2);
+  font-size: 12px;
+}
+
+.userapp-suspended-icon {
+  flex-shrink: 0;
+  color: rgb(var(--danger-6));
+  font-size: 13px;
 }
 
 .chart-controls-row,
