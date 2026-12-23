@@ -85,9 +85,9 @@ class GithubRuleSourceCatalogTest {
                 """
                 # [Sparkle3 IP标签] 数据中心-阿里云
                 192.0.2.1/32
-
                 # [Sparkle3 IP标签] 数据中心-阿里云 (三方订阅)
                 198.51.100.0/24
+                # [Sparkle3 IP标签] 数据中心-阿里云 (三方订阅)
                 203.0.113.0/24
 
                 # [Sparkle3 IP标签] 未知节点

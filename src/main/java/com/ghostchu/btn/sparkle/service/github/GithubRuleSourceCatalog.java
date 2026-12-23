@@ -214,23 +214,26 @@ public class GithubRuleSourceCatalog {
         if (tag == null) {
             return null;
         }
-        String label = formatTagLabel(tag.categoryName(), tag.name());
+        String label = formatTagLabel(tag.categoryName(), tag.name()).replaceAll("\\R", " ");
         List<String> manual = ipTagMapper.activeManualMembers(tagId);
         List<String> subscribed = ipTagMapper.subscribedMembers(tagId);
         StringBuilder builder = new StringBuilder();
         if (manual != null && !manual.isEmpty()) {
-            builder.append("# [Sparkle3 IP标签] ").append(label);
+            String comment = "# [Sparkle3 IP标签] " + label;
             for (String subnet : manual) {
-                builder.append('\n').append(subnet);
+                if (!builder.isEmpty()) {
+                    builder.append('\n');
+                }
+                builder.append(comment).append('\n').append(subnet);
             }
         }
         if (subscribed != null && !subscribed.isEmpty()) {
-            if (!builder.isEmpty()) {
-                builder.append("\n\n");
-            }
-            builder.append("# [Sparkle3 IP标签] ").append(label).append(" (三方订阅)");
+            String comment = "# [Sparkle3 IP标签] " + label + " (三方订阅)";
             for (String subnet : subscribed) {
-                builder.append('\n').append(subnet);
+                if (!builder.isEmpty()) {
+                    builder.append('\n');
+                }
+                builder.append(comment).append('\n').append(subnet);
             }
         }
         return new Content(sourceId, String.valueOf(tag.revision()), builder.toString());
