@@ -51,7 +51,7 @@ public class BanReplaySuspensionService {
             MonitoredTaskOutcome.skipped("Replay suspension checks are disabled");
             return;
         }
-        var since = LocalDate.now(ZoneOffset.UTC).minusDays(BanSubmissionGuard.REPLAY_WINDOW_DAYS - 1);
+        var since = LocalDate.now(ZoneOffset.UTC).minusDays(replayWindowDays() - 1L);
         long banDurationMs = config.longValue(SECTION, "banDurationMs");
         int suspended = mapper.suspendAndQueue(since, checkBatches, config.longValue(SECTION, "batchLimit"),
                 checkLogs, config.longValue(SECTION, "logLimit"), banDurationMs, REASON, SCAN_LIMIT);
@@ -106,7 +106,7 @@ public class BanReplaySuspensionService {
                 Map.entry("replayLogs", Long.toString(notice.replayLogs())),
                 Map.entry("batchLimit", Long.toString(notice.batchLimit())),
                 Map.entry("logLimit", Long.toString(notice.logLimit())),
-                Map.entry("windowDays", Integer.toString(BanSubmissionGuard.REPLAY_WINDOW_DAYS)),
+                Map.entry("windowDays", Integer.toString(replayWindowDays())),
                 Map.entry("banDuration", banDuration),
                 Map.entry("suspendedAt", notice.suspendedAt().withOffsetSameInstant(ZoneOffset.UTC).toString()),
                 Map.entry("unbanAt", unbanAt)
@@ -124,5 +124,10 @@ public class BanReplaySuspensionService {
             return;
         }
         mapper.finishNotice(notice.id(), notice.attempt(), MailStatus.SENT);
+    }
+
+    private int replayWindowDays() {
+        int days = (int) config.longValue("syncBanHistory", "replayWindowDays");
+        return days > 0 ? days : BanSubmissionGuard.REPLAY_WINDOW_DAYS;
     }
 }

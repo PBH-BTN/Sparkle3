@@ -150,6 +150,9 @@ sparkle:
       pow-captcha: false
       repeat-ban-suppression: false
       repeat-ban-windows: 5
+      repeat-ban-window-ms: 900000
+      repeat-ban-quiet-ms: 3600000
+      replay-window-days: 7
       replay-suspension:
         batch-detection-enabled: false
         batch-limit: 150

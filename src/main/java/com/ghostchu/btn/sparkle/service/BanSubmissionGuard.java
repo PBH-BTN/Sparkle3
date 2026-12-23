@@ -73,9 +73,9 @@ public class BanSubmissionGuard {
         this.batchDeleteExecutor = batchDeleteExecutor;
     }
 
-    public record Settings(long windowMillis, int threshold, boolean suppression) {
+    public record Settings(long windowMillis, long quietMillis, int threshold, int replayWindowDays, boolean suppression) {
         OffsetDateTime quietCutoff(OffsetDateTime now) {
-            return now.minus(Math.max(3 * windowMillis, 3_600_000L), ChronoUnit.MILLIS);
+            return now.minus(quietMillis, ChronoUnit.MILLIS);
         }
     }
 
@@ -138,7 +138,7 @@ public class BanSubmissionGuard {
                 .sorted(Map.Entry.comparingByKey())
                 .map(entry -> entry.getValue().row(entry.getKey()))
                 .toList();
-        var replaySince = replaySince(now);
+        var replaySince = replaySince(now, settings.replayWindowDays());
         var blocked = new HashSet<String>();
         long replays = 0;
         for (var batch : Lists.partition(targets, BATCH_SIZE)) {
@@ -179,7 +179,7 @@ public class BanSubmissionGuard {
         int limit = Math.clamp(size, 1, 100);
         var settings = settings();
         var now = OffsetDateTime.now(ZoneOffset.UTC);
-        var cutoff = replaySince(now);
+        var cutoff = replaySince(now, settings.replayWindowDays());
         var from = since == null || since.isBefore(cutoff) ? cutoff : since;
         var query = new EventQuery(appId, kind, status, from, until, settings.threshold(),
                 settings.suppression(), settings.quietCutoff(now));
@@ -199,12 +199,12 @@ public class BanSubmissionGuard {
     }
 
     public List<AppRank> rankApplications() {
-        return mapper.rankApplications(replaySince(OffsetDateTime.now(ZoneOffset.UTC)).toLocalDate());
+        return mapper.rankApplications(replaySince(OffsetDateTime.now(ZoneOffset.UTC), settings().replayWindowDays()).toLocalDate());
     }
 
-    private static OffsetDateTime replaySince(OffsetDateTime now) {
+    private static OffsetDateTime replaySince(OffsetDateTime now, int replayWindowDays) {
         return now.withOffsetSameInstant(ZoneOffset.UTC).truncatedTo(ChronoUnit.DAYS)
-                .minusDays(REPLAY_WINDOW_DAYS - 1);
+                .minusDays(Math.max(1, replayWindowDays) - 1L);
     }
 
     @Scheduled(cron = CLEANUP_CRON)
@@ -217,11 +217,12 @@ public class BanSubmissionGuard {
     )
     public void cleanup() {
         var now = OffsetDateTime.now(ZoneOffset.UTC);
-        var cutoff = replaySince(now);
+        int replayWindowDays = settings().replayWindowDays();
+        var cutoff = replaySince(now, replayWindowDays);
         var chunks = new java.util.ArrayList<String>();
         var result = batchDeleteExecutor.execute("ban-submission-cleanup", ctx -> {
-            // The accepted ban timestamp can be at most seven days old.
-            var dropped = mapper.dropExpiredFingerprints(now.minusDays(8));
+            // Keep one extra UTC day beyond the replay window for fingerprint expiry.
+            var dropped = mapper.dropExpiredFingerprints(now.minusDays(Math.max(1, replayWindowDays) + 1L));
             if (dropped != null) {
                 chunks.addAll(dropped);
             }
@@ -238,9 +239,25 @@ public class BanSubmissionGuard {
     }
 
     public Settings settings() {
-        return new Settings(config.longValue(SECTION, "interval"),
+        long windowMillis = config.longValue(SECTION, "repeatBanWindowMs");
+        if (windowMillis <= 0) {
+            windowMillis = config.longValue(SECTION, "interval");
+        }
+        long quietMillis = config.longValue(SECTION, "repeatBanQuietMs");
+        if (quietMillis <= 0) {
+            quietMillis = Math.max(3 * windowMillis, 3_600_000L);
+        }
+        int replayWindowDays = (int) config.longValue(SECTION, "replayWindowDays");
+        if (replayWindowDays <= 0) {
+            replayWindowDays = REPLAY_WINDOW_DAYS;
+        }
+        return new Settings(
+                windowMillis,
+                quietMillis,
                 (int) config.longValue(SECTION, "repeatBanWindows"),
-                config.booleanValue(SECTION, "repeatBanSuppression"));
+                replayWindowDays,
+                config.booleanValue(SECTION, "repeatBanSuppression")
+        );
     }
 
     private static String targetHash(Candidate candidate) {

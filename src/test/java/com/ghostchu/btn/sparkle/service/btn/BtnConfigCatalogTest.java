@@ -20,7 +20,7 @@ class BtnConfigCatalogTest {
                 .filter(key -> key.startsWith("sparkle.ping."))
                 .collect(java.util.stream.Collectors.toSet());
 
-        assertEquals(71, keys.size());
+        assertEquals(74, keys.size());
         assertEquals("86400000", BtnConfigCatalog.definition("sparkle.ping.heartbeat.volume-risk-lookback-ms").defaultValue());
         assertEquals("false", BtnConfigCatalog.definition("sparkle.ping.heartbeat.volume-risk-auto-ban-enabled").defaultValue());
         assertEquals("259200000", BtnConfigCatalog.definition("sparkle.ping.heartbeat.volume-risk-ban-duration-ms").defaultValue());
@@ -33,6 +33,9 @@ class BtnConfigCatalogTest {
         assertTrue(keys.contains("sparkle.ping.query-ip.iframe-endpoint"));
         assertTrue(keys.contains("sparkle.ping.sync-banhistory.repeat-ban-suppression"));
         assertTrue(keys.contains("sparkle.ping.sync-banhistory.repeat-ban-windows"));
+        assertTrue(keys.contains("sparkle.ping.sync-banhistory.repeat-ban-window-ms"));
+        assertTrue(keys.contains("sparkle.ping.sync-banhistory.repeat-ban-quiet-ms"));
+        assertTrue(keys.contains("sparkle.ping.sync-banhistory.replay-window-days"));
         assertTrue(keys.contains("sparkle.ping.sync-banhistory.replay-suspension.batch-detection-enabled"));
         assertTrue(keys.contains("sparkle.ping.sync-banhistory.replay-suspension.log-detection-enabled"));
     }
