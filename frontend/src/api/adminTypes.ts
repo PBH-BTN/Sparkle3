@@ -76,6 +76,16 @@ export interface HeartbeatApplicationMatch {
   lastSeenAt: string
 }
 
+export interface HeartbeatIpMatch {
+  ip: string
+  appId: string
+  appComment: string
+  ownerId: string
+  ownerNickname: string
+  firstSeenAt: string
+  lastSeenAt: string
+}
+
 export interface BanSubmissionAppRank {
   appId: string
   replayBatches: number

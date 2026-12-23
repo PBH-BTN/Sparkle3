@@ -79,6 +79,7 @@ import type {
   GithubSyncTargetRunResult,
   GithubSyncUpdateSettings,
   HeartbeatApplicationMatch,
+  HeartbeatIpMatch,
   LicenseSettings,
   SupporterSettings,
   MailAuditEntry,
@@ -207,6 +208,10 @@ export const adminApi = {
   heartbeatApplications: (query: { ip: string; page: number; size: number }) =>
     request<AdminPage<HeartbeatApplicationMatch>>(
       `/api/admin/heartbeat-lookup${queryString(query)}`, {}, { notifyOnError: false },
+    ),
+  heartbeatIps: (query: { appId: string; page: number; size: number }) =>
+    request<AdminPage<HeartbeatIpMatch>>(
+      `/api/admin/heartbeat-lookup/ips${queryString(query)}`, {}, { notifyOnError: false },
     ),
   banSubmissions: (query: {
     page: number
