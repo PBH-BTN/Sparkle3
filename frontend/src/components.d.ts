@@ -98,6 +98,7 @@ declare module 'vue' {
     HomeStatisticsFilters: typeof import('./components/HomeStatisticsFilters.vue')['default']
     IpQueryLabels: typeof import('./components/IpQueryLabels.vue')['default']
     IpTagDialog: typeof import('./components/admin/IpTagDialog.vue')['default']
+    IpTagIcon: typeof import('./components/IpTagIcon.vue')['default']
     IpTags: typeof import('./components/IpTags.vue')['default']
     LanguageSwitcher: typeof import('./components/LanguageSwitcher.vue')['default']
     LicenseRevocations: typeof import('./components/LicenseRevocations.vue')['default']
@@ -113,5 +114,6 @@ declare module 'vue' {
     SuspensionModal: typeof import('./components/admin/SuspensionModal.vue')['default']
     TablePager: typeof import('./components/TablePager.vue')['default']
     ThemeSwitcher: typeof import('./components/ThemeSwitcher.vue')['default']
+    UserIpTagDialog: typeof import('./components/UserIpTagDialog.vue')['default']
   }
 }

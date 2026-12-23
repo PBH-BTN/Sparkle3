@@ -306,13 +306,13 @@
     </select>
     <select id="analyseGopeeddevIdentitySwarmTracker" resultMap="analyseIpAndIdentityResult" fetchSize="100">
         SELECT DISTINCT peer_ip,
-                        peer_id,
-                        peer_client_name
+        peer_id,
+        peer_client_name
         FROM swarm_tracker
         WHERE last_time_seen >= #{afterTimestamp}
-          AND peer_id &lt;> ''
-          AND starts_with(peer_client_name, 'Gopeed dev')
-          AND NOT starts_with(peer_id, '-GP')
+        AND peer_id IS NOT NULL
+        AND starts_with(peer_client_name, 'Gopeed')
+        AND NOT starts_with(peer_id, '-GP')
         ORDER BY peer_ip
         LIMIT 1000
     </select>
