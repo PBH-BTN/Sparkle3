@@ -1202,8 +1202,8 @@ export default {
     metrics: {
       bans: '封禁记录',
       swarms: '种群记录',
-      upload: '上传流量',
-      download: '下载流量',
+      upload: '传输到此Peer',
+      download: '从此Peer传输',
       ratio: '分享率',
       torrents: '关联种子',
       toPeer: '用户 → Peer',

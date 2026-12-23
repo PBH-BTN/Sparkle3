@@ -1225,8 +1225,8 @@ export default {
     metrics: {
       bans: 'Ban records',
       swarms: 'Swarm records',
-      upload: 'Uploaded traffic',
-      download: 'Downloaded traffic',
+      upload: 'Sent to this peer',
+      download: 'Received from this peer',
       ratio: 'Share ratio',
       torrents: 'Associated torrents',
       toPeer: 'User → peer',
