@@ -94,7 +94,8 @@ public class AdminGithubSyncService {
                                 definition.id(),
                                 definition.kind(),
                                 definition.defaultFileName(),
-                                sourceCatalog.isAvailable(definition.id())
+                                sourceCatalog.isAvailable(definition.id()),
+                                definition.label()
                         ))
                         .toList(),
                 targetService.list()

@@ -85,6 +85,20 @@ public interface IpTagMapper {
     @Select("SELECT text(subnet) FROM ip_tag_members WHERE tag_id = #{id} ORDER BY subnet LIMIT 50001")
     List<String> members(@Param("id") long id);
 
+    @Select("SELECT text(subnet) FROM ip_tag_members WHERE tag_id = #{id} AND (expires_at IS NULL OR expires_at > clock_timestamp()) ORDER BY subnet")
+    List<String> activeManualMembers(@Param("id") long id);
+
+    @Select("""
+            SELECT text(subnet) FROM (
+                SELECT DISTINCT m.subnet
+                FROM ip_tag_subscription_members m
+                JOIN ip_tag_subscriptions s ON s.id = m.subscription_id
+                WHERE s.tag_id = #{id}
+                ORDER BY m.subnet
+            ) sub
+            """)
+    List<String> subscribedMembers(@Param("id") long id);
+
     @Select(value = "INSERT INTO ip_tags(name, color, category_id, icon) VALUES (#{name}, #{color}, #{categoryId}, #{icon}) RETURNING id", affectData = true)
     @Options(flushCache = Options.FlushCachePolicy.TRUE)
     long create(@Param("name") String name, @Param("color") String color, @Param("categoryId") Long categoryId, @Param("icon") String icon);

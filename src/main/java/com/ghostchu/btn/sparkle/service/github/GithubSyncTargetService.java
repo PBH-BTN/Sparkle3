@@ -146,6 +146,7 @@ public class GithubSyncTargetService {
                     .filter(definition -> !"manual-allow-rules".equals(definition.id()))
                     .filter(definition -> !"manual-permissive-rules".equals(definition.id()))
                     .filter(definition -> !"geoip-permissive".equals(definition.id()))
+                    .filter(definition -> !GithubRuleSourceCatalog.KIND_IP_TAG.equals(definition.kind()))
                     .filter(definition -> sourceCatalog.isAvailable(definition.id()))
                     .toList();
             for (GithubRuleSourceCatalog.Definition definition : legacySources) {

@@ -16,7 +16,9 @@ public final class GithubSyncModels {
             @Schema(description = "Default File Name.")
             String defaultFileName,
             @Schema(description = "Available.")
-            boolean available
+            boolean available,
+            @Schema(description = "Optional display label for dynamic sources such as IP tags.", nullable = true)
+            String label
     ) {
     }
 

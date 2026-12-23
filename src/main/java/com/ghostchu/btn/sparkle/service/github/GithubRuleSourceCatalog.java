@@ -1,12 +1,18 @@
 package com.ghostchu.btn.sparkle.service.github;
 
+import com.ghostchu.btn.sparkle.controller.admin.dto.IpTagModels.TagInfo;
+import com.ghostchu.btn.sparkle.controller.admin.dto.IpTagModels.UserTagOption;
+import com.ghostchu.btn.sparkle.mapper.IpTagMapper;
 import com.ghostchu.btn.sparkle.service.btnability.IPAllowListRuleProvider;
 import com.ghostchu.btn.sparkle.service.btnability.IPDenyListRuleProvider;
 import com.ghostchu.btn.sparkle.service.btnability.IPPermissiveListRuleProvider;
 import org.jetbrains.annotations.Nullable;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -14,12 +20,19 @@ import java.util.stream.Collectors;
 
 @Service
 public class GithubRuleSourceCatalog {
+    public static final String KIND_IP_TAG = "IP_TAG";
+    public static final String IP_TAG_SOURCE_PREFIX = "ip-tag:";
+
     public record Definition(
             String id,
             String beanName,
             String kind,
-            String defaultFileName
+            String defaultFileName,
+            @Nullable String label
     ) {
+        public Definition(String id, String beanName, String kind, String defaultFileName) {
+            this(id, beanName, kind, defaultFileName, null);
+        }
     }
 
     public record Content(
@@ -63,15 +76,27 @@ public class GithubRuleSourceCatalog {
     private final Map<String, IPDenyListRuleProvider> denyProviders;
     private final Map<String, IPAllowListRuleProvider> allowProviders;
     private final Map<String, IPPermissiveListRuleProvider> permissiveProviders;
+    private final @Nullable IpTagMapper ipTagMapper;
 
     public GithubRuleSourceCatalog(
             Map<String, IPDenyListRuleProvider> denyProviders,
             Map<String, IPAllowListRuleProvider> allowProviders,
             Map<String, IPPermissiveListRuleProvider> permissiveProviders
     ) {
+        this(denyProviders, allowProviders, permissiveProviders, null);
+    }
+
+    @Autowired
+    public GithubRuleSourceCatalog(
+            Map<String, IPDenyListRuleProvider> denyProviders,
+            Map<String, IPAllowListRuleProvider> allowProviders,
+            Map<String, IPPermissiveListRuleProvider> permissiveProviders,
+            @Autowired(required = false) @Nullable IpTagMapper ipTagMapper
+    ) {
         this.denyProviders = denyProviders;
         this.allowProviders = allowProviders;
         this.permissiveProviders = permissiveProviders;
+        this.ipTagMapper = ipTagMapper;
         this.definitionsById = DEFINITIONS.stream().collect(Collectors.toUnmodifiableMap(
                 Definition::id,
                 value -> value
@@ -79,14 +104,36 @@ public class GithubRuleSourceCatalog {
     }
 
     public List<Definition> definitions() {
-        return DEFINITIONS;
+        List<Definition> result = new ArrayList<>(DEFINITIONS);
+        if (ipTagMapper != null) {
+            for (UserTagOption tag : ipTagMapper.listApprovedOptions()) {
+                result.add(new Definition(
+                        IP_TAG_SOURCE_PREFIX + tag.id(),
+                        "",
+                        KIND_IP_TAG,
+                        "ip-tag-" + tag.id() + ".txt",
+                        formatTagLabel(tag.categoryName(), tag.name())
+                ));
+            }
+        }
+        return List.copyOf(result);
     }
 
     public Set<String> sourceIds() {
-        return definitionsById.keySet();
+        Set<String> ids = new LinkedHashSet<>(definitionsById.keySet());
+        if (ipTagMapper != null) {
+            for (UserTagOption tag : ipTagMapper.listApprovedOptions()) {
+                ids.add(IP_TAG_SOURCE_PREFIX + tag.id());
+            }
+        }
+        return Set.copyOf(ids);
     }
 
     public boolean isAvailable(String sourceId) {
+        Long tagId = parseIpTagId(sourceId);
+        if (tagId != null) {
+            return ipTagMapper != null && ipTagMapper.find(tagId) != null;
+        }
         Definition definition = definitionsById.get(sourceId);
         if (definition == null) {
             return false;
@@ -99,6 +146,10 @@ public class GithubRuleSourceCatalog {
     }
 
     public @Nullable Content read(String sourceId) {
+        Long tagId = parseIpTagId(sourceId);
+        if (tagId != null) {
+            return readIpTag(sourceId, tagId);
+        }
         Definition definition = definitionsById.get(sourceId);
         if (definition == null) {
             return null;
@@ -124,7 +175,7 @@ public class GithubRuleSourceCatalog {
     public String combineContent(List<String> sourceIds) {
         Set<String> selected = Set.copyOf(sourceIds);
         StringBuilder builder = new StringBuilder();
-        for (Definition definition : DEFINITIONS) {
+        for (Definition definition : definitions()) {
             if (!selected.contains(definition.id())) {
                 continue;
             }
@@ -142,12 +193,65 @@ public class GithubRuleSourceCatalog {
 
     public List<Definition> orderedDefinitions(List<String> sourceIds) {
         Set<String> selected = Set.copyOf(sourceIds);
-        return DEFINITIONS.stream()
+        return definitions().stream()
                 .filter(definition -> selected.contains(definition.id()))
                 .toList();
     }
 
     public Map<String, Definition> definitionsById() {
-        return new LinkedHashMap<>(definitionsById);
+        Map<String, Definition> result = new LinkedHashMap<>();
+        for (Definition definition : definitions()) {
+            result.put(definition.id(), definition);
+        }
+        return result;
+    }
+
+    private @Nullable Content readIpTag(String sourceId, long tagId) {
+        if (ipTagMapper == null) {
+            return null;
+        }
+        TagInfo tag = ipTagMapper.find(tagId);
+        if (tag == null) {
+            return null;
+        }
+        String label = formatTagLabel(tag.categoryName(), tag.name());
+        List<String> manual = ipTagMapper.activeManualMembers(tagId);
+        List<String> subscribed = ipTagMapper.subscribedMembers(tagId);
+        StringBuilder builder = new StringBuilder();
+        if (manual != null && !manual.isEmpty()) {
+            builder.append("# [Sparkle3 IP标签] ").append(label);
+            for (String subnet : manual) {
+                builder.append('\n').append(subnet);
+            }
+        }
+        if (subscribed != null && !subscribed.isEmpty()) {
+            if (!builder.isEmpty()) {
+                builder.append("\n\n");
+            }
+            builder.append("# [Sparkle3 IP标签] ").append(label).append(" (三方订阅)");
+            for (String subnet : subscribed) {
+                builder.append('\n').append(subnet);
+            }
+        }
+        return new Content(sourceId, String.valueOf(tag.revision()), builder.toString());
+    }
+
+    private static @Nullable Long parseIpTagId(@Nullable String sourceId) {
+        if (sourceId == null || !sourceId.startsWith(IP_TAG_SOURCE_PREFIX)) {
+            return null;
+        }
+        try {
+            long id = Long.parseLong(sourceId.substring(IP_TAG_SOURCE_PREFIX.length()));
+            return id > 0 ? id : null;
+        } catch (NumberFormatException ignored) {
+            return null;
+        }
+    }
+
+    static String formatTagLabel(@Nullable String categoryName, String tagName) {
+        if (categoryName != null && !categoryName.isBlank()) {
+            return categoryName + "-" + tagName;
+        }
+        return tagName;
     }
 }
