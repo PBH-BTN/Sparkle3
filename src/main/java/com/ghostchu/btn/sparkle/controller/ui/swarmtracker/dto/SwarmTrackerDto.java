@@ -20,6 +20,10 @@ import lombok.NoArgsConstructor;
 public class SwarmTrackerDto implements Serializable {
     @Schema(description = "Id.")
     private Long id;
+    @Schema(description = "ID of the BTN application reporting this observation.", nullable = true)
+    private Long userappId;
+    @Schema(description = "Whether the reporting BTN application is currently suspended.", nullable = true)
+    private Boolean userappSuspended;
     @Schema(description = "Torrent Id. A decimal string when stringifyLongs is enabled.", oneOf = {Long.class, String.class})
     private Object torrentId;
     @Schema(description = "Peer Ip.")
@@ -57,6 +61,7 @@ public class SwarmTrackerDto implements Serializable {
 
     public SwarmTrackerDto(SwarmTracker swarmTracker, boolean stringifyLongs, IPGeoData hydratedGeoip) {
         this.id = swarmTracker.getId();
+        this.userappId = swarmTracker.getUserappsId();
         this.torrentId = stringifyLongs && swarmTracker.getTorrentId() != null ? swarmTracker.getTorrentId().toString() : swarmTracker.getTorrentId();
         this.peerIp = swarmTracker.getPeerIp() != null ? swarmTracker.getPeerIp().getHostAddress() : null;
         this.peerPort = swarmTracker.getPeerPort();

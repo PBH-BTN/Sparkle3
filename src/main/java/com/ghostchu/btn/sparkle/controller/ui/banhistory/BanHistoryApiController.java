@@ -2,11 +2,14 @@ package com.ghostchu.btn.sparkle.controller.ui.banhistory;
 
 import com.ghostchu.btn.sparkle.service.IpTagService;
 import com.ghostchu.btn.sparkle.service.audit.AuditWrite;
+import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.baomidou.mybatisplus.core.metadata.IPage;
 import com.ghostchu.btn.sparkle.controller.ui.banhistory.dto.BanHistoryQueryDto;
 import com.ghostchu.btn.sparkle.controller.ui.banhistory.dto.BanHistoryResponseDto;
 import com.ghostchu.btn.sparkle.entity.BanHistory;
+import com.ghostchu.btn.sparkle.entity.Userapp;
 import com.ghostchu.btn.sparkle.service.IBanHistoryService;
+import com.ghostchu.btn.sparkle.service.IUserappService;
 import com.ghostchu.btn.sparkle.service.PeerGeoIpHydrationService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.media.Content;
@@ -21,6 +24,10 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
+import java.util.stream.Collectors;
 import static com.ghostchu.btn.sparkle.controller.admin.dto.OperationAuditModels.Module.DATA;
 import static com.ghostchu.btn.sparkle.controller.admin.dto.OperationAuditModels.Operation.IGNORE;
 
@@ -41,6 +48,9 @@ public class BanHistoryApiController {
 
     @Autowired(required = false)
     private PeerGeoIpHydrationService geoIpHydrationService;
+
+    @Autowired(required = false)
+    private IUserappService userappService;
 
     /**
      * Query ban history with filters and pagination
@@ -82,6 +92,25 @@ public class BanHistoryApiController {
         if (!records.isEmpty()) {
             var tags = ipTags.lookup(records.stream().map(BanHistoryResponseDto::getPeerIp).toList());
             records.forEach(record -> record.setIpTags(tags.getOrDefault(record.getPeerIp(), List.of())));
+            if (userappService != null) {
+                Set<Long> userappIds = records.stream()
+                        .map(BanHistoryResponseDto::getUserappId)
+                        .filter(Objects::nonNull)
+                        .collect(Collectors.toSet());
+                if (!userappIds.isEmpty()) {
+                    Map<Long, Boolean> suspendedById = userappService.list(
+                                    new QueryWrapper<Userapp>()
+                                            .select("id", "banned_at", "unban_at")
+                                            .in("id", userappIds))
+                            .stream()
+                            .collect(Collectors.toMap(Userapp::getId, Userapp::isSuspended, (left, right) -> left));
+                    records.forEach(record -> {
+                        if (record.getUserappId() != null) {
+                            record.setUserappSuspended(suspendedById.getOrDefault(record.getUserappId(), false));
+                        }
+                    });
+                }
+            }
         }
         
         return new BanHistoryPageResponse(

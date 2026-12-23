@@ -2,13 +2,16 @@ package com.ghostchu.btn.sparkle.controller.ui.swarmtracker;
 
 import com.ghostchu.btn.sparkle.service.IpTagService;
 import com.ghostchu.btn.sparkle.service.audit.AuditWrite;
+import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.baomidou.mybatisplus.core.metadata.IPage;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.ghostchu.btn.sparkle.controller.ui.swarmtracker.dto.SwarmTrackerDto;
 import com.ghostchu.btn.sparkle.controller.ui.swarmtracker.dto.SwarmTrackerQueryDto;
 import com.ghostchu.btn.sparkle.entity.SwarmTracker;
+import com.ghostchu.btn.sparkle.entity.Userapp;
 import com.ghostchu.btn.sparkle.service.ISwarmTrackerService;
 import com.ghostchu.btn.sparkle.service.ITorrentService;
+import com.ghostchu.btn.sparkle.service.IUserappService;
 import com.ghostchu.btn.sparkle.service.PeerGeoIpHydrationService;
 import com.ghostchu.btn.sparkle.util.InfoHashUtil;
 import io.swagger.v3.oas.annotations.Operation;
@@ -24,6 +27,10 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
+import java.util.stream.Collectors;
 import static com.ghostchu.btn.sparkle.controller.admin.dto.OperationAuditModels.Module.DATA;
 import static com.ghostchu.btn.sparkle.controller.admin.dto.OperationAuditModels.Operation.IGNORE;
 
@@ -47,6 +54,9 @@ public class SwarmTrackerApiController {
 
     @Autowired(required = false)
     private PeerGeoIpHydrationService geoIpHydrationService;
+
+    @Autowired(required = false)
+    private IUserappService userappService;
 
     /**
      * Query swarm tracker with filters and pagination
@@ -109,6 +119,25 @@ public class SwarmTrackerApiController {
         if (!records.isEmpty()) {
             var tags = ipTags.lookup(records.stream().map(SwarmTrackerDto::getPeerIp).toList());
             records.forEach(record -> record.setIpTags(tags.getOrDefault(record.getPeerIp(), List.of())));
+            if (userappService != null) {
+                Set<Long> userappIds = records.stream()
+                        .map(SwarmTrackerDto::getUserappId)
+                        .filter(Objects::nonNull)
+                        .collect(Collectors.toSet());
+                if (!userappIds.isEmpty()) {
+                    Map<Long, Boolean> suspendedById = userappService.list(
+                                    new QueryWrapper<Userapp>()
+                                            .select("id", "banned_at", "unban_at")
+                                            .in("id", userappIds))
+                            .stream()
+                            .collect(Collectors.toMap(Userapp::getId, Userapp::isSuspended, (left, right) -> left));
+                    records.forEach(record -> {
+                        if (record.getUserappId() != null) {
+                            record.setUserappSuspended(suspendedById.getOrDefault(record.getUserappId(), false));
+                        }
+                    });
+                }
+            }
         }
 
         return new SwarmTrackerPageResponse(

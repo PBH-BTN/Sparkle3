@@ -25,6 +25,8 @@ public class BanHistoryResponseDto {
     private OffsetDateTime populateTime;
     @Schema(description = "ID of the BTN application reporting this ban.")
     private Long userappId;
+    @Schema(description = "Whether the reporting BTN application is currently suspended.", nullable = true)
+    private Boolean userappSuspended;
     @Schema(description = "Sparkle torrent ID. A decimal string when stringifyLongs is enabled.", oneOf = {Long.class, String.class})
     private Object torrentId;
     @Schema(description = "IPv4 or IPv6 address of the banned peer.",

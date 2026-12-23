@@ -6,7 +6,9 @@ import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.ghostchu.btn.sparkle.controller.ui.banhistory.BanHistoryApiController;
 import com.ghostchu.btn.sparkle.controller.handler.GlobalExceptionHandler;
 import com.ghostchu.btn.sparkle.entity.BanHistory;
+import com.ghostchu.btn.sparkle.entity.Userapp;
 import com.ghostchu.btn.sparkle.mapper.BanHistoryMapper;
+import com.ghostchu.btn.sparkle.service.IUserappService;
 import com.ghostchu.btn.sparkle.service.impl.BanHistoryServiceImpl;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.MediaType;
@@ -22,6 +24,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -94,5 +97,39 @@ class BanHistoryApiControllerTest {
                 .readTree(response.getContentAsString()).get("appliedFilters");
         assertEquals(OffsetDateTime.parse(filters.get("populateTimeEnd").asText()).minusDays(7),
                 OffsetDateTime.parse(filters.get("populateTimeStart").asText()));
+    }
+
+    @Test
+    void populatesUserappSuspendedStatus() throws Exception {
+        var now = OffsetDateTime.now();
+        var mapper = mock(BanHistoryMapper.class);
+        doAnswer(invocation -> {
+            Page<BanHistory> page = invocation.getArgument(0);
+            return page.setRecords(List.of(
+                    new BanHistory().setId(1L).setUserappsId(101L).setPopulateTime(now),
+                    new BanHistory().setId(2L).setUserappsId(102L).setPopulateTime(now)
+            ));
+        }).when(mapper).selectPage(any(), any());
+
+        var userappService = mock(IUserappService.class);
+        when(userappService.list(any(QueryWrapper.class))).thenReturn(List.of(
+                new Userapp().setId(101L).setBannedAt(now.minusHours(1)),
+                new Userapp().setId(102L)
+        ));
+
+        var service = new BanHistoryServiceImpl();
+        ReflectionTestUtils.setField(service, "baseMapper", mapper);
+        var controller = new BanHistoryApiController();
+        ReflectionTestUtils.setField(controller, "ipTags", mock(IpTagService.class));
+        ReflectionTestUtils.setField(controller, "banHistoryService", service);
+        ReflectionTestUtils.setField(controller, "userappService", userappService);
+        var mvc = MockMvcBuilders.standaloneSetup(controller).build();
+
+        mvc.perform(post("/api/banhistory/query").contentType(MediaType.APPLICATION_JSON).content("{}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.records[0].userappId").value(101))
+                .andExpect(jsonPath("$.records[0].userappSuspended").value(true))
+                .andExpect(jsonPath("$.records[1].userappId").value(102))
+                .andExpect(jsonPath("$.records[1].userappSuspended").value(false));
     }
 }
