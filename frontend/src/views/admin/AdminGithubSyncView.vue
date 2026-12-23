@@ -235,7 +235,21 @@ async function runTarget(target: GithubSyncTarget) {
 }
 
 function sourceLabel(sourceId: string) {
-  return t(`admin.githubSync.sources.${sourceId}`)
+  const source = settingsData.value?.sources.find((item) => item.id === sourceId)
+  if (source?.label) {
+    return source.kind === 'IP_TAG'
+      ? `${t('admin.githubSync.ipTagKind')}: ${source.label}`
+      : source.label
+  }
+  const key = `admin.githubSync.sources.${sourceId}`
+  const translated = t(key)
+  return translated === key ? sourceId : translated
+}
+
+function sourceOptionLabel(source: { id: string; kind: string; label?: string | null }) {
+  const name = source.label || sourceLabel(source.id)
+  const kind = source.kind === 'IP_TAG' ? t('admin.githubSync.ipTagKind') : source.kind
+  return `${name} · ${kind}`
 }
 
 onMounted(load)
@@ -459,7 +473,7 @@ onMounted(load)
               :key="source.id"
               :value="source.id"
             >
-              {{ sourceLabel(source.id) }} · {{ source.kind }}
+              {{ sourceOptionLabel(source) }}
             </a-option>
           </a-select>
           <template #extra>{{ t('admin.githubSync.ruleSourcesHint') }}</template>

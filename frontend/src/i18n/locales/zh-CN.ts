@@ -3419,6 +3419,7 @@ export default {
       lastAttempt: '最近尝试',
       commit: '提交 SHA',
       requiredFields: '请填写完整目标信息并至少选择一个规则来源。',
+      ipTagKind: 'IP 标签',
       sources: {
         'manual-rules': '手动 IP 黑名单',
         'untrusted-vote': 'UntrustVote',

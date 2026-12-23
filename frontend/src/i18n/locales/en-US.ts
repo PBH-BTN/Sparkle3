@@ -3503,6 +3503,7 @@ export default {
       lastAttempt: 'Last attempt',
       commit: 'Commit SHA',
       requiredFields: 'Complete all target fields and select at least one rule source.',
+      ipTagKind: 'IP tag',
       sources: {
         'manual-rules': 'Manual IP denylist',
         'untrusted-vote': 'UntrustVote',

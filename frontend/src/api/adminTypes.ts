@@ -855,9 +855,10 @@ export interface BtnConfigView {
 
 export interface GithubSyncSource {
   id: string
-  kind: 'DENY' | 'ALLOW'
+  kind: 'DENY' | 'ALLOW' | 'PERMISSIVE' | 'IP_TAG'
   defaultFileName: string
   available: boolean
+  label?: string | null
 }
 
 export interface GithubSyncTarget {
