@@ -15,12 +15,16 @@ import {
   IconRefresh,
   IconSearch,
   IconSend,
+  IconTag,
   IconUser,
 } from '@arco-design/web-vue/es/icon'
 import EmptyState from '@/components/EmptyState.vue'
 import IpQueryLabels from '@/components/IpQueryLabels.vue'
+import IpTagDialog from '@/components/admin/IpTagDialog.vue'
 import PageHeader from '@/components/PageHeader.vue'
 import TablePager from '@/components/TablePager.vue'
+import UserIpTagDialog from '@/components/UserIpTagDialog.vue'
+import { useSessionStore } from '@/stores/session'
 import { uiApi } from '@/api'
 import type {
   IpComment,
@@ -35,6 +39,19 @@ import {
 
 const route = useRoute()
 const router = useRouter()
+const session = useSessionStore()
+const canManage = computed(() => !!(session.user?.admin || session.user?.moderator))
+const tagDialog = ref<InstanceType<typeof IpTagDialog>>()
+const userTagDialog = ref<InstanceType<typeof UserIpTagDialog>>()
+function openQuickTag(networks: string[]) {
+  if (canManage.value) tagDialog.value?.open(networks)
+  else if (session.user) userTagDialog.value?.open(networks)
+}
+function refreshAfterTag() {
+  if (lookup.value?.canonicalCidr) {
+    void loadLookup(lookup.value.canonicalCidr)
+  }
+}
 const { t, locale } = useI18n()
 const {
   formatBytes,
@@ -370,6 +387,8 @@ onMounted(() => {
 
 <template>
   <div class="ip-query-page">
+    <IpTagDialog v-if="canManage" ref="tagDialog" @saved="refreshAfterTag()" />
+    <UserIpTagDialog v-else-if="session.user" ref="userTagDialog" @saved="refreshAfterTag()" />
     <PageHeader
       :title="t('ipQueryPage.title')"
       :description="t('ipQueryPage.description')"
@@ -446,6 +465,17 @@ onMounted(() => {
                   {{ flagLabel(flag) }}
                 </a-tag>
                 <IpQueryLabels :result="lookup.activity" />
+                <a-tooltip v-if="session.user" :content="t('ipTags.quick')">
+                  <a-button
+                    size="mini"
+                    type="outline"
+                    :aria-label="t('ipTags.quick')"
+                    @click="openQuickTag([lookup.canonicalCidr])"
+                  >
+                    <template #icon><IconTag /></template>
+                    {{ t('ipTags.quick') }}
+                  </a-button>
+                </a-tooltip>
               </div>
             </div>
           </div>
