@@ -12,8 +12,13 @@ import com.ghostchu.btn.sparkle.service.tasks.TaskGroup;
 import lombok.Cleanup;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.kohsuke.github.GHCommit;
 import org.kohsuke.github.GHContent;
+import org.kohsuke.github.GHFileNotFoundException;
+import org.kohsuke.github.GHRef;
 import org.kohsuke.github.GHRepository;
+import org.kohsuke.github.GHTree;
+import org.kohsuke.github.GHTreeBuilder;
 import org.kohsuke.github.GitHub;
 import org.kohsuke.github.GitHubBuilder;
 import org.springframework.http.HttpStatus;
@@ -23,7 +28,10 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.stream.Collectors;
 
 @Service
 @Slf4j
@@ -71,9 +79,19 @@ public class GithubSyncServiceImpl {
             return new RunResult(targets.size(), 0, targets.size(), failures);
         }
 
-        List<TargetRunResult> results = new ArrayList<>(targets.size());
+        Map<RepoBranchKey, List<TargetView>> grouped = new LinkedHashMap<>();
         for (TargetView target : targets) {
-            results.add(sync(target, github));
+            RepoBranchKey key = new RepoBranchKey(
+                    target.repositoryOwner(),
+                    target.repositoryName(),
+                    target.branchName()
+            );
+            grouped.computeIfAbsent(key, ignored -> new ArrayList<>()).add(target);
+        }
+
+        List<TargetRunResult> results = new ArrayList<>(targets.size());
+        for (Map.Entry<RepoBranchKey, List<TargetView>> entry : grouped.entrySet()) {
+            results.addAll(syncGroup(entry.getKey(), entry.getValue(), github));
         }
         int succeeded = (int) results.stream().filter(TargetRunResult::success).count();
         return new RunResult(results.size(), succeeded, results.size() - succeeded, results);
@@ -89,7 +107,12 @@ public class GithubSyncServiceImpl {
             throw new BusinessException(HttpStatus.BAD_REQUEST, "GitHub sync target is disabled");
         }
         try {
-            return sync(target, buildClient());
+            RepoBranchKey key = new RepoBranchKey(
+                    target.repositoryOwner(),
+                    target.repositoryName(),
+                    target.branchName()
+            );
+            return syncGroup(key, List.of(target), buildClient()).getFirst();
         } catch (IOException exception) {
             targetService.markAttempt(id);
             targetService.markFailure(id, exception.getMessage());
@@ -103,7 +126,7 @@ public class GithubSyncServiceImpl {
         }
     }
 
-    private GitHub buildClient() throws IOException {
+    protected GitHub buildClient() throws IOException {
         String token = settingsService.accessToken();
         GitHubBuilder builder = new GitHubBuilder();
         if (!token.isBlank()) {
@@ -112,85 +135,155 @@ public class GithubSyncServiceImpl {
         return builder.build();
     }
 
-    private TargetRunResult sync(TargetView target, GitHub github) {
-        targetService.markAttempt(target.id());
+    private List<TargetRunResult> syncGroup(
+            RepoBranchKey key,
+            List<TargetView> targets,
+            GitHub github
+    ) {
+        for (TargetView target : targets) {
+            targetService.markAttempt(target.id());
+        }
         try {
-            GHRepository repository = github.getRepository(
-                    target.repositoryOwner() + "/" + target.repositoryName()
-            );
-            String content = sourceCatalog.combineContent(target.sourceIds());
-            FileUpdateResult update = updateFile(
-                    repository,
-                    target.branchName(),
-                    target.filePath(),
-                    content.getBytes(StandardCharsets.UTF_8)
-            );
-            targetService.markSuccess(target.id(), update.sha());
-            return new TargetRunResult(
-                    target.id(),
-                    target.name(),
-                    true,
-                    update.changed() ? "Updated" : "Already up to date",
-                    update.sha()
-            );
+            GHRepository repository = github.getRepository(key.fullName());
+            GHRef branchRef = repository.getRef("heads/" + key.branchName());
+            String headSha = branchRef.getObject().getSha();
+            GHCommit headCommit = repository.getCommit(headSha);
+            String baseTreeSha = headCommit.getTree().getSha();
+
+            List<PendingUpdate> changed = new ArrayList<>();
+            List<TargetView> unchanged = new ArrayList<>();
+
+            for (TargetView target : targets) {
+                byte[] content = sourceCatalog.combineContent(target.sourceIds())
+                        .getBytes(StandardCharsets.UTF_8);
+                if (isContentUnchanged(repository, key.branchName(), target.filePath(), content)) {
+                    log.info("{}: content unchanged, skipping", target.filePath());
+                    unchanged.add(target);
+                } else {
+                    changed.add(new PendingUpdate(target, content));
+                }
+            }
+
+            if (changed.isEmpty()) {
+                List<TargetRunResult> results = new ArrayList<>(targets.size());
+                for (TargetView target : unchanged) {
+                    targetService.markSuccess(target.id(), headSha);
+                    results.add(new TargetRunResult(
+                            target.id(),
+                            target.name(),
+                            true,
+                            "Already up to date",
+                            headSha
+                    ));
+                }
+                return results;
+            }
+
+            GHTreeBuilder treeBuilder = repository.createTree().baseTree(baseTreeSha);
+            for (PendingUpdate update : changed) {
+                treeBuilder.add(update.target().filePath(), update.content(), false);
+            }
+            GHTree newTree = treeBuilder.create();
+            GHCommit newCommit = repository.createCommit()
+                    .tree(newTree.getSha())
+                    .parent(headSha)
+                    .message(buildCommitMessage(changed))
+                    .create();
+            String commitSha = newCommit.getSHA1();
+            branchRef.updateTo(commitSha);
+
+            log.info("Updated {} GitHub file(s) on {}@{}: {}",
+                    changed.size(),
+                    key.fullName(),
+                    key.branchName(),
+                    commitSha);
+
+            Map<Long, TargetRunResult> byId = new LinkedHashMap<>();
+            for (PendingUpdate update : changed) {
+                TargetView target = update.target();
+                targetService.markSuccess(target.id(), commitSha);
+                byId.put(target.id(), new TargetRunResult(
+                        target.id(),
+                        target.name(),
+                        true,
+                        "Updated",
+                        commitSha
+                ));
+            }
+            for (TargetView target : unchanged) {
+                targetService.markSuccess(target.id(), headSha);
+                byId.put(target.id(), new TargetRunResult(
+                        target.id(),
+                        target.name(),
+                        true,
+                        "Already up to date",
+                        headSha
+                ));
+            }
+            return targets.stream().map(target -> byId.get(target.id())).toList();
         } catch (Throwable throwable) {
             String message = throwable.getMessage() == null
                     ? throwable.getClass().getSimpleName()
                     : throwable.getMessage();
-            targetService.markFailure(target.id(), message);
-            log.error("Unable to sync GitHub target {} ({}/{})", target.id(),
-                    target.repositoryOwner(), target.repositoryName(), throwable);
-            return new TargetRunResult(
-                    target.id(),
-                    target.name(),
-                    false,
-                    message,
-                    null
-            );
+            log.error("Unable to sync GitHub target group {}@{}",
+                    key.fullName(), key.branchName(), throwable);
+            List<TargetRunResult> failures = new ArrayList<>(targets.size());
+            for (TargetView target : targets) {
+                targetService.markFailure(target.id(), message);
+                failures.add(new TargetRunResult(
+                        target.id(),
+                        target.name(),
+                        false,
+                        message,
+                        null
+                ));
+            }
+            return failures;
         }
     }
 
-    private FileUpdateResult updateFile(
+    private boolean isContentUnchanged(
             GHRepository repository,
             String branch,
-            String file,
+            String filePath,
             byte[] content
-    ) throws IOException {
-        GHContent oldFile = repository.getFileContent(file, branch);
-        String sha = oldFile != null ? oldFile.getSha() : null;
-        if (oldFile != null) {
-            try {
-                @Cleanup
-                var input = oldFile.read();
-                if (Arrays.equals(content, input.readAllBytes())) {
-                    log.info("{}: content unchanged, skipping", file);
-                    return new FileUpdateResult(sha, false);
-                }
-            } catch (Exception exception) {
-                log.warn(
-                        "Unable to read existing GitHub content for {}, overwriting: {}",
-                        file,
-                        exception.getMessage()
-                );
+    ) {
+        try {
+            GHContent oldFile = repository.getFileContent(filePath, branch);
+            if (oldFile == null) {
+                return false;
             }
+            @Cleanup
+            var input = oldFile.read();
+            return Arrays.equals(content, input.readAllBytes());
+        } catch (GHFileNotFoundException ignored) {
+            return false;
+        } catch (Exception exception) {
+            log.warn(
+                    "Unable to read existing GitHub content for {}, overwriting: {}",
+                    filePath,
+                    exception.getMessage()
+            );
+            return false;
         }
-        var response = repository.createContent()
-                .path(file)
-                .branch(branch)
-                .message("[Sparkle3] Auto update " + file)
-                .sha(sha)
-                .content(content)
-                .commit();
-        String commitSha = response.getCommit().getSHA1();
-        log.info("Updated GitHub file {} on {}/{}@{}: {}",
-                file,
-                repository.getOwnerName(),
-                repository.getName(),
-                branch,
-                commitSha);
-        return new FileUpdateResult(commitSha, true);
     }
 
-    private record FileUpdateResult(String sha, boolean changed) {
+    private static String buildCommitMessage(List<PendingUpdate> changed) {
+        if (changed.size() == 1) {
+            return "[Sparkle3] Auto update " + changed.getFirst().target().filePath();
+        }
+        String fileList = changed.stream()
+                .map(update -> "- " + update.target().filePath())
+                .collect(Collectors.joining("\n"));
+        return "[Sparkle3] Auto update " + changed.size() + " files\n\n" + fileList;
+    }
+
+    private record RepoBranchKey(String owner, String repository, String branchName) {
+        private String fullName() {
+            return owner + "/" + repository;
+        }
+    }
+
+    private record PendingUpdate(TargetView target, byte[] content) {
     }
 }
