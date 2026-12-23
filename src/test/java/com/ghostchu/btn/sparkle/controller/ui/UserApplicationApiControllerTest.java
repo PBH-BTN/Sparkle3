@@ -60,6 +60,7 @@ class UserApplicationApiControllerTest {
                 .setId(1L)
                 .setAppId("active")
                 .setBtnBypass(true)
+                .setLastUserAgent("PeerBanHelper/9.0.0")
                 .setCreatedAt(now);
         Userapp bannedBypass = new Userapp()
                 .setId(2L)
@@ -71,6 +72,7 @@ class UserApplicationApiControllerTest {
                 .setId(3L)
                 .setAppId("regular")
                 .setBtnBypass(false)
+                .setLastUserAgent("pbh-golang/1.2.3")
                 .setCreatedAt(now.minusMinutes(2));
         when(userappService.getUserAppsByUserId(10L))
                 .thenReturn(List.of(activeBypass, bannedBypass, regular));
@@ -88,6 +90,11 @@ class UserApplicationApiControllerTest {
                         .setUserappId(1L)
                         .setIp(InetAddress.ofLiteral("2001:db8::10"))
                         .setFirstSeenAt(now.minusMinutes(4))
+                        .setLastSeenAt(now),
+                new UserappsHeartbeat()
+                        .setUserappId(3L)
+                        .setIp(InetAddress.ofLiteral("198.51.100.7"))
+                        .setFirstSeenAt(now.minusMinutes(3))
                         .setLastSeenAt(now)
         ));
 
@@ -107,12 +114,17 @@ class UserApplicationApiControllerTest {
                 any(OffsetDateTime.class),
                 any(OffsetDateTime.class)
         );
-        assertEquals(List.of(1L), List.copyOf(appIds.getValue()));
-        assertEquals(
-                List.of("192.0.2.10", "2001:db8:0:0:0:0:0:10"),
-                result.stream().filter(item -> item.getId() == 1L)
-                        .findFirst().orElseThrow().getExemptIps()
-        );
+        assertEquals(List.of(1L, 2L, 3L), List.copyOf(appIds.getValue()));
+        var activeDto = result.stream().filter(item -> item.getId() == 1L).findFirst().orElseThrow();
+        assertEquals(List.of("192.0.2.10", "2001:db8:0:0:0:0:0:10"), activeDto.getExemptIps());
+        assertEquals(List.of("192.0.2.10", "2001:db8:0:0:0:0:0:10"), activeDto.getHeartbeatIps());
+        assertEquals("PeerBanHelper/9.0.0", activeDto.getLastUserAgent());
+
+        var regularDto = result.stream().filter(item -> item.getId() == 3L).findFirst().orElseThrow();
+        assertEquals(List.of(), regularDto.getExemptIps());
+        assertEquals(List.of("198.51.100.7"), regularDto.getHeartbeatIps());
+        assertEquals("pbh-golang/1.2.3", regularDto.getLastUserAgent());
+
         result.stream().filter(item -> item.getId() != 1L)
                 .forEach(item -> assertEquals(List.of(), item.getExemptIps()));
     }

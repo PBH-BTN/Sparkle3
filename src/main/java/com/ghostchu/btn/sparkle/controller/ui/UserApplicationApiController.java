@@ -58,7 +58,7 @@ public class UserApplicationApiController {
 
     @GetMapping
     @Operation(summary = "List BTN applications",
-        description = "Lists the caller's BTN applications, newest first. Active bypass-enabled applications include distinct IP addresses seen in the past hour. Credentials are supplied on creation and secret reset.")
+        description = "Lists the caller's BTN applications, newest first. Includes recent heartbeat IP addresses seen in the past hour and the last recorded User-Agent; active bypass-enabled applications also expose those addresses as exemptIps. Credentials are supplied on creation and secret reset.")
     @ApiResponse(responseCode = "200", description = "OK",
         useReturnTypeSchema = true)
     public List<UserApplicationDto> list(@AuthenticationPrincipal SparkleUserDetails userDetails) {
@@ -71,16 +71,14 @@ public class UserApplicationApiController {
                     return b.getCreatedAt().compareTo(a.getCreatedAt());
                 })
                 .toList();
-        var exemptAppIds = applications.stream()
-                .filter(application -> Boolean.TRUE.equals(application.getBtnBypass()))
-                .filter(application -> !application.isSuspended())
+        var appIds = applications.stream()
                 .map(application -> application.getId())
                 .toList();
         Map<Long, LinkedHashSet<String>> ipsByApp = new HashMap<>();
-        if (!exemptAppIds.isEmpty()) {
+        if (!appIds.isEmpty()) {
             OffsetDateTime endAt = OffsetDateTime.now();
             var heartbeats = heartbeatService.fetchHeartBeatsByUserAppIdsInTimeRange(
-                    exemptAppIds,
+                    appIds,
                     endAt.minusHours(1),
                     endAt
             );
@@ -90,13 +88,16 @@ public class UserApplicationApiController {
             }
         }
         return applications.stream()
-                .map(application -> new UserApplicationDto(
-                        application,
-                        new ArrayList<>(ipsByApp.getOrDefault(
-                                application.getId(),
-                                new LinkedHashSet<>()
-                        ))
-                ))
+                .map(application -> {
+                    List<String> heartbeatIps = new ArrayList<>(ipsByApp.getOrDefault(
+                            application.getId(),
+                            new LinkedHashSet<>()
+                    ));
+                    List<String> exemptIps = Boolean.TRUE.equals(application.getBtnBypass()) && !application.isSuspended()
+                            ? heartbeatIps
+                            : List.of();
+                    return new UserApplicationDto(application, exemptIps, heartbeatIps);
+                })
                 .toList();
     }
 
@@ -215,21 +216,21 @@ public class UserApplicationApiController {
                 mode,
                 selectedSets
         );
-        List<String> exemptIps = List.of();
-        if (Boolean.TRUE.equals(updated.getBtnBypass()) && !updated.isSuspended()) {
-            OffsetDateTime endAt = OffsetDateTime.now();
-            var heartbeats = heartbeatService.fetchHeartBeatsByUserAppIdsInTimeRange(
-                    List.of(updated.getId()),
-                    endAt.minusHours(1),
-                    endAt
-            );
-            LinkedHashSet<String> ips = new LinkedHashSet<>();
-            for (var heartbeat : heartbeats) {
-                ips.add(heartbeat.getIp().getHostAddress());
-            }
-            exemptIps = new ArrayList<>(ips);
+        OffsetDateTime endAt = OffsetDateTime.now();
+        var heartbeats = heartbeatService.fetchHeartBeatsByUserAppIdsInTimeRange(
+                List.of(updated.getId()),
+                endAt.minusHours(1),
+                endAt
+        );
+        LinkedHashSet<String> ips = new LinkedHashSet<>();
+        for (var heartbeat : heartbeats) {
+            ips.add(heartbeat.getIp().getHostAddress());
         }
-        return new UserApplicationDto(updated, exemptIps);
+        List<String> heartbeatIps = new ArrayList<>(ips);
+        List<String> exemptIps = Boolean.TRUE.equals(updated.getBtnBypass()) && !updated.isSuspended()
+                ? heartbeatIps
+                : List.of();
+        return new UserApplicationDto(updated, exemptIps, heartbeatIps);
     }
 
     @AuditWrite(module = APPLICATIONS, operation = UPDATE, target = Target.APPLICATION, targetVariable = "appId")
