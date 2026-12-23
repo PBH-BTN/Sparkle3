@@ -298,9 +298,9 @@
                         peer_client_name
         FROM ban_history
         WHERE populate_time >= #{afterTimestamp}
-          AND peer_id &lt;> ''
-          AND starts_with(peer_client_name, 'Gopeed'
-          AND NOT starts_with(peer_id, '-GP')
+            AND peer_id IS NOT NULL
+            AND starts_with(peer_client_name, 'Gopeed')
+            AND NOT starts_with(peer_id, '-GP')
         ORDER BY peer_ip
         LIMIT 1000
     </select>
@@ -310,9 +310,9 @@
         peer_client_name
         FROM swarm_tracker
         WHERE last_time_seen >= #{afterTimestamp}
-        AND peer_id IS NOT NULL
-        AND starts_with(peer_client_name, 'Gopeed')
-        AND NOT starts_with(peer_id, '-GP')
+            AND peer_id IS NOT NULL
+            AND starts_with(peer_client_name, 'Gopeed')
+            AND NOT starts_with(peer_id, '-GP')
         ORDER BY peer_ip
         LIMIT 1000
     </select>
