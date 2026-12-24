@@ -24,10 +24,9 @@ public class AdminSettingsController {
     private final AdminSettingsService settings;
 
     @GetMapping("/statistics")
-    @Operation(summary = "Read swarm statistics settings",
-            description = "Returns the swarm statistics enable flag, refresh interval in minutes and aggregation window in "
-                    + "days.")
-    @ApiResponse(responseCode = "200", description = "Current swarm statistics configuration.",
+    @Operation(summary = "Read traffic ranking settings",
+            description = "Returns the traffic ranking enable flag and aggregation window in UTC calendar days.")
+    @ApiResponse(responseCode = "200", description = "Current traffic ranking configuration.",
             useReturnTypeSchema = true)
     public StatisticsSettings statistics() {
         return settings.statistics();
@@ -35,11 +34,11 @@ public class AdminSettingsController {
 
     @AuditWrite(module = CONFIGURATION, operation = UPDATE, target = Target.SETTINGS)
     @PutMapping("/statistics")
-    @Operation(summary = "Update swarm statistics settings",
-            description = "Updates swarm statistics settings. Other runtime settings retain their existing values.")
-    @ApiResponse(responseCode = "200", description = "Updated swarm statistics configuration.",
+    @Operation(summary = "Update traffic ranking settings",
+            description = "Updates traffic ranking settings. Other runtime settings retain their existing values.")
+    @ApiResponse(responseCode = "200", description = "Updated traffic ranking configuration.",
             useReturnTypeSchema = true)
-    @ApiResponse(responseCode = "400", description = "The refresh interval or aggregation window is out of bounds.",
+    @ApiResponse(responseCode = "400", description = "The aggregation window is out of bounds.",
             content = @Content(mediaType = "application/json", schema = @Schema(ref = "#/components/schemas/ApiError")))
     public StatisticsSettings updateStatistics(
             @io.swagger.v3.oas.annotations.parameters.RequestBody(
@@ -48,7 +47,6 @@ public class AdminSettingsController {
                             examples = @ExampleObject(name = "request", summary = "Example request", value = """
                     {
                       "enabled": true,
-                      "refreshMinutes": 60,
                       "windowDays": 7
                     }
                     """)))

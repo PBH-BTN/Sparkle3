@@ -50,7 +50,7 @@ public class AdminConfigController {
     @ApiResponse(responseCode = "200", description = "Effective settings after saving the submitted values.",
             useReturnTypeSchema = true)
     @ApiResponse(responseCode = "400",
-            description = "The protocol version range, statistics interval or window, or contact email template "
+            description = "The protocol version range, statistics window, or contact email template "
                     + "violates its limits.",
             content = @Content(mediaType = "application/json",
                     schema = @Schema(ref = "#/components/schemas/ApiError")))
@@ -67,7 +67,6 @@ public class AdminConfigController {
                       "queryIpPowCaptcha": true,
                       "clientDiscoveryEnabled": true,
                       "swarmStatisticsEnabled": true,
-                      "swarmStatisticsRefreshMinutes": 60,
                       "swarmStatisticsWindowDays": 7,
                       "homepageNetworkTrafficEnabled": true,
                       "homepageNetworkTrafficStaffOnly": false,

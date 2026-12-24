@@ -10,69 +10,6 @@
         <result property="receivedTrafficSelfReport" column="received_traffic_self_report"/>
     </resultMap>
 
-    <insert id="refreshUserSwarmStatistics">
-        <!-- heartbeat.ip is a host address, so equality keeps this snapshot join hashable. -->
-        WITH recent_tracker AS MATERIALIZED (
-            SELECT
-                ua.owner,
-                st.peer_ip,
-                SUM(st.to_peer_traffic)::bigint AS sent_self,
-                SUM(st.from_peer_traffic)::bigint AS recv_self
-            FROM swarm_tracker st
-            JOIN userapp ua ON ua.id = st.userapps_id
-            WHERE st.last_time_seen &gt;= #{startAt}
-              AND st.last_time_seen &lt; #{endAt}
-            GROUP BY ua.owner, st.peer_ip
-        ),
-        self_report_stats AS (
-            SELECT
-                owner,
-                SUM(sent_self)::bigint AS sent_self,
-                SUM(recv_self)::bigint AS recv_self
-            FROM recent_tracker
-            GROUP BY owner
-        ),
-        distinct_ips AS (
-            SELECT DISTINCT ua.owner, uah.ip
-            FROM userapp ua
-            JOIN userapps_heartbeat uah ON uah.userapp_id = ua.id
-            WHERE uah.last_seen_at &gt;= #{startAt}
-              AND uah.first_seen_at &lt; #{endAt}
-        ),
-        other_ack_stats AS (
-            SELECT
-                di.owner,
-                SUM(rt.recv_self)::bigint AS sent_other,
-                SUM(rt.sent_self)::bigint AS recv_other
-            FROM distinct_ips di
-            JOIN recent_tracker rt ON rt.peer_ip = di.ip
-            GROUP BY di.owner
-        )
-        INSERT INTO user_swarm_statistic (user_id, sent_traffic_other_ack, received_traffic_other_ack, sent_traffic_self_report, received_traffic_self_report, last_update_at)
-        SELECT
-            usr.id,
-            COALESCE(o.sent_other, 0),
-            COALESCE(o.recv_other, 0),
-            COALESCE(s.sent_self, 0),
-            COALESCE(s.recv_self, 0),
-            NOW()
-        FROM "user" usr
-        LEFT JOIN self_report_stats s ON s.owner = usr.id
-        LEFT JOIN other_ack_stats o ON o.owner = usr.id
-        ON CONFLICT (user_id) DO UPDATE
-        SET
-            sent_traffic_other_ack = EXCLUDED.sent_traffic_other_ack,
-            received_traffic_other_ack = EXCLUDED.received_traffic_other_ack,
-            sent_traffic_self_report = EXCLUDED.sent_traffic_self_report,
-            received_traffic_self_report = EXCLUDED.received_traffic_self_report,
-            last_update_at = EXCLUDED.last_update_at
-    </insert>
-
-    <select id="selectLatestUpdateAt" resultType="java.time.OffsetDateTime">
-        SELECT MAX(last_update_at)
-        FROM user_swarm_statistic
-    </select>
-
     <sql id="weightedTraffic">
         ((sent_traffic_other_ack * #{sentTrafficOtherAckWeight}) +
          (sent_traffic_self_report * #{sentTrafficSelfReportWeight}) +
@@ -90,6 +27,18 @@
     </sql>
 
     <select id="calcUsersRanking" resultMap="userSwarmStatisticTrackRankingDtoResultMap">
+        WITH aggregated AS (
+            SELECT
+                user_id,
+                LEAST(SUM(upload), 9223372036854775807)::bigint AS sent_traffic_self_report,
+                LEAST(SUM(download), 9223372036854775807)::bigint AS received_traffic_self_report,
+                LEAST(SUM(upload_ack), 9223372036854775807)::bigint AS sent_traffic_other_ack,
+                LEAST(SUM(download_ack), 9223372036854775807)::bigint AS received_traffic_other_ack
+            FROM user_traffic_daily
+            WHERE day BETWEEN #{fromDay} AND #{throughDay}
+            <include refid="excludeIgnoredUsers"/>
+            GROUP BY user_id
+        )
         SELECT
             user_id,
             sent_traffic_self_report,
@@ -97,28 +46,61 @@
             received_traffic_other_ack,
             received_traffic_self_report,
             RANK() OVER (ORDER BY <include refid="weightedTraffic"/> DESC) AS rank
-        FROM user_swarm_statistic
-        <where><include refid="excludeIgnoredUsers"/></where>
+        FROM aggregated
+        ORDER BY rank ASC, user_id ASC
+        LIMIT 500
     </select>
 
     <select id="calcUserRanking" resultMap="userSwarmStatisticTrackRankingDtoResultMap">
-        WITH target AS MATERIALIZED (
-            SELECT user_id, sent_traffic_self_report, sent_traffic_other_ack,
-                   received_traffic_other_ack, received_traffic_self_report,
-                   <include refid="weightedTraffic"/> AS score
-            FROM user_swarm_statistic
-            WHERE user_id = #{userId}
+        WITH aggregated AS MATERIALIZED (
+            SELECT
+                user_id,
+                LEAST(SUM(upload), 9223372036854775807)::bigint AS sent_traffic_self_report,
+                LEAST(SUM(download), 9223372036854775807)::bigint AS received_traffic_self_report,
+                LEAST(SUM(upload_ack), 9223372036854775807)::bigint AS sent_traffic_other_ack,
+                LEAST(SUM(download_ack), 9223372036854775807)::bigint AS received_traffic_other_ack
+            FROM user_traffic_daily
+            WHERE day BETWEEN #{fromDay} AND #{throughDay}
             <include refid="excludeIgnoredUsers"/>
+            GROUP BY user_id
+        ),
+        target AS MATERIALIZED (
+            SELECT
+                user_id,
+                sent_traffic_self_report,
+                sent_traffic_other_ack,
+                received_traffic_other_ack,
+                received_traffic_self_report,
+                <include refid="weightedTraffic"/> AS score
+            FROM aggregated
+            WHERE user_id = #{userId}
         )
         <!-- RANK() for one user is one plus the number with a strictly higher score. -->
-        SELECT user_id, sent_traffic_self_report, sent_traffic_other_ack,
-               received_traffic_other_ack, received_traffic_self_report,
-               1 + (
-                   SELECT COUNT(*)
-                   FROM user_swarm_statistic
-                   WHERE <include refid="weightedTraffic"/> > target.score
-                   <include refid="excludeIgnoredUsers"/>
-               ) AS rank
+        SELECT
+            user_id,
+            sent_traffic_self_report,
+            sent_traffic_other_ack,
+            received_traffic_other_ack,
+            received_traffic_self_report,
+            1 + (
+                SELECT COUNT(*)
+                FROM aggregated
+                WHERE <include refid="weightedTraffic"/> > target.score
+            ) AS rank
         FROM target
+    </select>
+
+    <select id="selectUserWindowTraffic" resultMap="userSwarmStatisticTrackRankingDtoResultMap">
+        SELECT
+            NULL::bigint AS rank,
+            user_id,
+            LEAST(SUM(upload), 9223372036854775807)::bigint AS sent_traffic_self_report,
+            LEAST(SUM(download), 9223372036854775807)::bigint AS received_traffic_self_report,
+            LEAST(SUM(upload_ack), 9223372036854775807)::bigint AS sent_traffic_other_ack,
+            LEAST(SUM(download_ack), 9223372036854775807)::bigint AS received_traffic_other_ack
+        FROM user_traffic_daily
+        WHERE user_id = #{userId}
+          AND day BETWEEN #{fromDay} AND #{throughDay}
+        GROUP BY user_id
     </select>
 </mapper>

@@ -20,15 +20,15 @@ class AdminConfigServiceTest {
     private final DatabaseConfigService databaseConfig = mock(DatabaseConfigService.class);
     private final User signedInUser = new User().setRole("user");
     private final AdminConfigService config = new AdminConfigService(
-            databaseConfig, 1, 10, false, true, true, 60, 7, true, false, true, "{{title}}", "{{content}}"
+            databaseConfig, 1, 10, false, true, true, 7, true, false, true, "{{title}}", "{{content}}"
     );
 
     @Test
     void homepageNetworkTrafficDefaultsToEnabledAndCanBeDisabled() throws BusinessException {
         assertTrue(config.homepageTrafficAccess(signedInUser).traffic());
-        config.update(new RuntimeConfigView(1, 10, false, true, true, 60, 7, false, null, null, null, null, null, null, "{{title}}", "{{content}}"), 1L);
+        config.update(new RuntimeConfigView(1, 10, false, true, true, 7, false, null, null, null, null, null, null, "{{title}}", "{{content}}"), 1L);
         assertFalse(config.homepageTrafficAccess(signedInUser).traffic());
-        config.update(new RuntimeConfigView(1, 10, false, true, true, 60, 7, null, null, null, null, null, null, null, "{{title}}", "{{content}}"), 1L);
+        config.update(new RuntimeConfigView(1, 10, false, true, true, 7, null, null, null, null, null, null, null, "{{title}}", "{{content}}"), 1L);
         assertFalse(config.homepageTrafficAccess(signedInUser).traffic());
         verify(databaseConfig, times(1)).update(NETWORK_TRAFFIC_KEY, "false", 1L);
         assertFalse(config.homepageTrafficAccess(new User().setRole("admin")).totalLoss());
@@ -42,7 +42,7 @@ class AdminConfigServiceTest {
         assertFalse(config.homepageTrafficAccess(user).totalLoss());
         assertTrue(config.homepageTrafficAccess(moderator).totalLoss());
         assertTrue(config.homepageTrafficAccess(new User().setRole("admin")).totalLoss());
-        config.update(new RuntimeConfigView(1, 10, false, true, true, 60, 7, true, true, false, true, false, true, false, "{{title}}", "{{content}}"), 1L);
+        config.update(new RuntimeConfigView(1, 10, false, true, true, 7, true, true, false, true, false, true, false, "{{title}}", "{{content}}"), 1L);
         var access = config.homepageTrafficAccess(user);
         assertFalse(access.reported());
         assertTrue(access.confirmed());

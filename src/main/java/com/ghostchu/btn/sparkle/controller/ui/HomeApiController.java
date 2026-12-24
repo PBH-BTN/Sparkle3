@@ -92,13 +92,12 @@ public class HomeApiController {
                     navigation
             );
         }
-        var statistics = userSwarmStatisticsService.getById(user.getId());
+        var statistics = userSwarmStatisticsService.getUserWindowTraffic(user.getId());
         return new SessionResponse(
                 true,
                 UserView.from(user, privacyService.get(user.getId())),
                 TrafficSummary.from(
                         statistics,
-                        statisticsConfig.swarmStatisticsRefreshMinutes(),
                         statisticsConfig.swarmStatisticsWindowDays()
                 ),
                 navigation

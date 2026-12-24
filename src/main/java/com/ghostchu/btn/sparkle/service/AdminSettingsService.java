@@ -20,18 +20,16 @@ public class AdminSettingsService {
     public StatisticsSettings statistics() {
         var config = runtime.get();
         return new StatisticsSettings(config.swarmStatisticsEnabled(),
-                config.swarmStatisticsRefreshMinutes(), config.swarmStatisticsWindowDays());
+                config.swarmStatisticsWindowDays());
     }
 
     @Transactional(rollbackFor = Exception.class)
     public StatisticsSettings updateStatistics(StatisticsSettings settings, Long operator) throws BusinessException {
-        if (settings.refreshMinutes() < 1 || settings.refreshMinutes() > 10_080
-                || settings.windowDays() < 1 || settings.windowDays() > 90) {
-            throw new BusinessException(HttpStatus.BAD_REQUEST, "Invalid statistics interval or window");
+        if (settings.windowDays() < 1 || settings.windowDays() > 90) {
+            throw new BusinessException(HttpStatus.BAD_REQUEST, "Invalid statistics window");
         }
         save(Map.of(
                 "sparkle.swarm-statistics-track.enabled", String.valueOf(settings.enabled()),
-                "sparkle.swarm-statistics-track.refresh-interval-minutes", String.valueOf(settings.refreshMinutes()),
                 "sparkle.swarm-statistics-track.window-days", String.valueOf(settings.windowDays())
         ), operator);
         return settings;

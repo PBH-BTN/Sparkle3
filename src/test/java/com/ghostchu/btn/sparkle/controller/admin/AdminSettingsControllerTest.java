@@ -41,7 +41,7 @@ class AdminSettingsControllerTest {
         when(database.update(anyString(), anyString(), any())).thenAnswer(call -> {
             values.put(call.getArgument(0), call.getArgument(1)); return null;
         });
-        var runtime = new AdminConfigService(database, 20, 20, false, false, true, 60, 7,
+        var runtime = new AdminConfigService(database, 20, 20, false, false, true, 7,
                 true, false, true, "{{title}}", "{{content}}");
         mvc = MockMvcBuilders.standaloneSetup(new AdminSettingsController(new AdminSettingsService(runtime, database)))
                 .setControllerAdvice(new GlobalExceptionHandler())
@@ -66,7 +66,7 @@ class AdminSettingsControllerTest {
     @Test
     void scopedFormsSaveReloadAndPreserveEachOthersValues() throws Exception {
         mvc.perform(put("/api/admin/settings/statistics").contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"enabled\":true,\"refreshMinutes\":30,\"windowDays\":14}"))
+                        .content("{\"enabled\":true,\"windowDays\":14}"))
                 .andExpect(status().isOk()).andExpect(jsonPath("windowDays").value(14));
         mvc.perform(put("/api/admin/settings/features").contentType(MediaType.APPLICATION_JSON)
                         .content("{\"clientDiscoveryEnabled\":true}"))
@@ -77,7 +77,7 @@ class AdminSettingsControllerTest {
         mvc.perform(put("/api/admin/settings/homepage-display").contentType(MediaType.APPLICATION_JSON)
                         .content("{\"enabled\":false,\"reportedStaffOnly\":true,\"confirmedStaffOnly\":false,\"activityStaffOnly\":true,\"averageLossStaffOnly\":false,\"totalLossStaffOnly\":true}"))
                 .andExpect(status().isOk());
-        mvc.perform(get("/api/admin/settings/statistics")).andExpect(status().isOk()).andExpect(jsonPath("refreshMinutes").value(30));
+        mvc.perform(get("/api/admin/settings/statistics")).andExpect(status().isOk()).andExpect(jsonPath("windowDays").value(14));
         mvc.perform(get("/api/admin/settings/features")).andExpect(jsonPath("clientDiscoveryEnabled").value(true));
         mvc.perform(get("/api/admin/settings/contact-template")).andExpect(jsonPath("subject").value("Test {{title}}"));
         mvc.perform(get("/api/admin/settings/homepage-display")).andExpect(jsonPath("enabled").value(false));
@@ -87,7 +87,7 @@ class AdminSettingsControllerTest {
     @Test
     void invalidAndUnauthorizedRequestsCannotSave() throws Exception {
         mvc.perform(put("/api/admin/settings/statistics").contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"enabled\":true,\"refreshMinutes\":0,\"windowDays\":7}"))
+                        .content("{\"enabled\":true,\"windowDays\":0}"))
                 .andExpect(status().isBadRequest());
         authenticate("moderator");
         for (String section : List.of("features", "statistics", "homepage-display", "contact-template")) {

@@ -434,7 +434,6 @@ sparkle:
     total-loss-staff-only: true
   swarm-statistics-track:
     enabled: true
-    refresh-interval-minutes: 60
     window-days: 7
   ranking:
     weight:

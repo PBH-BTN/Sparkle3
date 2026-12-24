@@ -1,42 +1,35 @@
 package com.ghostchu.btn.sparkle.mapper;
 
-import com.baomidou.mybatisplus.core.mapper.BaseMapper;
-import com.ghostchu.btn.sparkle.entity.UserSwarmStatistic;
 import com.ghostchu.btn.sparkle.service.dto.UserSwarmStatisticTrackRankingDto;
 import org.apache.ibatis.annotations.Param;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
-import java.time.OffsetDateTime;
+import java.time.LocalDate;
 import java.util.List;
 
-/**
- * <p>
- * Mapper 接口
- * </p>
- *
- * @author Ghost_chu
- * @since 2025-11-29
- */
-public interface UserSwarmStatisticMapper extends BaseMapper<UserSwarmStatistic> {
-    int refreshUserSwarmStatistics(@Param("startAt") @NotNull OffsetDateTime startAt,
-                                   @Param("endAt") @NotNull OffsetDateTime endAt);
-
-    @Nullable
-    OffsetDateTime selectLatestUpdateAt();
-
+public interface UserSwarmStatisticMapper {
     @NotNull
-    List<UserSwarmStatisticTrackRankingDto> calcUsersRanking(double sentTrafficOtherAckWeight,
-                                                             double sentTrafficSelfReportWeight,
-                                                             double receivedTrafficOtherAckWeight,
-                                                             double receivedTrafficSelfReportWeight,
-                                                             List<Long> ignoreUserIds);
+    List<UserSwarmStatisticTrackRankingDto> calcUsersRanking(@Param("fromDay") @NotNull LocalDate fromDay,
+                                                             @Param("throughDay") @NotNull LocalDate throughDay,
+                                                             @Param("sentTrafficOtherAckWeight") double sentTrafficOtherAckWeight,
+                                                             @Param("sentTrafficSelfReportWeight") double sentTrafficSelfReportWeight,
+                                                             @Param("receivedTrafficOtherAckWeight") double receivedTrafficOtherAckWeight,
+                                                             @Param("receivedTrafficSelfReportWeight") double receivedTrafficSelfReportWeight,
+                                                             @Param("ignoreUserIds") List<Long> ignoreUserIds);
 
     @Nullable
-    UserSwarmStatisticTrackRankingDto calcUserRanking(long userId,
-                                                      double sentTrafficOtherAckWeight,
-                                                      double sentTrafficSelfReportWeight,
-                                                      double receivedTrafficOtherAckWeight,
-                                                      double receivedTrafficSelfReportWeight,
-                                                      List<Long> ignoreUserIds);
+    UserSwarmStatisticTrackRankingDto calcUserRanking(@Param("userId") long userId,
+                                                      @Param("fromDay") @NotNull LocalDate fromDay,
+                                                      @Param("throughDay") @NotNull LocalDate throughDay,
+                                                      @Param("sentTrafficOtherAckWeight") double sentTrafficOtherAckWeight,
+                                                      @Param("sentTrafficSelfReportWeight") double sentTrafficSelfReportWeight,
+                                                      @Param("receivedTrafficOtherAckWeight") double receivedTrafficOtherAckWeight,
+                                                      @Param("receivedTrafficSelfReportWeight") double receivedTrafficSelfReportWeight,
+                                                      @Param("ignoreUserIds") List<Long> ignoreUserIds);
+
+    @Nullable
+    UserSwarmStatisticTrackRankingDto selectUserWindowTraffic(@Param("userId") long userId,
+                                                              @Param("fromDay") @NotNull LocalDate fromDay,
+                                                              @Param("throughDay") @NotNull LocalDate throughDay);
 }

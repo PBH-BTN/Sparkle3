@@ -51,7 +51,6 @@ public class DatabaseConfigService {
             "sparkle.ip-tags.auto-approve-threshold",
             "sparkle.ip-tags.user-tag-expire-ms",
             "sparkle.swarm-statistics-track.enabled",
-            "sparkle.swarm-statistics-track.refresh-interval-minutes",
             "sparkle.swarm-statistics-track.window-days",
             "sparkle.homepage-statistics-refresh.modules.ban-history.enabled",
             "sparkle.homepage-statistics-refresh.modules.ban-history.refresh-interval-minutes",
@@ -360,7 +359,8 @@ public class DatabaseConfigService {
                  "sparkle.measure.globalping-result-retrieve-cron",
                  "sparkle.measure.globalping-start-measure-cron",
                  "sparkle.measure.prefix-length.ipv4",
-                 "sparkle.measure.prefix-length.ipv6" -> true;
+                 "sparkle.measure.prefix-length.ipv6",
+                 "sparkle.swarm-statistics-track.refresh-interval-minutes" -> true;
             default -> false;
         };
     }

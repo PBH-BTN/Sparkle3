@@ -9,7 +9,6 @@ import com.ghostchu.btn.sparkle.controller.integration.dto.FlarumIntegrationMode
 import com.ghostchu.btn.sparkle.controller.integration.dto.FlarumIntegrationModels.TrafficRanking;
 import com.ghostchu.btn.sparkle.controller.integration.dto.FlarumIntegrationModels.UserDataResponse;
 import com.ghostchu.btn.sparkle.entity.User;
-import com.ghostchu.btn.sparkle.entity.UserSwarmStatistic;
 import com.ghostchu.btn.sparkle.exception.BusinessException;
 import com.ghostchu.btn.sparkle.mapper.UserRelMapper;
 import com.ghostchu.btn.sparkle.service.dto.UserSwarmStatisticTrackRankingDto;
@@ -57,8 +56,8 @@ public class FlarumIntegrationService {
 
         var config = adminConfigService.get();
         boolean statisticsEnabled = config.swarmStatisticsEnabled();
-        UserSwarmStatistic statistics = statisticsEnabled
-                ? swarmStatisticsService.getById(user.getId())
+        UserSwarmStatisticTrackRankingDto statistics = statisticsEnabled
+                ? swarmStatisticsService.getUserWindowTraffic(user.getId())
                 : null;
 
         Traffic7d traffic7d = new Traffic7d(
@@ -68,7 +67,7 @@ public class FlarumIntegrationService {
                 value(statistics == null ? null : statistics.getReceivedTrafficSelfReport()),
                 value(statistics == null ? null : statistics.getSentTrafficOtherAck()),
                 value(statistics == null ? null : statistics.getReceivedTrafficOtherAck()),
-                statistics == null ? null : statistics.getLastUpdateAt()
+                statistics == null ? null : OffsetDateTime.now()
         );
 
         long scoreBytes = user.getScoreBytes() == null ? 0L : user.getScoreBytes();

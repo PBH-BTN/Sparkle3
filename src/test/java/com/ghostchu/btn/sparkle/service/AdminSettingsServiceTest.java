@@ -14,20 +14,18 @@ class AdminSettingsServiceTest {
 
     @Test
     void savingStatisticsDoesNotResubmitHiddenProtocolMailOrDisplayFields() throws Exception {
-        service.updateStatistics(new StatisticsSettings(true, 30, 14), 12L);
+        service.updateStatistics(new StatisticsSettings(true, 14), 12L);
         verify(database).update("sparkle.swarm-statistics-track.enabled", "true", 12L);
-        verify(database).update("sparkle.swarm-statistics-track.refresh-interval-minutes", "30", 12L);
         verify(database).update("sparkle.swarm-statistics-track.window-days", "14", 12L);
-        verify(database, times(3)).insertIfMissing(anyString(), anyString(), eq("database"));
+        verify(database, times(2)).insertIfMissing(anyString(), anyString(), eq("database"));
         verifyNoMoreInteractions(database);
         verify(runtime).invalidateAfterCommit();
     }
 
     @Test
     void rejectsInvalidStatisticsBeforeWritingAnything() {
-        for (var settings : new StatisticsSettings[]{new StatisticsSettings(true, 0, 7),
-                new StatisticsSettings(true, 10_081, 7), new StatisticsSettings(true, 60, 0),
-                new StatisticsSettings(true, 60, 91)}) {
+        for (var settings : new StatisticsSettings[]{new StatisticsSettings(true, 0),
+                new StatisticsSettings(true, 91)}) {
             assertThrows(BusinessException.class, () -> service.updateStatistics(settings, 12L));
         }
         verifyNoInteractions(database, runtime);

@@ -24,8 +24,6 @@ public class AdminConfigService {
     private static final String QUERY_IP_POW = "sparkle.ping.query-ip.pow-captcha";
     private static final String CLIENT_DISCOVERY = "sparkle.client-discovery.enabled";
     private static final String SWARM_STATISTICS_ENABLED = "sparkle.swarm-statistics-track.enabled";
-    private static final String SWARM_STATISTICS_REFRESH_MINUTES =
-            "sparkle.swarm-statistics-track.refresh-interval-minutes";
     private static final String SWARM_STATISTICS_WINDOW_DAYS =
             "sparkle.swarm-statistics-track.window-days";
     private static final String HOMEPAGE_NETWORK_TRAFFIC_ENABLED = "sparkle.homepage.network-traffic-enabled";
@@ -52,8 +50,6 @@ public class AdminConfigService {
                               @Value("${sparkle.client-discovery.enabled}") boolean clientDiscoveryEnabled,
                               @Value("${sparkle.swarm-statistics-track.enabled:true}")
                               boolean swarmStatisticsEnabled,
-                              @Value("${sparkle.swarm-statistics-track.refresh-interval-minutes:60}")
-                              int swarmStatisticsRefreshMinutes,
                               @Value("${sparkle.swarm-statistics-track.window-days:7}")
                               int swarmStatisticsWindowDays,
                               @Value("${sparkle.homepage.network-traffic-enabled:true}")
@@ -71,7 +67,6 @@ public class AdminConfigService {
                 queryIpPowCaptcha,
                 clientDiscoveryEnabled,
                 swarmStatisticsEnabled,
-                swarmStatisticsRefreshMinutes,
                 swarmStatisticsWindowDays,
                 homepageNetworkTrafficEnabled,
                 homepageNetworkTrafficStaffOnly,
@@ -156,8 +151,6 @@ public class AdminConfigService {
         values.put(QUERY_IP_POW, String.valueOf(normalized.queryIpPowCaptcha()));
         values.put(CLIENT_DISCOVERY, String.valueOf(normalized.clientDiscoveryEnabled()));
         values.put(SWARM_STATISTICS_ENABLED, String.valueOf(normalized.swarmStatisticsEnabled()));
-        values.put(SWARM_STATISTICS_REFRESH_MINUTES,
-                String.valueOf(normalized.swarmStatisticsRefreshMinutes()));
         values.put(SWARM_STATISTICS_WINDOW_DAYS, String.valueOf(normalized.swarmStatisticsWindowDays()));
         if (config.homepageNetworkTrafficEnabled() != null) {
             values.put(HOMEPAGE_NETWORK_TRAFFIC_ENABLED, String.valueOf(normalized.homepageNetworkTrafficEnabled()));
@@ -198,7 +191,6 @@ public class AdminConfigService {
                     QUERY_IP_POW,
                     CLIENT_DISCOVERY,
                     SWARM_STATISTICS_ENABLED,
-                    SWARM_STATISTICS_REFRESH_MINUTES,
                     SWARM_STATISTICS_WINDOW_DAYS,
                     HOMEPAGE_NETWORK_TRAFFIC_ENABLED,
                     HOMEPAGE_NETWORK_TRAFFIC_STAFF_ONLY,
@@ -220,8 +212,6 @@ public class AdminConfigService {
                     parseBoolean(entries.get(QUERY_IP_POW), defaults.queryIpPowCaptcha()),
                     parseBoolean(entries.get(CLIENT_DISCOVERY), defaults.clientDiscoveryEnabled()),
                     parseBoolean(entries.get(SWARM_STATISTICS_ENABLED), defaults.swarmStatisticsEnabled()),
-                    parseInt(entries.get(SWARM_STATISTICS_REFRESH_MINUTES),
-                            defaults.swarmStatisticsRefreshMinutes()),
                     parseInt(entries.get(SWARM_STATISTICS_WINDOW_DAYS),
                             defaults.swarmStatisticsWindowDays()),
                     parseBoolean(entries.get(HOMEPAGE_NETWORK_TRAFFIC_ENABLED), defaults.homepageNetworkTrafficEnabled()),
@@ -250,11 +240,6 @@ public class AdminConfigService {
                 || config.protocolMaxVersion() < config.protocolMinVersion()
                 || config.protocolMaxVersion() > 10_000) {
             throw new BusinessException(HttpStatus.BAD_REQUEST, "Invalid BTN protocol version range");
-        }
-        if (config.swarmStatisticsRefreshMinutes() < 1
-                || config.swarmStatisticsRefreshMinutes() > 10_080) {
-            throw new BusinessException(HttpStatus.BAD_REQUEST,
-                    "Swarm statistics refresh interval must be between 1 and 10080 minutes");
         }
         if (config.swarmStatisticsWindowDays() < 1
                 || config.swarmStatisticsWindowDays() > 90) {
@@ -285,7 +270,6 @@ public class AdminConfigService {
                 config.queryIpPowCaptcha(),
                 config.clientDiscoveryEnabled(),
                 config.swarmStatisticsEnabled(),
-                config.swarmStatisticsRefreshMinutes(),
                 config.swarmStatisticsWindowDays(),
                 config.homepageNetworkTrafficEnabled() == null
                         ? current.homepageNetworkTrafficEnabled() : config.homepageNetworkTrafficEnabled(),

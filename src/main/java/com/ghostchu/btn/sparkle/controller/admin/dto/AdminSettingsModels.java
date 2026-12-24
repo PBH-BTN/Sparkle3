@@ -6,11 +6,9 @@ public final class AdminSettingsModels {
     }
 
     public record StatisticsSettings(
-            @Schema(description = "Whether swarm statistics refreshes are enabled.")
+            @Schema(description = "Whether traffic ranking statistics are enabled.")
             boolean enabled,
-            @Schema(description = "Minutes between refreshes, from 1 to 10080.", requiredMode = Schema.RequiredMode.REQUIRED)
-            int refreshMinutes,
-            @Schema(description = "Aggregation window, from 1 to 90 days.", requiredMode = Schema.RequiredMode.REQUIRED)
+            @Schema(description = "Aggregation window, from 1 to 90 UTC calendar days.", requiredMode = Schema.RequiredMode.REQUIRED)
             int windowDays
         ) {
     }

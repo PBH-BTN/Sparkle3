@@ -9,7 +9,7 @@ import com.ghostchu.btn.sparkle.controller.ui.user.dto.UserRelDto;
 import com.ghostchu.btn.sparkle.controller.ui.userapp.dto.UserApplicationDto;
 import com.ghostchu.btn.sparkle.controller.admin.dto.NavigationModels.PublicNavigationItem;
 import com.ghostchu.btn.sparkle.entity.User;
-import com.ghostchu.btn.sparkle.entity.UserSwarmStatistic;
+import com.ghostchu.btn.sparkle.service.dto.UserSwarmStatisticTrackRankingDto;
 import com.ghostchu.btn.sparkle.security.AdminPolicy;
 import com.ghostchu.btn.sparkle.service.UserPrivacySettings;
 import io.swagger.v3.oas.annotations.media.Schema;
@@ -111,32 +111,28 @@ public final class UiModels {
             long sentTrafficOtherAck,
             @Schema(description = "Downloaded bytes observed and acknowledged by other BTN clients.")
             long receivedTrafficOtherAck,
-            @Schema(description = "Time of the latest statistics update, or null before the first update.", types = {"string", "null"})
+            @Schema(description = "Time of the statistics reading, or null when no daily traffic is recorded in the window.", types = {"string", "null"})
             OffsetDateTime lastUpdateAt,
-            @Schema(description = "Configured statistics refresh interval in minutes.")
-            int refreshIntervalMinutes,
-            @Schema(description = "Length of the aggregation window in days.")
+            @Schema(description = "Length of the aggregation window in UTC calendar days.")
             int windowDays
     ) {
-        public static TrafficSummary from(UserSwarmStatistic statistics,
-                                          int refreshIntervalMinutes,
+        public static TrafficSummary from(UserSwarmStatisticTrackRankingDto statistics,
                                           int windowDays) {
             if (statistics == null) {
-                return empty(refreshIntervalMinutes, windowDays);
+                return empty(windowDays);
             }
             return new TrafficSummary(
-                    statistics.getSentTrafficSelfReport(),
-                    statistics.getReceivedTrafficSelfReport(),
-                    statistics.getSentTrafficOtherAck(),
-                    statistics.getReceivedTrafficOtherAck(),
-                    statistics.getLastUpdateAt(),
-                    refreshIntervalMinutes,
+                    statistics.getSentTrafficSelfReport() == null ? 0L : statistics.getSentTrafficSelfReport(),
+                    statistics.getReceivedTrafficSelfReport() == null ? 0L : statistics.getReceivedTrafficSelfReport(),
+                    statistics.getSentTrafficOtherAck() == null ? 0L : statistics.getSentTrafficOtherAck(),
+                    statistics.getReceivedTrafficOtherAck() == null ? 0L : statistics.getReceivedTrafficOtherAck(),
+                    OffsetDateTime.now(),
                     windowDays
             );
         }
 
-        public static TrafficSummary empty(int refreshIntervalMinutes, int windowDays) {
-            return new TrafficSummary(0, 0, 0, 0, null, refreshIntervalMinutes, windowDays);
+        public static TrafficSummary empty(int windowDays) {
+            return new TrafficSummary(0, 0, 0, 0, null, windowDays);
         }
     }
 

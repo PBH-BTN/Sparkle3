@@ -197,9 +197,7 @@ public final class AdminModels {
             boolean clientDiscoveryEnabled,
             @Schema(description = "Swarm Statistics Enabled.")
             boolean swarmStatisticsEnabled,
-            @Schema(description = "Minutes between swarm statistics refreshes, from 1 to 10080.")
-            int swarmStatisticsRefreshMinutes,
-            @Schema(description = "Swarm statistics aggregation window, from 1 to 90 days.")
+            @Schema(description = "Traffic statistics aggregation window, from 1 to 90 UTC calendar days.")
             int swarmStatisticsWindowDays,
             @Schema(description = "Homepage Network Traffic Enabled.")
             Boolean homepageNetworkTrafficEnabled,
