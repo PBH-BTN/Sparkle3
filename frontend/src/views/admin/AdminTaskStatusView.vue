@@ -483,7 +483,7 @@ onBeforeUnmount(() => {
 
             <a-alert v-if="task.scheduleError" type="error" show-icon class="task-alert">
               <template #title>{{ t('admin.tasks.scheduleError') }}</template>
-              {{ task.scheduleError }}
+              <span class="task-alert-message">{{ task.scheduleError }}</span>
             </a-alert>
             <a-alert
               v-else-if="task.lastError"
@@ -492,7 +492,7 @@ onBeforeUnmount(() => {
               class="task-alert"
             >
               <template #title>{{ t('admin.tasks.lastError') }}</template>
-              {{ task.lastError }}
+              <span class="task-alert-message">{{ task.lastError }}</span>
             </a-alert>
 
             <section class="run-history">
@@ -508,7 +508,10 @@ onBeforeUnmount(() => {
                   <span class="run-time">{{ formatDate(run.startedAt) }}</span>
                   <span class="run-trigger">{{ triggerLabel(run.trigger) }}</span>
                   <span class="run-duration">{{ formatDuration(run.durationMs) }}</span>
-                  <a-tooltip v-if="run.message" :content="run.message" position="top">
+                  <a-tooltip v-if="run.message" position="top">
+                    <template #content>
+                      <span style="white-space: pre-line; word-break: break-word">{{ run.message }}</span>
+                    </template>
                     <span class="run-message">{{ run.message }}</span>
                   </a-tooltip>
                   <span v-else class="run-message muted">{{ t('admin.tasks.noMessage') }}</span>
@@ -818,6 +821,11 @@ onBeforeUnmount(() => {
 
 .task-alert {
   margin: 12px 16px 0;
+}
+
+.task-alert-message {
+  white-space: pre-line;
+  word-break: break-word;
 }
 
 .run-history {
