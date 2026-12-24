@@ -41,7 +41,7 @@ class IpTagServiceTest {
         when(mapper.subscribed(5)).thenReturn(true);
         service.save(5L, new TagEdit("Test", "#123abc", List.of(), 1L, null, null));
         verify(events).publishEvent(new IpTagService.RefreshRequested(5));
-        when(mapper.sources(5)).thenReturn(List.of(new IpTagMapper.Source(7, "example")));
+        when(mapper.sources(5)).thenReturn(List.of(new IpTagMapper.Source(7, 5, "Test", "example")));
         var task = spy(new IpTagSubscriptions(mapper, service));
         doReturn(List.of("192.0.2.1")).when(task).download("example");
         task.refreshTag(5);
@@ -164,22 +164,58 @@ class IpTagServiceTest {
     @Test
     void failedSourceDoesNotBlockAnotherOrClearManualEntries() throws IOException {
         var task = spy(new IpTagSubscriptions(mapper, service));
-        when(mapper.nextSources(0)).thenReturn(List.of(new IpTagMapper.Source(1, "a"), new IpTagMapper.Source(2, "b")));
+        when(mapper.nextSources(0)).thenReturn(List.of(
+                new IpTagMapper.Source(1, 4, "BrokenTag", "https://broken.example.org/list.txt"),
+                new IpTagMapper.Source(2, 5, "GoodTag", "https://good.example.org/list.txt")
+        ));
         when(mapper.lockSourceTag(2)).thenReturn(5L);
         when(mapper.lockSource(2)).thenReturn(2L);
-        doThrow(new IOException()).when(task).download("a");
-        doReturn(IpTagSubscriptions.read(response(200, "# header\r\n192.0.2.1\n2001:db8::/48"))).when(task).download("b");
+        doThrow(new IOException("Unexpected HTTP status: 503")).when(task).download("https://broken.example.org/list.txt");
+        doReturn(IpTagSubscriptions.read(response(200, "# header\r\n192.0.2.1\n2001:db8::/48")))
+                .when(task).download("https://good.example.org/list.txt");
         var execution = mock(TaskExecution.class);
         try (var outcome = new MonitoredTaskOutcome()) {
             task.refresh();
             outcome.finish(execution);
         }
-        verify(execution).failure(any(Throwable.class));
+        var failureCaptor = org.mockito.ArgumentCaptor.forClass(Throwable.class);
+        verify(execution).failure(failureCaptor.capture());
+        assertEquals(
+                "Failed IP tag subscriptions (1):\n- BrokenTag (broken.example.org): Unexpected HTTP status: 503",
+                failureCaptor.getValue().getMessage()
+        );
         verifyNoMoreInteractions(execution);
         verify(mapper, never()).clearSource(1);
         verify(mapper, never()).clear(anyLong());
         verify(mapper).clearSource(2);
         verify(mapper).importMembers(2, "192.0.2.1,2001:db8::/48");
+    }
+
+    @Test
+    void aggregatesFailureDetailsAcrossBatchesWithReasons() throws IOException {
+        var task = spy(new IpTagSubscriptions(mapper, service));
+        when(mapper.nextSources(0)).thenReturn(List.of(
+                new IpTagMapper.Source(1, 10, "Cloudflare", "asn://AS13335")
+        ));
+        when(mapper.nextSources(1)).thenReturn(List.of(
+                new IpTagMapper.Source(2, 11, "EmptyList", "https://empty.example.org/ips.txt")
+        ));
+        when(mapper.nextSources(2)).thenReturn(List.of());
+        doThrow(new java.net.SocketTimeoutException("timeout")).when(task).download("asn://AS13335");
+        doReturn(List.of()).when(task).download("https://empty.example.org/ips.txt");
+        var execution = mock(TaskExecution.class);
+        try (var outcome = new MonitoredTaskOutcome()) {
+            task.refresh();
+            outcome.finish(execution);
+        }
+        var failureCaptor = org.mockito.ArgumentCaptor.forClass(Throwable.class);
+        verify(execution).failure(failureCaptor.capture());
+        assertEquals(
+                "Failed IP tag subscriptions (2):\n"
+                        + "- Cloudflare (AS13335): SocketTimeoutException: timeout\n"
+                        + "- EmptyList (empty.example.org): Empty valid address list",
+                failureCaptor.getValue().getMessage()
+        );
     }
 
     @Test

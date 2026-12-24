@@ -141,7 +141,7 @@ public class IpTagService {
     @Transactional
     public void replaceSource(long id, List<String> networks) {
         var values = validate(networks);
-        if (values.isEmpty()) throw new ResponseStatusException(BAD_REQUEST);
+        if (values.isEmpty()) throw new ResponseStatusException(BAD_REQUEST, "Empty valid address list");
         Long tagId = mapper.lockSourceTag(id);
         if (tagId == null || mapper.lockSource(id) == null) return;
         mapper.clearSource(id);
@@ -155,7 +155,7 @@ public class IpTagService {
     @Transactional
     public void append(long id, List<String> networks) {
         var values = validate(networks);
-        if (values.isEmpty()) throw new ResponseStatusException(BAD_REQUEST);
+        if (values.isEmpty()) throw new ResponseStatusException(BAD_REQUEST, "Empty valid address list");
         if (mapper.lockForAppend(id) == 0) throw new ResponseStatusException(NOT_FOUND);
         insert(id, values);
         mapper.updateStats(id, true);
@@ -169,19 +169,19 @@ public class IpTagService {
     }
 
     private List<String> validate(List<String> networks) {
-        if (networks == null) throw new ResponseStatusException(BAD_REQUEST);
+        if (networks == null) throw new ResponseStatusException(BAD_REQUEST, "Address list is null");
         var values = new LinkedHashSet<String>();
         for (String input : networks) {
             String value = Objects.toString(input, "").strip();
             int slash = value.indexOf('/');
             String host = slash < 0 ? value : value.substring(0, slash);
             if (value.length() > 50 || host.contains("%") || !InetAddresses.isInetAddress(host)) {
-                throw new ResponseStatusException(BAD_REQUEST);
+                throw new ResponseStatusException(BAD_REQUEST, "Invalid IP/CIDR entry");
             }
             if (slash >= 0) {
                 String prefix = value.substring(slash + 1);
                 if (!PREFIX.matcher(prefix).matches() || Integer.parseInt(prefix) > (host.contains(":") ? 128 : 32)) {
-                    throw new ResponseStatusException(BAD_REQUEST);
+                    throw new ResponseStatusException(BAD_REQUEST, "Invalid CIDR prefix");
                 }
             }
             values.add(value);

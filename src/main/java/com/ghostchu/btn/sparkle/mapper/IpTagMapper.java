@@ -17,15 +17,28 @@ public interface IpTagMapper {
         }
     }
 
-    record Source(long id, String url) {}
+    record Source(long id, long tagId, String tagName, String url) {}
 
     @Select("SELECT EXISTS (SELECT 1 FROM ip_tag_subscriptions WHERE tag_id = #{id})")
     boolean subscribed(@Param("id") long id);
 
-    @Select("SELECT id, url FROM ip_tag_subscriptions WHERE tag_id = #{id} ORDER BY id")
+    @Select("""
+            SELECT s.id, s.tag_id AS "tagId", t.name AS "tagName", s.url
+            FROM ip_tag_subscriptions s
+            JOIN ip_tags t ON t.id = s.tag_id
+            WHERE s.tag_id = #{id}
+            ORDER BY s.id
+            """)
     List<Source> sources(@Param("id") long id);
 
-    @Select("SELECT id, url FROM ip_tag_subscriptions WHERE id > #{cursor} ORDER BY id LIMIT 100")
+    @Select("""
+            SELECT s.id, s.tag_id AS "tagId", t.name AS "tagName", s.url
+            FROM ip_tag_subscriptions s
+            JOIN ip_tags t ON t.id = s.tag_id
+            WHERE s.id > #{cursor}
+            ORDER BY s.id
+            LIMIT 100
+            """)
     List<Source> nextSources(@Param("cursor") long cursor);
 
     @Insert("INSERT INTO ip_tag_subscriptions(tag_id, url) VALUES (#{id}, #{url}) ON CONFLICT DO NOTHING")

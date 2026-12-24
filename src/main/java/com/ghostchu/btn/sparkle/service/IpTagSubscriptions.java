@@ -120,36 +120,88 @@ public class IpTagSubscriptions {
             scheduleType = TaskScheduleType.EVENT)
     public void refreshTag(long tagId) {
         var sources = mapper.sources(tagId);
-        if (sources.isEmpty()) MonitoredTaskOutcome.skipped("No IP tag subscriptions");
-        refreshSources(sources);
+        if (sources.isEmpty()) {
+            MonitoredTaskOutcome.skipped("No IP tag subscriptions");
+            return;
+        }
+        List<String> failures = new ArrayList<>();
+        refreshSources(sources, failures);
+        reportFailures(failures);
     }
 
     public void refresh() {
         long cursor = 0;
+        List<String> failures = new ArrayList<>();
         while (true) {
             var sources = mapper.nextSources(cursor);
             if (sources.isEmpty()) break;
-            refreshSources(sources);
+            refreshSources(sources, failures);
             cursor = sources.getLast().id();
         }
-        if (cursor == 0) MonitoredTaskOutcome.skipped("No IP tag subscriptions");
+        if (cursor == 0) {
+            MonitoredTaskOutcome.skipped("No IP tag subscriptions");
+            return;
+        }
+        reportFailures(failures);
     }
 
-    private void refreshSources(List<IpTagMapper.Source> sources) {
-        int failed = 0;
+    private void refreshSources(List<IpTagMapper.Source> sources, List<String> failures) {
         for (var source : sources) {
             var lock = sourceLocks.get(source.id());
             lock.lock();
             try {
                 tags.replaceSource(source.id(), download(source.url()));
             } catch (IOException | RuntimeException ex) {
-                failed++;
-                log.warn("IP tag subscription {} refresh failed ({}: {})", source.id(), ex.getClass().getSimpleName(), ex.getMessage());
+                String label = formatSourceLabel(source);
+                String reason = formatFailureReason(ex);
+                failures.add("- " + label + ": " + reason);
+                log.warn("IP tag subscription {} [{}] refresh failed ({}: {})",
+                        source.id(), label, ex.getClass().getSimpleName(), ex.getMessage());
             } finally {
                 lock.unlock();
             }
         }
-        if (failed > 0) MonitoredTaskOutcome.failure("Failed IP tag subscriptions: " + failed);
+    }
+
+    private static void reportFailures(List<String> failures) {
+        if (failures.isEmpty()) return;
+        MonitoredTaskOutcome.failure("Failed IP tag subscriptions (" + failures.size() + "):\n"
+                + String.join("\n", failures));
+    }
+
+    private static String formatSourceLabel(IpTagMapper.Source source) {
+        String tag = source.tagName() != null && !source.tagName().isBlank()
+                ? source.tagName()
+                : (source.tagId() > 0 ? "tag#" + source.tagId() : "subscription#" + source.id());
+        String host = safeDisplayHost(source.url());
+        return host == null ? tag : tag + " (" + host + ")";
+    }
+
+    private static String safeDisplayHost(String url) {
+        if (url == null || url.isBlank()) return null;
+        if (isAsnSource(url)) {
+            return url.substring(ASN_SCHEME.length());
+        }
+        HttpUrl parsed = HttpUrl.parse(url);
+        return parsed == null ? null : parsed.host();
+    }
+
+    private static String formatFailureReason(Exception ex) {
+        String message;
+        if (ex instanceof ResponseStatusException rse) {
+            String reason = rse.getReason();
+            message = (reason != null && !reason.isBlank()) ? reason : rse.getStatusCode().toString();
+        } else {
+            String raw = ex.getMessage();
+            if (raw == null || raw.isBlank()) {
+                message = ex.getClass().getSimpleName();
+            } else if (ex.getClass() == IOException.class) {
+                message = raw;
+            } else {
+                message = ex.getClass().getSimpleName() + ": " + raw;
+            }
+        }
+        return message.replaceAll("\\s+", " ").strip();
     }
 
     List<String> download(String url) throws IOException {
@@ -189,7 +241,7 @@ public class IpTagSubscriptions {
     }
 
     static List<String> read(Response response) throws IOException {
-        if (response.code() != 200) throw new IOException("Unexpected HTTP status");
+        if (response.code() != 200) throw new IOException("Unexpected HTTP status: " + response.code());
         byte[] bytes = response.body().bytes();
         if (bytes.length == 0) throw new IOException("Empty subscription");
         List<String> result = new ArrayList<>();
