@@ -15,6 +15,8 @@ import org.springframework.transaction.event.TransactionPhase;
 import org.springframework.transaction.event.TransactionalEventListener;
 
 import java.time.format.DateTimeFormatter;
+import java.util.ArrayList;
+import java.util.List;
 
 @Component
 @RequiredArgsConstructor
@@ -38,24 +40,30 @@ public class AccountDeletionNotificationListener {
             descriptionKey = "admin.tasks.items.account-deletion-notify.description",
             scheduleType = TaskScheduleType.EVENT)
     public void send(AccountDeletionNotificationEvent event) {
-        if (event != null) {
-            try {
-                messageService.publishSystemToUser(
-                        event.userId(),
-                        NotificationCategory.ACCOUNT_SECURITY,
-                        subject(event.kind()),
-                        body(event),
-                        false
-                );
-            } catch (Exception exception) {
-                MonitoredTaskOutcome.failure("One or more operations failed; see server logs");
-                log.warn("Unable to publish account security inbox notification for user {}: {}",
-                        event.userId(), exception.getMessage());
-            }
+        if (event == null) {
+            MonitoredTaskOutcome.skipped("Account deletion notification event is missing");
+            log.warn("Cannot send account deletion notification: event is null");
+            return;
         }
-        if (event == null || event.recipientEmail() == null || event.recipientEmail().isBlank()) {
+        List<String> failures = new ArrayList<>();
+        String target = event.kind() + " (UID " + event.userId() + ")";
+        try {
+            messageService.publishSystemToUser(
+                    event.userId(),
+                    NotificationCategory.ACCOUNT_SECURITY,
+                    subject(event.kind()),
+                    body(event),
+                    false
+            );
+        } catch (Exception exception) {
+            failures.add("- inbox [" + target + "]: " + formatFailureReason(exception));
+            log.warn("Unable to publish account security inbox notification for user {}: {}",
+                    event.userId(), exception.getMessage());
+        }
+        if (event.recipientEmail() == null || event.recipientEmail().isBlank()) {
             log.warn("Cannot send account deletion notification for user {}: recipient is missing",
-                    event == null ? null : event.userId());
+                    event.userId());
+            reportFailures(failures);
             return;
         }
         try {
@@ -71,10 +79,40 @@ public class AccountDeletionNotificationListener {
             log.info("Sent {} account deletion notification for user {}",
                     event.kind(), event.userId());
         } catch (Exception exception) {
-            MonitoredTaskOutcome.failure("One or more operations failed; see server logs");
+            failures.add("- email [" + target + "]: " + formatFailureReason(exception));
             log.error("Unable to send {} account deletion notification for user {}: {}",
                     event.kind(), event.userId(), exception.getMessage(), exception);
         }
+        reportFailures(failures);
+    }
+
+    private static void reportFailures(List<String> failures) {
+        if (failures.isEmpty()) return;
+        MonitoredTaskOutcome.failure("Failed account deletion notifications (" + failures.size() + "):\n"
+                + String.join("\n", failures));
+    }
+
+    private static String formatFailureReason(Throwable exception) {
+        String primary = formatSingleException(exception);
+        Throwable cause = exception.getCause();
+        while (cause != null && cause.getCause() != null && cause.getCause() != cause) {
+            cause = cause.getCause();
+        }
+        if (cause != null && cause != exception) {
+            String detail = formatSingleException(cause);
+            if (!primary.contains(detail)) {
+                return primary + " (" + detail + ")";
+            }
+        }
+        return primary;
+    }
+
+    private static String formatSingleException(Throwable exception) {
+        String raw = exception.getMessage();
+        String message = (raw == null || raw.isBlank())
+                ? exception.getClass().getSimpleName()
+                : exception.getClass().getSimpleName() + ": " + raw;
+        return message.replaceAll("\\s+", " ").strip();
     }
 
     static String subject(AccountDeletionNotificationEvent.Kind kind) {
