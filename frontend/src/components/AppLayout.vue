@@ -89,10 +89,10 @@ const selectedKey = computed(() => {
   )
 })
 
-const trafficWindowDays = 7
+const trafficWindowDays = computed(() => Math.min(90, Math.max(1, session.traffic?.windowDays ?? 7)))
 const rankingEnabled = computed(() => !!session.traffic && session.navigation.some(item => item.id === 'builtin-ranking'))
-watch([() => session.user?.id, rankingEnabled, () => route.name === 'ranking', () => session.traffic?.refreshIntervalMinutes],
-  ([userId, enabled, onRankingPage, minutes], previous, onCleanup) => {
+watch([() => session.user?.id, rankingEnabled, () => route.name === 'ranking'],
+  ([userId, enabled, onRankingPage], previous, onCleanup) => {
     if (!enabled || userId !== previous[0]) session.trafficRank = null
     // On the leaderboard, use the exact snapshot displayed in the personal card.
     if (!userId || !enabled || onRankingPage) return
@@ -108,7 +108,7 @@ watch([() => session.user?.id, rankingEnabled, () => route.name === 'ranking', (
     void refreshRank()
     const timer = window.setInterval(() => {
       if (document.visibilityState === 'visible') void refreshRank()
-    }, Math.max(1, minutes ?? 1) * 60_000)
+    }, 60_000)
     onCleanup(() => {
       active = false
       window.clearInterval(timer)
@@ -136,7 +136,7 @@ const trafficTotals = computed(() => {
   }))
 })
 
-watch(() => session.user?.id, (userId, _, onCleanup) => {
+watch([() => session.user?.id, trafficWindowDays], ([userId, windowDays], _, onCleanup) => {
   trafficRecords.value = null
   if (!userId) return
   let active = true
@@ -145,11 +145,11 @@ watch(() => session.user?.id, (userId, _, onCleanup) => {
     if (loading) return
     loading = true
     try {
-      const { records } = await uiApi.dailyTraffic(1, trafficWindowDays)
+      const { records } = await uiApi.dailyTraffic(1, windowDays)
       if (!active || session.user?.id !== userId) return
       const date = new Date()
       const today = date.toISOString().slice(0, 10)
-      date.setUTCDate(date.getUTCDate() - (trafficWindowDays - 1))
+      date.setUTCDate(date.getUTCDate() - (windowDays - 1))
       const firstDay = date.toISOString().slice(0, 10)
       trafficRecords.value = records.filter(({ day }) => day >= firstDay && day <= today)
     } catch {

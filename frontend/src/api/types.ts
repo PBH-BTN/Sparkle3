@@ -78,7 +78,6 @@ export interface TrafficSummary {
   sentTrafficOtherAck: number
   receivedTrafficOtherAck: number
   lastUpdateAt: string | null
-  refreshIntervalMinutes: number
   windowDays: number
 }
 

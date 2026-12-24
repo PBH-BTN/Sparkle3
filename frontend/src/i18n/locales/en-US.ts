@@ -2698,8 +2698,8 @@ export default {
       refreshError: 'The latest refresh failed',
       dataStale: 'Statistics are stale. Check the job setting and run a manual refresh.',
       statisticsHelp:
-        'Counts observations within the configured window while raw records are still available. Turning it off stops refreshes and hides recent traffic and rankings on the website and in Flarum.',
-      invalidStatistics: 'The refresh interval and statistics window must be greater than zero.',
+        'Aggregates daily traffic statistics over the configured number of recent UTC calendar days. Turning it off hides traffic rankings on the website and in Flarum.',
+      invalidStatistics: 'The statistics window must be between 1 and 90 days.',
       invalidEmailTemplate:
         'The subject template is missing the title variable, or the body template is missing the content variable.',
       contactEmailTitle: 'User contact email templates',

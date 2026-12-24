@@ -106,7 +106,6 @@ import type {
   StorageOverview,
   StaffMessageInput,
   StaffMessageResult,
-  SwarmStatisticsStatus,
   TableStorage,
   TaskTriggerResponse,
   UserContactEmailAudit,
@@ -418,12 +417,6 @@ export const adminApi = {
     }),
   scanMail: () =>
     request<MailIngestionStatus>('/api/admin/mail/settings/scan', {
-      method: 'POST',
-    }),
-  swarmStatisticsStatus: () =>
-    request<SwarmStatisticsStatus>('/api/admin/swarm-statistics/status'),
-  refreshSwarmStatistics: () =>
-    request<SwarmStatisticsStatus>('/api/admin/swarm-statistics/refresh', {
       method: 'POST',
     }),
   userContactEmails: (page: number, size: number, keyword = '') =>

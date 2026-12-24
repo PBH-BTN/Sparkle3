@@ -125,13 +125,11 @@
   "AdminSettingsView": [
     "config",
     "mailSettings",
-    "swarmStatisticsStatus",
     "updateConfig",
     "updateMailSettings",
     "testSmtp",
     "testPop3",
-    "scanMail",
-    "refreshSwarmStatistics"
+    "scanMail"
   ],
   "AdminStorageView": [
     "storage",

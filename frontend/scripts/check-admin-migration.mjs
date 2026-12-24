@@ -64,7 +64,7 @@ const replacements = { config: 'settingsSection', updateConfig: 'updateSettingsS
 const legacy = JSON.parse(await readFile(join(frontend, 'scripts/fixtures/admin-legacy-actions.json'), 'utf8'))
 for (const [view, methods] of Object.entries(legacy)) for (const method of methods) assert.ok(actions.has(replacements[method] ?? method), `Lost business action ${view}.${method}`)
 const renamedControls = {
-  swarmStatisticsEnabled: 'enabled', swarmStatisticsRefreshMinutes: 'refreshMinutes', swarmStatisticsWindowDays: 'windowDays',
+  swarmStatisticsEnabled: 'enabled', swarmStatisticsWindowDays: 'windowDays',
   userContactEmailBodyTemplate: 'body', userContactEmailSubjectTemplate: 'subject',
 }
 const controls = JSON.parse(await readFile(join(frontend, 'scripts/fixtures/admin-legacy-controls.json'), 'utf8'))

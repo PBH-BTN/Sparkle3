@@ -2,7 +2,7 @@
 const groups: Array<[string, string[], string]> = [
   ['sparkle.footer.', ['config'], '/admin/footer'],
   ['sparkle.homepage.', ['network-traffic-enabled', 'reported-staff-only', 'confirmed-staff-only', 'activity-staff-only', 'average-loss-staff-only', 'total-loss-staff-only'], '/admin/homepage-display'],
-  ['sparkle.swarm-statistics-track.', ['enabled', 'refresh-interval-minutes', 'window-days'], '/admin/traffic-statistics'],
+  ['sparkle.swarm-statistics-track.', ['enabled', 'window-days'], '/admin/traffic-statistics'],
   ['sparkle.client-discovery.', ['enabled'], '/admin/site-features'],
   ['sparkle.user-contact-email.', ['subject-template', 'content-template'], '/admin/contact-template'],
   ['sparkle.mail.', ['audit.enabled', 'smtp.audit-bcc-address'], '/admin/mail-audit'],

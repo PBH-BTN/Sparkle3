@@ -2653,8 +2653,8 @@ export default {
       refreshError: '最近一次刷新失败',
       dataStale: '统计数据已过期。请检查任务开关并手动刷新一次。',
       statisticsHelp:
-        '按最近活跃时间统计仍在保留期内的种群记录。关闭后停止刷新，网站与 Flarum 的近期流量和排名也会隐藏。',
-      invalidStatistics: '刷新间隔和统计窗口必须大于 0。',
+        '按最近 UTC 自然日直接汇总每日流量统计。关闭后，网站与 Flarum 的近期流量排名也会隐藏。',
+      invalidStatistics: '统计窗口必须在 1 到 90 天之间。',
       invalidEmailTemplate: '邮件标题模板缺少标题变量，或内容模板缺少正文变量。',
       contactEmailTitle: '用户联系邮件模板',
       contactEmailSubjectTemplate: '标题模板',

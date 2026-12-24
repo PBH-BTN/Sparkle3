@@ -18,7 +18,6 @@
     "footerForm.timeAudience",
     "form.homepageNetworkTrafficEnabled",
     "form.swarmStatisticsEnabled",
-    "form.swarmStatisticsRefreshMinutes",
     "form.swarmStatisticsWindowDays",
     "form.userContactEmailBodyTemplate",
     "form.userContactEmailSubjectTemplate",

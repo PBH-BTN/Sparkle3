@@ -423,7 +423,6 @@ export interface RuntimeConfig {
   queryIpPowCaptcha: boolean
   clientDiscoveryEnabled: boolean
   swarmStatisticsEnabled: boolean
-  swarmStatisticsRefreshMinutes: number
   swarmStatisticsWindowDays: number
   homepageNetworkTrafficEnabled: boolean
   homepageReportedStaffOnly: boolean
@@ -550,22 +549,6 @@ export interface UserContactEmailAudit {
   senderIp: string | null
   senderUserAgent: string | null
   sentAt: string
-}
-
-export interface SwarmStatisticsStatus {
-  enabled: boolean
-  running: boolean
-  refreshIntervalMinutes: number
-  windowDays: number
-  lastStartedAt: string | null
-  lastFinishedAt: string | null
-  lastDurationMs: number
-  updatedUsers: number
-  trigger: 'SCHEDULED' | 'MANUAL' | null
-  triggeredBy: number | null
-  dataUpdatedAt: string | null
-  stale: boolean
-  lastError: string | null
 }
 
 export type AnnouncementLevel = 'GREEN' | 'YELLOW' | 'BLUE' | 'RED'
