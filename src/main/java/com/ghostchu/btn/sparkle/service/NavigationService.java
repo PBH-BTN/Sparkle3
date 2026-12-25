@@ -1,16 +1,25 @@
 package com.ghostchu.btn.sparkle.service;
 
+import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
+import com.fasterxml.jackson.core.type.TypeReference;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.ghostchu.btn.sparkle.constants.RedisKeyConstant;
 import com.ghostchu.btn.sparkle.controller.admin.dto.NavigationModels.NavigationItemInput;
 import com.ghostchu.btn.sparkle.controller.admin.dto.NavigationModels.NavigationItemView;
 import com.ghostchu.btn.sparkle.controller.admin.dto.NavigationModels.PublicNavigationItem;
-import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.ghostchu.btn.sparkle.entity.NavigationItem;
 import com.ghostchu.btn.sparkle.exception.BusinessException;
 import com.ghostchu.btn.sparkle.mapper.NavigationItemMapper;
+import lombok.extern.slf4j.Slf4j;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Qualifier;
+import org.springframework.data.redis.core.RedisTemplate;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 import java.net.URI;
 import java.time.Duration;
@@ -22,22 +31,40 @@ import java.util.Set;
 import java.util.UUID;
 
 @Service
+@Slf4j
 public class NavigationService {
     private static final String RANKING_ID = "builtin-ranking";
-    private static final Duration CACHE_TTL = Duration.ofSeconds(5);
+    private static final Duration CACHE_TTL = Duration.ofMinutes(5);
+    private static final TypeReference<List<NavigationItemView>> NAVIGATION_LIST_TYPE = new TypeReference<>() {
+    };
     private static final Set<String> ICONS = Set.of(
             "home", "apps", "ban", "search", "swarm", "ranking",
             "rules", "link", "file", "dashboard"
     );
     private final NavigationItemMapper navigationMapper;
     private final AdminConfigService adminConfigService;
-    private volatile List<NavigationItemView> cached;
-    private volatile long cacheExpiresAt;
+    @Nullable
+    private final RedisTemplate<String, String> redisTemplate;
+    @Nullable
+    private final ObjectMapper objectMapper;
     private volatile boolean defaultsReady;
 
     public NavigationService(NavigationItemMapper navigationMapper, AdminConfigService adminConfigService) {
+        this(navigationMapper, adminConfigService, null, null);
+    }
+
+    @Autowired
+    public NavigationService(
+            NavigationItemMapper navigationMapper,
+            AdminConfigService adminConfigService,
+            @Autowired(required = false) @Qualifier("stringStringRedisTemplate")
+            @Nullable RedisTemplate<String, String> redisTemplate,
+            @Autowired(required = false) @Nullable ObjectMapper objectMapper
+    ) {
         this.navigationMapper = navigationMapper;
         this.adminConfigService = adminConfigService;
+        this.redisTemplate = redisTemplate;
+        this.objectMapper = objectMapper;
     }
 
     public @NotNull List<NavigationItemView> listAdmin() {
@@ -119,23 +146,55 @@ public class NavigationService {
     }
 
     private List<NavigationItemView> loadAll() {
-        long now = System.currentTimeMillis();
-        if (cached != null && now < cacheExpiresAt) {
+        List<NavigationItemView> cached = readCache();
+        if (cached != null) {
             return cached;
         }
         synchronized (this) {
-            if (cached != null && now < cacheExpiresAt) {
+            cached = readCache();
+            if (cached != null) {
                 return cached;
             }
             ensureDefaults();
-            cached = navigationMapper.selectList(
+            List<NavigationItemView> loaded = navigationMapper.selectList(
                     new QueryWrapper<NavigationItem>()
                             .orderByAsc("sort_order")
                             .orderByAsc("created_at")
                             .orderByAsc("id")
             ).stream().map(this::toView).toList();
-            cacheExpiresAt = now + CACHE_TTL.toMillis();
-            return cached;
+            writeCache(loaded);
+            return loaded;
+        }
+    }
+
+    private @Nullable List<NavigationItemView> readCache() {
+        if (redisTemplate == null || objectMapper == null) {
+            return null;
+        }
+        try {
+            String raw = redisTemplate.opsForValue().get(RedisKeyConstant.NAVIGATION_ITEMS.getKey());
+            if (raw == null) {
+                return null;
+            }
+            return objectMapper.readValue(raw, NAVIGATION_LIST_TYPE);
+        } catch (Exception exception) {
+            log.debug("Failed to read navigation items from Redis: {}", exception.getMessage());
+            return null;
+        }
+    }
+
+    private void writeCache(List<NavigationItemView> items) {
+        if (redisTemplate == null || objectMapper == null) {
+            return;
+        }
+        try {
+            redisTemplate.opsForValue().set(
+                    RedisKeyConstant.NAVIGATION_ITEMS.getKey(),
+                    objectMapper.writeValueAsString(items),
+                    CACHE_TTL
+            );
+        } catch (Exception exception) {
+            log.debug("Failed to write navigation items to Redis: {}", exception.getMessage());
         }
     }
 
@@ -265,8 +324,27 @@ public class NavigationService {
     }
 
     private void invalidateCache() {
-        cached = null;
-        cacheExpiresAt = 0;
+        if (TransactionSynchronizationManager.isActualTransactionActive()) {
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                @Override
+                public void afterCommit() {
+                    evictRedisCache();
+                }
+            });
+            return;
+        }
+        evictRedisCache();
+    }
+
+    private void evictRedisCache() {
+        if (redisTemplate == null) {
+            return;
+        }
+        try {
+            redisTemplate.delete(RedisKeyConstant.NAVIGATION_ITEMS.getKey());
+        } catch (Exception exception) {
+            log.debug("Failed to evict navigation items from Redis: {}", exception.getMessage());
+        }
     }
 
     private NavigationItemView toView(NavigationItem item) {

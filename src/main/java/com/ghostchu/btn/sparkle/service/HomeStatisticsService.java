@@ -1,6 +1,7 @@
 package com.ghostchu.btn.sparkle.service;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.ghostchu.btn.sparkle.constants.RedisKeyConstant;
 import com.ghostchu.btn.sparkle.controller.ui.dto.HomeStatisticsModels.ChartDatum;
 import com.ghostchu.btn.sparkle.controller.ui.dto.HomeStatisticsModels.ChartSeries;
 import com.ghostchu.btn.sparkle.controller.ui.dto.HomeStatisticsModels.DistributionChart;
@@ -46,7 +47,7 @@ public class HomeStatisticsService {
     private static final Set<Integer> ALLOWED_DAYS = Set.of(1, 7, 14, 30);
     private static final Set<String> ALLOWED_SOURCES = Set.of("ban", "all");
     private static final Duration CACHE_TTL = Duration.ofMinutes(10);
-    private static final String CACHE_KEY_PREFIX = "sparkle:home:statistics:v7:";
+    private static final String CACHE_KEY_PREFIX = RedisKeyConstant.HOME_STATISTICS_PREFIX.getKey();
     private static final Pattern CLIENT_VERSION_PATTERN = Pattern.compile(
             "([a-z][a-z0-9._ +-]{0,63})/([0-9]+(?:\\.[0-9a-z.-]+){0,3})",
             Pattern.CASE_INSENSITIVE
@@ -68,7 +69,6 @@ public class HomeStatisticsService {
     private final ObjectMapper objectMapper;
     private final GeoIpCatalogService geoIpCatalogService;
     private final ConcurrentMap<String, Object> cacheLocks = new ConcurrentHashMap<>();
-    private final ConcurrentMap<String, LocalCacheEntry> localCache = new ConcurrentHashMap<>();
     private volatile Boolean aggregateAccessible;
     private volatile long aggregateAccessCheckedAt;
 
@@ -166,7 +166,9 @@ public class HomeStatisticsService {
     }
 
     private void evictCacheKeys(List<String> cacheKeys) {
-        localCache.keySet().removeAll(cacheKeys);
+        if (redisTemplate == null || cacheKeys.isEmpty()) {
+            return;
+        }
         try {
             redisTemplate.delete(cacheKeys);
         } catch (Exception exception) {
@@ -571,32 +573,24 @@ public class HomeStatisticsService {
     }
 
     private <T> T readCache(String key, Class<T> responseType) {
-        LocalCacheEntry local = localCache.get(key);
-        long now = System.currentTimeMillis();
-        if (local != null && local.expiresAt() > now) {
-            return responseType.cast(local.response());
-        }
-        if (local != null) {
-            localCache.remove(key, local);
+        if (redisTemplate == null) {
+            return null;
         }
         try {
             String value = redisTemplate.opsForValue().get(key);
             if (value == null) {
                 return null;
             }
-            T response = objectMapper.readValue(value, responseType);
-            localCache.put(key, new LocalCacheEntry(response, now + CACHE_TTL.toMillis()));
-            return response;
+            return objectMapper.readValue(value, responseType);
         } catch (Exception exception) {
             return null;
         }
     }
 
     private void writeCache(String key, Object response) {
-        localCache.put(key, new LocalCacheEntry(
-                response,
-                System.currentTimeMillis() + CACHE_TTL.toMillis()
-        ));
+        if (redisTemplate == null) {
+            return;
+        }
         try {
             redisTemplate.opsForValue().set(
                     key,
@@ -617,9 +611,6 @@ public class HomeStatisticsService {
     }
 
     private record TimeRange(OffsetDateTime startAt, OffsetDateTime endAt) {
-    }
-
-    private record LocalCacheEntry(Object response, long expiresAt) {
     }
 
     private record ClientNameStatistics(
