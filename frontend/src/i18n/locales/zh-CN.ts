@@ -1076,6 +1076,8 @@ export default {
     pointsTop500: 'Bytes 积分 TOP 500',
     noSelf:
       '您还没有排行榜数据。新注册用户或刚创建的用户应用可能需要一段时间才会产生统计。',
+    pointsSelfHidden: '您已在隐私设置中隐藏 Bytes 积分，公开积分后即可查看个人积分排名。',
+    openPrivacySettings: '前往隐私设置',
     top500: 'TOP 500',
     rank: '排名',
     user: '用户',

@@ -1098,6 +1098,9 @@ export default {
     pointsTop500: 'Bytes points TOP 500',
     noSelf:
       'You do not have ranking data yet. New accounts and applications may take time to generate statistics.',
+    pointsSelfHidden:
+      'Your Bytes points are hidden in privacy settings. Enable points visibility to see your personal points rank.',
+    openPrivacySettings: 'Privacy settings',
     top500: 'TOP 500',
     rank: 'Rank',
     user: 'User',

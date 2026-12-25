@@ -237,6 +237,20 @@ onMounted(() => {
                 </div>
               </div>
             </a-card>
+            <a-alert
+              v-else-if="session.user?.privacy?.pointsVisibility === 'HIDDEN'"
+              type="info"
+              show-icon
+            >
+              {{ t('ranking.pointsSelfHidden') }}
+              <template #action>
+                <RouterLink to="/user/settings/privacy">
+                  <a-button size="small" type="text">
+                    {{ t('ranking.openPrivacySettings') }}
+                  </a-button>
+                </RouterLink>
+              </template>
+            </a-alert>
             <a-alert v-else type="info" show-icon>{{ t('ranking.noSelf') }}</a-alert>
 
             <a-card class="surface-card table-card">
