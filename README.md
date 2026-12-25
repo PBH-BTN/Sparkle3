@@ -117,7 +117,7 @@ TTL 更新后，新请求使用新 TTL 的缓存，旧条目按原有效期自�
 接管并给出提示。此时需要先使用 `db_sql/` 中保留的历史脚本完成一次
 `v20_convert_to_timescaledb.sql` 到 `v22_fuck_index.sql` 的升级，再启动新版本。
 
-Flyway `V110` 在独立非事务迁移中基于 `public.ban_history` 新建按模块统计的每日连续聚合视图
+Flyway `V118` 在独立非事务迁移中基于 `public.ban_history` 新建按模块统计的每日连续聚合视图
 `public.dashboard_ban_daily_module`（配置 14 天压缩策略、每小时刷新近 3 天策略与 95 天保留策略），
 并在迁移时回填近 31 天数据以支撑首页「封禁趋势」栏目。数据量较大的部署首次升级时回填会产生一定的读 I/O，
 通常无需停机维护窗口；若连续聚合暂不可用，查询会自动降级回 `ban_history` 原表。
