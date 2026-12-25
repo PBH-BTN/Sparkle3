@@ -33,6 +33,7 @@ import com.ghostchu.btn.sparkle.service.tasks.MonitoredTaskOutcome;
 import com.ghostchu.btn.sparkle.service.tasks.TaskGroup;
 import com.ghostchu.btn.sparkle.service.points.PointAwardContext;
 import com.ghostchu.btn.sparkle.service.IUserappsArchivedStatisticService;
+import com.ghostchu.btn.sparkle.service.SwarmIngestionEventBus;
 import com.ghostchu.btn.sparkle.service.dto.PeerTrafficSummaryResultDto;
 import com.ghostchu.btn.sparkle.service.dto.UniversalCountDto;
 import com.ghostchu.btn.sparkle.service.dto.PeerConcurrency;
@@ -113,6 +114,8 @@ public class SwarmTrackerServiceImpl extends ServiceImpl<SwarmTrackerMapper, Swa
     private DataRetentionRuleService retentionRuleService;
     @Autowired
     private DataRetentionCleanupExecutor retentionCleanupExecutor;
+    @Autowired(required = false)
+    private SwarmIngestionEventBus swarmIngestionEventBus;
 
 
     @MonitoredScheduledTask(
@@ -370,6 +373,9 @@ public class SwarmTrackerServiceImpl extends ServiceImpl<SwarmTrackerMapper, Swa
         });
         careerIngestionService.markSwarmCommitted(careerReport);
         pointAwardContext.recordConfigured(userId, PointCategory.SWARM_TRACKER, orderedRows.size(), 0);
+        if (swarmIngestionEventBus != null) {
+            swarmIngestionEventBus.dispatchAsync(userAppId, userId, orderedRows);
+        }
     }
 
     /**

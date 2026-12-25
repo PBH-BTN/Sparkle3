@@ -6,6 +6,7 @@ import com.ghostchu.btn.sparkle.service.btn.BtnRuntimeConfigService;
 import com.ghostchu.btn.sparkle.service.tasks.MonitoredScheduledTask;
 import com.ghostchu.btn.sparkle.service.tasks.TaskGroup;
 import com.ghostchu.btn.sparkle.service.btnability.IPDenyListRuleProvider;
+import com.ghostchu.btn.sparkle.service.btnability.RuleProviderRegistry;
 import com.ghostchu.btn.sparkle.util.IPAddressUtil;
 import inet.ipaddr.IPAddress;
 import inet.ipaddr.format.util.DualIPv4v6AssociativeTries;
@@ -24,8 +25,10 @@ import java.util.concurrent.atomic.AtomicInteger;
 @Service
 @Slf4j
 public class UserIPWarningServiceImpl {
-    @Autowired
+    @Autowired(required = false)
     private List<IPDenyListRuleProvider> ipDenyListRuleProviders;
+    @Autowired(required = false)
+    private RuleProviderRegistry ruleProviderRegistry;
     @Autowired
     private IUserappsHeartbeatService heartbeatService;
     @Qualifier("stringObjectRedisTemplate")
@@ -45,10 +48,13 @@ public class UserIPWarningServiceImpl {
         long duration = btnConfigService.longValue("userIpWarning", "duration");
         Map<IPAddress, String> map = new LinkedHashMap<>();
         DualIPv4v6AssociativeTries<String> ips = new DualIPv4v6AssociativeTries<>();
-        ipDenyListRuleProviders.forEach(provider -> {
+        List<IPDenyListRuleProvider> providers = ruleProviderRegistry != null
+                ? ruleProviderRegistry.denyListProviders()
+                : (ipDenyListRuleProviders == null ? List.of() : ipDenyListRuleProviders);
+        providers.forEach(provider -> {
             var content = provider.getContent();
-            if(content != null)
-                stringToIPList(provider.getContent(), ips);
+            if (content != null)
+                stringToIPList(content, ips);
         });
         ips.nodeIterator(false).forEachRemaining(node -> {
             var records = heartbeatService.fetchIpHeartbeatRecords(node.getKey().toCompressedString(),

@@ -8,9 +8,11 @@ import com.ghostchu.btn.sparkle.mapper.RuleMapper.TagHit;
 import com.ghostchu.btn.sparkle.service.btnability.IPAllowListRuleProvider;
 import com.ghostchu.btn.sparkle.service.btnability.IPDenyListRuleProvider;
 import com.ghostchu.btn.sparkle.service.btnability.IPPermissiveListRuleProvider;
-import lombok.RequiredArgsConstructor;
+import com.ghostchu.btn.sparkle.service.btnability.RuleProviderRegistry;
 import lombok.extern.slf4j.Slf4j;
 import org.jetbrains.annotations.NotNull;
+import org.jetbrains.annotations.Nullable;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
 import java.time.OffsetDateTime;
@@ -25,7 +27,6 @@ import java.util.TreeMap;
 
 @Service
 @Slf4j
-@RequiredArgsConstructor
 public class RulePreviewService {
     private static final List<String> PEER_RULE_TYPES = List.of(
             "peer_id",
@@ -38,6 +39,44 @@ public class RulePreviewService {
     private final List<IPAllowListRuleProvider> allowListProviders;
     private final List<IPPermissiveListRuleProvider> permissiveListProviders;
     private final IRuleService ruleService;
+    private final @Nullable RuleProviderRegistry ruleProviderRegistry;
+
+    @Autowired
+    public RulePreviewService(
+            RuleProviderRegistry ruleProviderRegistry,
+            IRuleService ruleService
+    ) {
+        this.denyListProviders = List.of();
+        this.allowListProviders = List.of();
+        this.permissiveListProviders = List.of();
+        this.ruleService = ruleService;
+        this.ruleProviderRegistry = ruleProviderRegistry;
+    }
+
+    public RulePreviewService(
+            List<IPDenyListRuleProvider> denyListProviders,
+            List<IPAllowListRuleProvider> allowListProviders,
+            List<IPPermissiveListRuleProvider> permissiveListProviders,
+            IRuleService ruleService
+    ) {
+        this.denyListProviders = denyListProviders;
+        this.allowListProviders = allowListProviders;
+        this.permissiveListProviders = permissiveListProviders;
+        this.ruleService = ruleService;
+        this.ruleProviderRegistry = null;
+    }
+
+    private List<IPDenyListRuleProvider> effectiveDenyProviders() {
+        return ruleProviderRegistry != null ? ruleProviderRegistry.denyListProviders() : denyListProviders;
+    }
+
+    private List<IPAllowListRuleProvider> effectiveAllowProviders() {
+        return ruleProviderRegistry != null ? ruleProviderRegistry.allowListProviders() : allowListProviders;
+    }
+
+    private List<IPPermissiveListRuleProvider> effectivePermissiveProviders() {
+        return ruleProviderRegistry != null ? ruleProviderRegistry.permissiveListProviders() : permissiveListProviders;
+    }
 
     public @NotNull RulePreviewResponse preview() {
         List<RulePreviewSection> sections = new ArrayList<>(previewIpSections());
@@ -68,9 +107,9 @@ public class RulePreviewService {
 
     private List<RulePreviewSection> previewIpSections() {
         return List.of(
-                new RulePreviewSection("ip_denylist", previewIpEntries(denyListProviders, "ip_denylist", "ip_tag", true)),
-                new RulePreviewSection("ip_allowlist", previewIpEntries(allowListProviders, "ip_allowlist", "ip_tag_allowlist", false)),
-                new RulePreviewSection("ip_permissivelist", previewIpEntries(permissiveListProviders, "ip_permissivelist", "ip_tag_permissivelist", true))
+                new RulePreviewSection("ip_denylist", previewIpEntries(effectiveDenyProviders(), "ip_denylist", "ip_tag", true)),
+                new RulePreviewSection("ip_allowlist", previewIpEntries(effectiveAllowProviders(), "ip_allowlist", "ip_tag_allowlist", false)),
+                new RulePreviewSection("ip_permissivelist", previewIpEntries(effectivePermissiveProviders(), "ip_permissivelist", "ip_tag_permissivelist", true))
         );
     }
 
@@ -139,22 +178,24 @@ public class RulePreviewService {
     }
 
     List<RulePreviewSection> ipSections(boolean separateManualRules) {
+        List<IPAllowListRuleProvider> allowProviders = effectiveAllowProviders();
         return List.of(
                 new RulePreviewSection("ip_denylist", ipDenyEntries(separateManualRules, false)),
                 new RulePreviewSection("ip_allowlist", providerEntries(separateManualRules
-                        ? allowListProviders.stream().filter(provider -> !"manual".equals(providerSource(provider))).toList()
-                        : allowListProviders)),
+                        ? allowProviders.stream().filter(provider -> !"manual".equals(providerSource(provider))).toList()
+                        : allowProviders)),
                 new RulePreviewSection("ip_permissivelist", ipPermissiveEntries(separateManualRules))
         );
     }
 
     List<RulePreviewEntry> ipPermissiveEntries(boolean separateManualRules) {
+        List<IPPermissiveListRuleProvider> permissiveProviders = effectivePermissiveProviders();
         List<RulePreviewEntry> entries = new ArrayList<>(providerEntries(
                 separateManualRules
-                        ? permissiveListProviders.stream()
+                        ? permissiveProviders.stream()
                                 .filter(provider -> !"manual".equals(providerSource(provider)))
                                 .toList()
-                        : permissiveListProviders,
+                        : permissiveProviders,
                 false
         ));
         if (separateManualRules) {
@@ -170,7 +211,7 @@ public class RulePreviewService {
 
     List<RulePreviewEntry> ipDenyEntries(boolean separateManualRules, boolean requireComplete) {
         List<RulePreviewEntry> denyEntries = new ArrayList<>(separateManualRules
-                ? dynamicDenyEntries(requireComplete) : providerEntries(denyListProviders, requireComplete));
+                ? dynamicDenyEntries(requireComplete) : providerEntries(effectiveDenyProviders(), requireComplete));
         if (separateManualRules) {
             // Single-IP lookups match tags directly in PostgreSQL. Batch conflict detection needs the full list.
             if (requireComplete) {
@@ -184,7 +225,7 @@ public class RulePreviewService {
     }
 
     List<RulePreviewEntry> dynamicDenyEntries(boolean requireComplete) {
-        return providerEntries(denyListProviders.stream()
+        return providerEntries(effectiveDenyProviders().stream()
                 .filter(provider -> !"manual".equals(providerSource(provider))).toList(), requireComplete);
     }
 

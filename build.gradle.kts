@@ -3,6 +3,7 @@ import org.gradle.api.tasks.Exec
 
 plugins {
 	java
+	`maven-publish`
 	id("org.springframework.boot") version "4.1.1"
 	id("io.spring.dependency-management") version "1.1.7"
     id("io.sentry.jvm.gradle") version "6.24.0"
@@ -111,6 +112,19 @@ dependencies {
     implementation("com.clickhouse:clickhouse-jdbc:0.11.2")
     implementation("org.springframework.boot:spring-boot-starter-mail") // mailing
 
+}
+
+tasks.named<Jar>("jar") {
+	enabled = true
+	archiveClassifier.set("plain")
+}
+
+publishing {
+	publications {
+		create<MavenPublication>("sparkleApi") {
+			from(components["java"])
+		}
+	}
 }
 
 tasks.named<BootBuildImage>("bootBuildImage") {

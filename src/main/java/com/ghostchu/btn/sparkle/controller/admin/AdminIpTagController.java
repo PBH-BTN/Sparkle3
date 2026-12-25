@@ -40,6 +40,12 @@ public class AdminIpTagController {
         return service.listCategories();
     }
 
+    @GetMapping("/providers")
+    @Operation(summary = "List read-only IP tag providers", description = "Returns metadata for read-only IP tag providers supplied by installed plugins. These tags cannot be modified or deleted in standard tag management.")
+    public java.util.List<ReadOnlyTagProviderInfo> listReadOnlyProviders() {
+        return service.listReadOnlyProviders();
+    }
+
     @PostMapping("/categories")
     @Operation(summary = "Create an IP tag category", description = "Creates a new category with an optional icon.")
     @AuditWrite(module = CONFIGURATION, operation = CREATE, target = RULE)

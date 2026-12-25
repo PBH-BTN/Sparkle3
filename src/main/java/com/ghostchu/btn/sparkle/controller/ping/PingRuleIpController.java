@@ -12,6 +12,7 @@ import com.ghostchu.btn.sparkle.service.btnability.DynamicSparkleBtnAbility;
 import com.ghostchu.btn.sparkle.service.btnability.IPAllowListRuleProvider;
 import com.ghostchu.btn.sparkle.service.btnability.IPDenyListRuleProvider;
 import com.ghostchu.btn.sparkle.service.btnability.IPPermissiveListRuleProvider;
+import com.ghostchu.btn.sparkle.service.btnability.RuleProviderRegistry;
 import com.ghostchu.btn.sparkle.service.btnability.RuleSnapshotCache;
 import com.ghostchu.btn.sparkle.service.points.PointAwardContext;
 import com.ghostchu.btn.sparkle.util.HexUtil;
@@ -45,14 +46,17 @@ import java.util.function.Function;
 @RestController
 public class PingRuleIpController extends BasePingController {
 
-    @Autowired
+    @Autowired(required = false)
     private List<IPDenyListRuleProvider> ipDenyListRuleProviders;
 
-    @Autowired
+    @Autowired(required = false)
     private List<IPAllowListRuleProvider> ipAllowListRuleProviders;
 
-    @Autowired
+    @Autowired(required = false)
     private List<IPPermissiveListRuleProvider> ipPermissiveListRuleProviders;
+
+    @Autowired(required = false)
+    private RuleProviderRegistry ruleProviderRegistry;
 
     @Autowired
     private BtnRuntimeConfigService configService;
@@ -142,7 +146,7 @@ public class PingRuleIpController extends BasePingController {
                 policy,
                 RedisKeyConstant.RULE_IP_DENYLIST_VERSION,
                 RedisKeyConstant.RULE_IP_DENYLIST_VALUE,
-                ipDenyListRuleProviders,
+                effectiveDenyProviders(),
                 IPDenyListRuleProvider::getVersion,
                 IPDenyListRuleProvider::getContent
         );
@@ -228,7 +232,7 @@ public class PingRuleIpController extends BasePingController {
                 policy,
                 RedisKeyConstant.RULE_IP_ALLOWLIST_VERSION,
                 RedisKeyConstant.RULE_IP_ALLOWLIST_VALUE,
-                ipAllowListRuleProviders,
+                effectiveAllowProviders(),
                 IPAllowListRuleProvider::getVersion,
                 IPAllowListRuleProvider::getContent
         );
@@ -321,10 +325,25 @@ public class PingRuleIpController extends BasePingController {
                 policy,
                 RedisKeyConstant.RULE_IP_PERMISSIVELIST_VERSION,
                 RedisKeyConstant.RULE_IP_PERMISSIVELIST_VALUE,
-                ipPermissiveListRuleProviders,
+                effectivePermissiveProviders(),
                 IPPermissiveListRuleProvider::getVersion,
                 IPPermissiveListRuleProvider::getContent
         );
+    }
+
+    private List<IPDenyListRuleProvider> effectiveDenyProviders() {
+        return ruleProviderRegistry != null ? ruleProviderRegistry.denyListProviders()
+                : (ipDenyListRuleProviders == null ? List.of() : ipDenyListRuleProviders);
+    }
+
+    private List<IPAllowListRuleProvider> effectiveAllowProviders() {
+        return ruleProviderRegistry != null ? ruleProviderRegistry.allowListProviders()
+                : (ipAllowListRuleProviders == null ? List.of() : ipAllowListRuleProviders);
+    }
+
+    private List<IPPermissiveListRuleProvider> effectivePermissiveProviders() {
+        return ruleProviderRegistry != null ? ruleProviderRegistry.permissiveListProviders()
+                : (ipPermissiveListRuleProviders == null ? List.of() : ipPermissiveListRuleProviders);
     }
 
     private <T> ResponseEntity<@NotNull String> serveIpList(

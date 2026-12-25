@@ -31,6 +31,8 @@ public class IpTagService {
     private final DatabaseConfigService config;
     @Autowired(required = false)
     private RuleSnapshotCache ruleSnapshotCache;
+    @Autowired(required = false)
+    private ReadOnlyIpTagRegistry readOnlyIpTagRegistry;
 
     @org.springframework.beans.factory.annotation.Autowired
     public IpTagService(IpTagMapper mapper, IpTagCache cache, ApplicationEventPublisher events, DatabaseConfigService config) {
@@ -66,9 +68,41 @@ public class IpTagService {
             cache.write(missing, result);
         }
         cached.forEach((address, tags) -> {
-            if (!tags.isEmpty()) result.put(address, tags);
+            if (!tags.isEmpty()) result.put(address, new ArrayList<>(tags));
         });
+        if (readOnlyIpTagRegistry != null) {
+            var readOnlyMatches = readOnlyIpTagRegistry.lookup(distinct);
+            readOnlyMatches.forEach((address, readOnlyTags) -> {
+                if (readOnlyTags == null || readOnlyTags.isEmpty()) return;
+                List<IpTag> bucket = result.computeIfAbsent(address, ignored -> new ArrayList<>());
+                for (var rt : readOnlyTags) {
+                    boolean duplicate = bucket.stream().anyMatch(existing -> Objects.equals(existing.name(), rt.name()));
+                    if (!duplicate) {
+                        bucket.add(new IpTag(rt.name(), rt.color(), rt.icon()));
+                    }
+                }
+            });
+        }
         return result;
+    }
+
+    public List<ReadOnlyTagProviderInfo> listReadOnlyProviders() {
+        if (readOnlyIpTagRegistry == null) {
+            return List.of();
+        }
+        return readOnlyIpTagRegistry.listProviders().stream()
+                .map(p -> new ReadOnlyTagProviderInfo(
+                        p.providerId(),
+                        p.pluginId(),
+                        p.categoryName(),
+                        p.name(),
+                        p.color(),
+                        p.icon(),
+                        p.enabled(),
+                        p.entryCount(),
+                        p.updatedAt()
+                ))
+                .toList();
     }
 
     public TagList list(int page, Set<Long> refreshing) {
