@@ -2,9 +2,11 @@ package com.ghostchu.btn.sparkle.service;
 
 import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.ghostchu.btn.sparkle.mapper.UserAppsHeartbeatMapper;
+import com.ghostchu.btn.sparkle.service.btnability.RuleProviderRegistry;
 import inet.ipaddr.IPAddress;
 import io.swagger.v3.oas.annotations.media.Schema;
 import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
 import java.time.OffsetDateTime;
@@ -19,6 +21,8 @@ public class IpQueryLabelService {
     private final RulePreviewService rulePreview;
     private final UserAppsHeartbeatMapper heartbeats;
     private final UserPublicProfileService profiles;
+    @Autowired(required = false)
+    private RuleProviderRegistry ruleProviderRegistry;
 
     public List<Label> labels(IPAddress network, OffsetDateTime heartbeatSince) {
         var labels = new LinkedHashSet<Label>();
@@ -27,8 +31,13 @@ public class IpQueryLabelService {
                 if (entry.content() == null || entry.content().lines().noneMatch(line -> matches(network, line))) {
                     continue;
                 }
-                String source = Label.ruleName(entry.source()) == null ? null : entry.source();
-                labels.add(new Label(section.type(), source, entry.category()));
+                String builtInName = Label.ruleName(entry.source());
+                String dynamicName = builtInName == null && ruleProviderRegistry != null
+                        ? ruleProviderRegistry.findDisplayName(entry.source())
+                        : null;
+                String source = (builtInName != null || dynamicName != null) ? entry.source() : null;
+                String labelName = entry.category() != null ? entry.category() : dynamicName;
+                labels.add(new Label(section.type(), source, labelName));
                 if ("btn-bypass".equals(entry.source())) {
                     labels.add(new Label("btn_bypass", null, null));
                 }

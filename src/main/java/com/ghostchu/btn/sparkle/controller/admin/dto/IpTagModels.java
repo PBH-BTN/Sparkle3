@@ -121,4 +121,15 @@ public final class IpTagModels {
                                         @Schema(description = "Total count") long total) {}
 
     public record SubmissionReview(@Schema(description = "Submission IDs to approve or reject") List<Long> ids) {}
+
+    public record ReadOnlyTagProviderInfo(
+            @Schema(description = "Unique provider identifier") String providerId,
+            @Schema(description = "Owning plugin ID or built-in") String pluginId,
+            @Schema(description = "Display category name configured in the plugin", nullable = true) String categoryName,
+            @Schema(description = "Public read-only tag name") String name,
+            @Schema(description = "RGB hex color") String color,
+            @Schema(description = "Optional icon name", nullable = true) String icon,
+            @Schema(description = "Whether this read-only tag provider is currently enabled") boolean enabled,
+            @Schema(description = "Current number of active IP entries supplied by this provider") long entryCount,
+            @Schema(description = "Last update timestamp of provider entries", nullable = true) java.time.OffsetDateTime updatedAt) {}
 }

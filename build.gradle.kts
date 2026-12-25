@@ -3,6 +3,7 @@ import org.gradle.api.tasks.Exec
 
 plugins {
 	java
+	`maven-publish`
 	id("org.springframework.boot") version "4.1.1"
 	id("io.spring.dependency-management") version "1.1.7"
     id("io.sentry.jvm.gradle") version "6.24.0"
@@ -33,6 +34,10 @@ configurations.configureEach {
 		select("at.yawk.lz4:lz4-java:1.10.1")
 		because("Kafka and ClickHouse provide the same LZ4 capability; use Kafka's maintained implementation")
 	}
+	resolutionStrategy.capabilitiesResolution.withCapability("org.lz4:lz4-java") {
+		selectHighestVersion()
+		because("RocketMQ and ClickHouse provide the same LZ4 capability; use maintained at.yawk.lz4 implementation")
+	}
 }
 
 dependencyManagement {
@@ -51,6 +56,9 @@ dependencies {
 	implementation("org.springframework.boot:spring-boot-starter-flyway")
 	implementation("org.springframework.boot:spring-boot-starter-jdbc")
 	implementation("org.springframework.boot:spring-boot-starter-kafka")
+	implementation("org.apache.rocketmq:rocketmq-client:5.3.2") {
+		exclude(group = "org.lz4", module = "lz4-java")
+	}
 	implementation("org.springframework.boot:spring-boot-starter-mail")
 //	implementation("org.springframework.boot:spring-boot-starter-quartz")
 	implementation("org.springframework.boot:spring-boot-starter-restclient")
@@ -111,6 +119,19 @@ dependencies {
     implementation("com.clickhouse:clickhouse-jdbc:0.11.2")
     implementation("org.springframework.boot:spring-boot-starter-mail") // mailing
 
+}
+
+tasks.named<Jar>("jar") {
+	enabled = true
+	archiveClassifier.set("plain")
+}
+
+publishing {
+	publications {
+		create<MavenPublication>("sparkleApi") {
+			from(components["java"])
+		}
+	}
 }
 
 tasks.named<BootBuildImage>("bootBuildImage") {

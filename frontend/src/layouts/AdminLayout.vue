@@ -5,30 +5,108 @@ import { useI18n } from 'vue-i18n'
 import { IconArrowLeft, IconLock, IconMenu, IconSearch } from '@arco-design/web-vue/es/icon'
 import { useSessionStore } from '@/stores/session'
 import { adminCategories, adminPages } from '@/router/adminNavigation'
+import { adminApi } from '@/api/admin'
+import type { PluginListResponse, PluginMenuItem, PluginSummary } from '@/api/adminTypes'
 
 const route = useRoute()
 const router = useRouter()
 const session = useSessionStore()
-const { t } = useI18n()
+const { t, locale } = useI18n()
 const drawerVisible = ref(false)
 const categoryNav = ref<HTMLElement>()
 const sidebar = ref<HTMLElement>()
 const searchSelection = ref<string>()
+const installedPlugins = ref<PluginSummary[]>([])
+
 const isAdmin = computed(() => session.user?.admin === true)
 const pages = computed(() => adminPages.map((page) => ({ ...page, locked: !isAdmin.value && !page.moderator })))
 const categories = computed(() => adminCategories
   .map((category) => ({ ...category, locked: pages.value.filter((page) => page.category === category.id).every((page) => page.locked) }))
   .filter((category) => pages.value.some((page) => page.category === category.id)))
+
+const isPluginSubRoute = computed(() => route.path.startsWith('/admin/plugins/'))
+const activePluginId = computed(() => (isPluginSubRoute.value ? String(route.params.pluginId ?? '') : ''))
+const activePluginPageId = computed(() => (isPluginSubRoute.value ? String(route.params.pageId ?? '') : ''))
+const activePlugin = computed(() => installedPlugins.value.find((p) => p.id === activePluginId.value))
+const activePluginMenu = computed(() => {
+  if (!activePlugin.value) return undefined
+  return activePlugin.value.menus.find((m) => m.id === activePluginPageId.value) ?? activePlugin.value.menus[0]
+})
+
 const currentPage = computed(() => pages.value.find((page) => page.path === route.path))
-const currentCategory = computed(() => categories.value.find((category) => category.id === currentPage.value?.category))
+const currentCategory = computed(() => {
+  if (isPluginSubRoute.value) {
+    return categories.value.find((category) => category.id === 'plugins')
+  }
+  return categories.value.find((category) => category.id === currentPage.value?.category)
+})
+const isPluginsCategory = computed(() => currentCategory.value?.id === 'plugins')
+
 const items = computed(() => pages.value
   .filter((page) => page.category === currentCategory.value?.id)
   .sort((a, b) => Number(a.locked) - Number(b.locked)))
-const searchOptions = computed(() => pages.value.map((page) => ({
-  value: page.path,
-  disabled: page.locked,
-  label: `${t(`admin.organization.categories.${page.category}`)} / ${t(page.label)}`,
-})))
+
+const openPluginSubMenus = computed(() => installedPlugins.value.map((p) => `plugin:${p.id}`))
+
+function pluginMenuLabel(item: PluginMenuItem): string {
+  return locale.value === 'zh-CN' ? item.labelZh : item.labelEn
+}
+
+function pluginMenuPath(plugin: PluginSummary, item?: PluginMenuItem): string {
+  return item
+    ? `/admin/plugins/${encodeURIComponent(plugin.id)}/${encodeURIComponent(item.id)}`
+    : `/admin/plugins/${encodeURIComponent(plugin.id)}`
+}
+
+const searchOptions = computed(() => {
+  const base = pages.value.map((page) => ({
+    value: page.path,
+    disabled: page.locked,
+    label: `${t(`admin.organization.categories.${page.category}`)} / ${t(page.label)}`,
+  }))
+  if (!isAdmin.value) return base
+  const pluginCategoryLabel = t('admin.organization.categories.plugins')
+  const dynamic: { value: string; disabled: boolean; label: string }[] = []
+  for (const plugin of installedPlugins.value) {
+    if (plugin.state !== 'ENABLED' || !plugin.hasUi) continue
+    if (plugin.menus.length === 0) {
+      dynamic.push({
+        value: pluginMenuPath(plugin),
+        disabled: false,
+        label: `${pluginCategoryLabel} / ${plugin.name}`,
+      })
+    } else {
+      for (const item of plugin.menus) {
+        dynamic.push({
+          value: pluginMenuPath(plugin, item),
+          disabled: false,
+          label: `${pluginCategoryLabel} / ${plugin.name} / ${pluginMenuLabel(item)}`,
+        })
+      }
+    }
+  }
+  return [...base, ...dynamic]
+})
+
+async function loadPlugins() {
+  if (!isAdmin.value) {
+    installedPlugins.value = []
+    return
+  }
+  try {
+    const res = await adminApi.plugins()
+    installedPlugins.value = res.plugins ?? []
+  } catch {
+    // Keep existing plugin list on transient error.
+  }
+}
+
+function onPluginsUpdated(event: Event) {
+  const detail = (event as CustomEvent<PluginListResponse>).detail
+  if (detail && Array.isArray(detail.plugins)) {
+    installedPlugins.value = detail.plugins
+  }
+}
 
 function navigate(path: string) {
   drawerVisible.value = false
@@ -40,6 +118,10 @@ function selectCategory(category: string) {
   const available = pages.value.filter((page) => page.category === category && !page.locked)
   let remembered: string | null = null
   try { remembered = localStorage.getItem(`sparkle:admin:category:${category}`) } catch { /* Storage may be disabled. */ }
+  if (category === 'plugins' && remembered && remembered.startsWith('/admin/plugins/')) {
+    navigate(remembered)
+    return
+  }
   const destination = available.find((page) => page.path === remembered) ?? available[0]
   if (destination) navigate(destination.path)
 }
@@ -67,20 +149,30 @@ onMounted(() => {
   sidebarObserver.observe(document.body)
   if (sidebar.value) sidebarObserver.observe(sidebar.value)
   window.addEventListener('resize', scheduleSidebar)
+  window.addEventListener('sparkle:plugins-updated', onPluginsUpdated)
+  void loadPlugins()
   syncSidebar()
 })
 onBeforeUnmount(() => {
   sidebarObserver?.disconnect()
   cancelAnimationFrame(sidebarFrame)
   window.removeEventListener('resize', scheduleSidebar)
+  window.removeEventListener('sparkle:plugins-updated', onPluginsUpdated)
 })
 
-watch(currentPage, async (page) => {
-  if (!page) return
+watch(isAdmin, (admin) => {
+  if (admin) void loadPlugins()
+  else installedPlugins.value = []
+})
+
+watch(() => route.path, async (path) => {
   await nextTick()
   categoryNav.value?.querySelector('[aria-current="page"]')?.scrollIntoView({ inline: 'nearest', block: 'nearest' })
   syncSidebar()
-  try { localStorage.setItem(`sparkle:admin:category:${page.category}`, page.path) } catch { /* Navigation does not require storage. */ }
+  const cat = currentCategory.value?.id
+  if (cat) {
+    try { localStorage.setItem(`sparkle:admin:category:${cat}`, path) } catch { /* Navigation does not require storage. */ }
+  }
 }, { immediate: true })
 </script>
 
@@ -114,6 +206,10 @@ watch(currentPage, async (page) => {
           <a-breadcrumb-item>{{ t('admin.title') }}</a-breadcrumb-item>
           <a-breadcrumb-item v-if="currentCategory">{{ t(currentCategory.label) }}</a-breadcrumb-item>
           <a-breadcrumb-item v-if="currentPage">{{ t(currentPage.label) }}</a-breadcrumb-item>
+          <template v-else-if="isPluginSubRoute">
+            <a-breadcrumb-item>{{ activePlugin?.name || activePluginId }}</a-breadcrumb-item>
+            <a-breadcrumb-item v-if="activePluginMenu">{{ pluginMenuLabel(activePluginMenu) }}</a-breadcrumb-item>
+          </template>
         </a-breadcrumb>
       </a-space>
       <div class="admin-search"><a-select v-model="searchSelection" allow-search allow-clear
@@ -126,11 +222,41 @@ watch(currentPage, async (page) => {
     <div class="admin-body">
       <aside ref="sidebar" class="admin-sidebar surface-card">
         <strong class="admin-category-title">{{ currentCategory ? t(currentCategory.label) : t('admin.title') }}</strong>
-        <a-menu :selected-keys="[route.path]" @menu-item-click="navigate">
+        <a-menu
+          :selected-keys="[route.path]"
+          :default-open-keys="openPluginSubMenus"
+          :auto-open="isPluginsCategory"
+          @menu-item-click="navigate"
+        >
           <a-menu-item v-for="item in items" :key="item.path" :disabled="item.locked">
-          <span class="menu-label">{{ t(item.label) }}</span>
-          <IconLock v-if="item.locked" class="lock-icon menu-lock" />
-        </a-menu-item>
+            <span class="menu-label">{{ t(item.label) }}</span>
+            <IconLock v-if="item.locked" class="lock-icon menu-lock" />
+          </a-menu-item>
+
+          <template v-if="isPluginsCategory && isAdmin">
+            <a-sub-menu v-for="plugin in installedPlugins" :key="`plugin:${plugin.id}`">
+              <template #title>
+                <span class="plugin-submenu-title">{{ plugin.name }}</span>
+              </template>
+              <template v-if="plugin.state === 'ENABLED' && plugin.hasUi && plugin.menus.length > 0">
+                <a-menu-item
+                  v-for="menu in plugin.menus"
+                  :key="pluginMenuPath(plugin, menu)"
+                >
+                  <span class="menu-label">{{ pluginMenuLabel(menu) }}</span>
+                </a-menu-item>
+              </template>
+              <a-menu-item
+                v-else-if="plugin.state === 'ENABLED' && plugin.hasUi"
+                :key="pluginMenuPath(plugin)"
+              >
+                <span class="menu-label">{{ t('admin.plugins.openPage') }}</span>
+              </a-menu-item>
+              <a-menu-item v-else :key="`plugin-disabled:${plugin.id}`" disabled>
+                <span class="menu-label">{{ t(`admin.plugins.states.${plugin.state}`) }}</span>
+              </a-menu-item>
+            </a-sub-menu>
+          </template>
         </a-menu>
       </aside>
       <section class="admin-content">
@@ -144,11 +270,40 @@ watch(currentPage, async (page) => {
       :title="t('admin.organization.menu')">
       <a-select :model-value="currentCategory?.id" :options="categories.map((category) => ({ value: category.id, label: t(category.label) }))"
         :aria-label="t('admin.organization.menu')" @change="(value) => selectCategory(String(value))" />
-      <a-menu :selected-keys="[route.path]" @menu-item-click="navigate">
+      <a-menu
+        :selected-keys="[route.path]"
+        :default-open-keys="openPluginSubMenus"
+        :auto-open="isPluginsCategory"
+        @menu-item-click="navigate"
+      >
         <a-menu-item v-for="item in items" :key="item.path" :disabled="item.locked">
           <span class="menu-label">{{ t(item.label) }}</span>
           <IconLock v-if="item.locked" class="lock-icon menu-lock" />
         </a-menu-item>
+        <template v-if="isPluginsCategory && isAdmin">
+          <a-sub-menu v-for="plugin in installedPlugins" :key="`drawer-plugin:${plugin.id}`">
+            <template #title>
+              <span class="plugin-submenu-title">{{ plugin.name }}</span>
+            </template>
+            <template v-if="plugin.state === 'ENABLED' && plugin.hasUi && plugin.menus.length > 0">
+              <a-menu-item
+                v-for="menu in plugin.menus"
+                :key="pluginMenuPath(plugin, menu)"
+              >
+                <span class="menu-label">{{ pluginMenuLabel(menu) }}</span>
+              </a-menu-item>
+            </template>
+            <a-menu-item
+              v-else-if="plugin.state === 'ENABLED' && plugin.hasUi"
+              :key="pluginMenuPath(plugin)"
+            >
+              <span class="menu-label">{{ t('admin.plugins.openPage') }}</span>
+            </a-menu-item>
+            <a-menu-item v-else :key="`drawer-plugin-disabled:${plugin.id}`" disabled>
+              <span class="menu-label">{{ t(`admin.plugins.states.${plugin.state}`) }}</span>
+            </a-menu-item>
+          </a-sub-menu>
+        </template>
       </a-menu>
     </a-drawer>
   </div>
@@ -167,12 +322,14 @@ watch(currentPage, async (page) => {
 .admin-categories button:focus-visible { outline: 2px solid rgb(var(--primary-6)); outline-offset: -2px; }
 .admin-search { width: 280px; flex: 0 0 280px; }
 .admin-toolbar > :first-child { min-width: 0; }
-.admin-body { display: grid; grid-template-columns: 208px minmax(0, 1fr); gap: 20px; align-items: start; }
+.admin-body { display: grid; grid-template-columns: 224px minmax(0, 1fr); gap: 20px; align-items: start; }
 .admin-sidebar { position: sticky; top: 88px; max-height: calc(100dvh - 108px); padding: 12px 8px; overflow-y: auto; }
 .admin-category-title { display: block; padding: 8px 12px 14px; font-size: 15px; }
 .admin-sidebar :deep(.arco-menu-inner) { padding: 0; }
 .admin-sidebar :deep(.arco-menu-item) { height: auto; min-height: 40px; padding-block: 10px; line-height: 1.5; white-space: normal; }
 .admin-sidebar :deep(.arco-menu-item-inner) { white-space: normal; overflow: visible; text-overflow: clip; }
+.admin-sidebar :deep(.arco-menu-inline-header) { height: auto; min-height: 40px; padding-block: 8px; line-height: 1.4; white-space: normal; }
+.plugin-submenu-title { font-weight: 600; word-break: break-word; }
 .admin-categories button:disabled { color: var(--color-text-4); cursor: not-allowed; }
 .admin-categories button:disabled:hover { background: transparent; }
 .lock-icon { margin-left: 4px; font-size: 12px; vertical-align: -1px; }

@@ -2,6 +2,9 @@ package com.ghostchu.btn.sparkle.service.points;
 
 import com.ghostchu.btn.sparkle.constants.PointCategory;
 import com.ghostchu.btn.sparkle.constants.RedisKeyConstant;
+import com.ghostchu.btn.sparkle.mq.SparkleMqService;
+import com.ghostchu.btn.sparkle.mq.SparkleMqTopics;
+import com.ghostchu.btn.sparkle.plugin.api.mq.MqMessage;
 import com.ghostchu.btn.sparkle.service.btn.BtnRuntimeConfigService;
 import com.ghostchu.btn.sparkle.service.tasks.MonitoredScheduledTask;
 import com.ghostchu.btn.sparkle.service.tasks.MonitoredTaskOutcome;
@@ -12,6 +15,8 @@ import lombok.extern.slf4j.Slf4j;
 import org.jetbrains.annotations.Nullable;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
+import org.springframework.boot.context.event.ApplicationReadyEvent;
+import org.springframework.context.event.EventListener;
 import org.springframework.data.redis.core.RedisCallback;
 import org.springframework.data.redis.core.RedisTemplate;
 import org.springframework.scheduling.annotation.Scheduled;
@@ -50,6 +55,60 @@ public class PointAwardBatcher {
     private final BtnRuntimeConfigService btnConfigService;
     @Nullable
     private final RedisTemplate<String, String> stringStringRedisTemplate;
+    @Autowired(required = false)
+    @Nullable
+    private SparkleMqService mqService;
+
+    public record ContributionPayload(PointCategory category, long points, long itemCount, long rawValue) {
+    }
+
+    public record PointAwardMessage(
+            long userId,
+            String eventType,
+            java.time.OffsetDateTime occurredAt,
+            List<ContributionPayload> contributions,
+            List<PointAwardBucket.Claim> claims,
+            List<Long> appIds
+    ) {
+        static PointAwardMessage from(PointAwardBucket bucket) {
+            List<ContributionPayload> contribs = bucket.getContributions().entrySet().stream()
+                    .map(e -> new ContributionPayload(
+                            e.getKey(),
+                            e.getValue().getPoints(),
+                            e.getValue().getItemCount(),
+                            e.getValue().getRawValue()
+                    ))
+                    .toList();
+            return new PointAwardMessage(
+                    bucket.getUserId(),
+                    bucket.getEventType(),
+                    bucket.getOccurredAt(),
+                    contribs,
+                    List.copyOf(bucket.getClaims()),
+                    List.copyOf(bucket.getAppActivities().keySet())
+            );
+        }
+
+        PointAwardBucket toBucket() {
+            PointAwardBucket b = new PointAwardBucket(userId, eventType, occurredAt);
+            if (contributions != null) {
+                for (ContributionPayload c : contributions) {
+                    b.addContribution(c.category(), c.points(), c.itemCount(), c.rawValue());
+                }
+            }
+            if (claims != null) {
+                for (PointAwardBucket.Claim claim : claims) {
+                    b.addClaim(claim.claimType(), claim.reference(), claim.category(), claim.points());
+                }
+            }
+            if (appIds != null) {
+                for (Long appId : appIds) {
+                    b.addAppActivity(appId);
+                }
+            }
+            return b;
+        }
+    }
 
     private final AtomicReference<ConcurrentHashMap<BatchKey, PointAwardBucket>> pendingBuckets =
             new AtomicReference<>(new ConcurrentHashMap<>());
@@ -66,15 +125,59 @@ public class PointAwardBatcher {
         this.stringStringRedisTemplate = stringStringRedisTemplate;
     }
 
+    @EventListener(ApplicationReadyEvent.class)
+    public void startMqConsumer() {
+        if (mqService == null || !mqService.isRocketMqEnabled()) {
+            return;
+        }
+        mqService.subscribe(
+                mqService.topic(SparkleMqTopics.BTN_POINTS_AWARD),
+                mqService.consumerGroup(SparkleMqTopics.BTN_POINTS_AWARD),
+                "*",
+                2,
+                8,
+                this::consumePointAward
+        );
+    }
+
     public void enqueue(@Nullable PointAwardBucket bucket) {
         if (bucket == null || !bucket.hasWork()) {
+            return;
+        }
+        if (mqService != null && mqService.isRocketMqEnabled()) {
+            mqService.sendJsonAsync(
+                    mqService.topic(SparkleMqTopics.BTN_POINTS_AWARD),
+                    bucket.getEventType(),
+                    String.valueOf(bucket.getUserId()),
+                    PointAwardMessage.from(bucket)
+            );
+            return;
+        }
+        enqueueLocal(bucket);
+    }
+
+    private void enqueueLocal(PointAwardBucket bucket) {
+        LocalDate pointDay = bucket.getOccurredAt()
+                .atZoneSameInstant(resolveZoneId())
+                .toLocalDate();
+        BatchKey key = new BatchKey(bucket.getUserId(), bucket.getEventType(), pointDay);
+        pendingBuckets.get().compute(key, (ignored, existing) -> mergeBucket(existing, bucket));
+    }
+
+    private void consumePointAward(MqMessage message) {
+        if (mqService == null) {
+            return;
+        }
+        PointAwardMessage payload = mqService.deserializeJson(message, PointAwardMessage.class);
+        PointAwardBucket bucket = payload.toBucket();
+        if (!bucket.hasWork()) {
             return;
         }
         LocalDate pointDay = bucket.getOccurredAt()
                 .atZoneSameInstant(resolveZoneId())
                 .toLocalDate();
         BatchKey key = new BatchKey(bucket.getUserId(), bucket.getEventType(), pointDay);
-        pendingBuckets.get().compute(key, (ignored, existing) -> mergeBucket(existing, bucket));
+        processSnapshot(Map.of(key, bucket), true);
     }
 
     @Scheduled(fixedDelay = FLUSH_INTERVAL_MS, initialDelay = FLUSH_INTERVAL_MS)
@@ -94,6 +197,10 @@ public class PointAwardBatcher {
             MonitoredTaskOutcome.skipped("No pending point award buckets");
             return;
         }
+        processSnapshot(snapshot, false);
+    }
+
+    private void processSnapshot(Map<BatchKey, PointAwardBucket> snapshot, boolean propagateFailure) {
 
         // 1. Collect ACTIVE_APP_DAILY (day, appId) pairs and appActivities for compact Redis bitmap checks
         Map<String, Set<Long>> dailyClaimAppIdsByDay = new HashMap<>();
@@ -177,6 +284,9 @@ public class PointAwardBatcher {
                 markCommittedInRedis(chunk, touchedBucketKey);
             } catch (Exception e) {
                 log.error("Failed to commit batch of {} point award buckets", buckets.size(), e);
+                if (propagateFailure) {
+                    throw new IllegalStateException("Failed to commit point award bucket via MQ", e);
+                }
             }
         }
     }

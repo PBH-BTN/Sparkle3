@@ -5,12 +5,14 @@ import com.ghostchu.btn.sparkle.entity.Userapp;
 import com.ghostchu.btn.sparkle.service.btnability.IPAllowListRuleProvider;
 import com.ghostchu.btn.sparkle.service.btnability.IPDenyListRuleProvider;
 import com.ghostchu.btn.sparkle.service.btnability.IPPermissiveListRuleProvider;
+import com.ghostchu.btn.sparkle.service.btnability.NamedRuleProvider;
+import com.ghostchu.btn.sparkle.service.btnability.RuleProviderRegistry;
 import com.ghostchu.btn.sparkle.service.impl.RuleServiceImpl;
 import io.swagger.v3.oas.annotations.media.Schema;
-import lombok.RequiredArgsConstructor;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 import org.springframework.aop.support.AopUtils;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
 import java.nio.charset.StandardCharsets;
@@ -26,7 +28,6 @@ import java.util.Set;
 import java.util.TreeSet;
 
 @Service
-@RequiredArgsConstructor
 public class RuleSubscriptionService {
     public static final String MODE_BLACKLIST = "BLACKLIST";
     public static final String MODE_WHITELIST = "WHITELIST";
@@ -42,8 +43,40 @@ public class RuleSubscriptionService {
     private final List<IPAllowListRuleProvider> allowListProviders;
     private final List<IPPermissiveListRuleProvider> permissiveListProviders;
     private final IRuleService ruleService;
+    private final @Nullable RuleProviderRegistry ruleProviderRegistry;
+
+    @Autowired
+    public RuleSubscriptionService(
+            RuleProviderRegistry ruleProviderRegistry,
+            IRuleService ruleService
+    ) {
+        this.denyListProviders = List.of();
+        this.allowListProviders = List.of();
+        this.permissiveListProviders = List.of();
+        this.ruleService = ruleService;
+        this.ruleProviderRegistry = ruleProviderRegistry;
+    }
+
+    public RuleSubscriptionService(
+            List<IPDenyListRuleProvider> denyListProviders,
+            List<IPAllowListRuleProvider> allowListProviders,
+            List<IPPermissiveListRuleProvider> permissiveListProviders,
+            IRuleService ruleService
+    ) {
+        this.denyListProviders = denyListProviders;
+        this.allowListProviders = allowListProviders;
+        this.permissiveListProviders = permissiveListProviders;
+        this.ruleService = ruleService;
+        this.ruleProviderRegistry = null;
+    }
 
     public static String providerSource(Object provider) {
+        if (provider instanceof NamedRuleProvider named) {
+            String sourceId = named.getSourceId();
+            if (sourceId != null && !sourceId.isBlank()) {
+                return sourceId.trim();
+            }
+        }
         Class<?> targetClass = AopUtils.getTargetClass(provider);
         if (RuleServiceImpl.class.isAssignableFrom(targetClass)) {
             return "manual";
@@ -129,14 +162,14 @@ public class RuleSubscriptionService {
 
     public @NotNull List<SelectableRuleset> listSelectableRulesets() {
         List<SelectableRuleset> result = new ArrayList<>();
-        appendDynamicProviders(result, "ip_denylist", denyListProviders);
+        appendDynamicProviders(result, "ip_denylist", effectiveDenyProviders());
         appendManualCategories(result, "ip_denylist", ruleService.getRulesByType("ip_denylist"));
         appendTagCategories(result, "ip_denylist", ruleService.getRulesByType("ip_tag"));
 
-        appendDynamicProviders(result, "ip_allowlist", allowListProviders);
+        appendDynamicProviders(result, "ip_allowlist", effectiveAllowProviders());
         appendTagCategories(result, "ip_allowlist", ruleService.getRulesByType("ip_tag_allowlist"));
 
-        appendDynamicProviders(result, "ip_permissivelist", permissiveListProviders);
+        appendDynamicProviders(result, "ip_permissivelist", effectivePermissiveProviders());
         appendManualCategories(result, "ip_permissivelist", ruleService.getRulesByType("ip_permissivelist"));
         appendTagCategories(result, "ip_permissivelist", ruleService.getRulesByType("ip_tag_permissivelist"));
 
@@ -150,6 +183,18 @@ public class RuleSubscriptionService {
             appendManualCategories(result, type, rulesForType);
         }
         return List.copyOf(result);
+    }
+
+    private List<IPDenyListRuleProvider> effectiveDenyProviders() {
+        return ruleProviderRegistry != null ? ruleProviderRegistry.denyListProviders() : denyListProviders;
+    }
+
+    private List<IPAllowListRuleProvider> effectiveAllowProviders() {
+        return ruleProviderRegistry != null ? ruleProviderRegistry.allowListProviders() : allowListProviders;
+    }
+
+    private List<IPPermissiveListRuleProvider> effectivePermissiveProviders() {
+        return ruleProviderRegistry != null ? ruleProviderRegistry.permissiveListProviders() : permissiveListProviders;
     }
 
     private void appendDynamicProviders(List<SelectableRuleset> target, String type, List<?> providers) {

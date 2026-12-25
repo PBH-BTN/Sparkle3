@@ -110,6 +110,9 @@ import type {
   TableStorage,
   TaskTriggerResponse,
   UserContactEmailAudit,
+  PluginListResponse,
+  PluginSummary,
+  ReadOnlyIpTagProviderInfo,
   VersionAlertDelivery,
   VersionAlertMatch,
   VersionAlertRule,
@@ -892,4 +895,9 @@ export const adminApi = {
       `/api/admin/ip-query-comments/${id}/reaudit`,
       { method: 'POST' },
     ),
+  plugins: () => request<PluginListResponse>('/api/admin/plugins', {}, { notifyOnError: false }),
+  plugin: (pluginId: string) =>
+    request<PluginSummary>(`/api/admin/plugins/${encodeURIComponent(pluginId)}`, {}, { notifyOnError: false }),
+  ipTagProviders: () =>
+    request<ReadOnlyIpTagProviderInfo[]>('/api/admin/ip-tags/providers', {}, { notifyOnError: false }),
 }

@@ -107,6 +107,9 @@ public class SpaController {
             "/admin/ip-query-comments",
             "/admin/exports",
             "/admin/database-config",
+            "/admin/plugins",
+            "/admin/plugins/{pluginId}",
+            "/admin/plugins/{pluginId}/{pageId}",
             "/oauth/error",
             "/ping/queryIp/widget"
     })

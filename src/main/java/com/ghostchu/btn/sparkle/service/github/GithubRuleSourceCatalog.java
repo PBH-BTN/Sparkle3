@@ -3,9 +3,12 @@ package com.ghostchu.btn.sparkle.service.github;
 import com.ghostchu.btn.sparkle.controller.admin.dto.IpTagModels.TagInfo;
 import com.ghostchu.btn.sparkle.controller.admin.dto.IpTagModels.UserTagOption;
 import com.ghostchu.btn.sparkle.mapper.IpTagMapper;
+import com.ghostchu.btn.sparkle.service.RuleSubscriptionService;
 import com.ghostchu.btn.sparkle.service.btnability.IPAllowListRuleProvider;
 import com.ghostchu.btn.sparkle.service.btnability.IPDenyListRuleProvider;
 import com.ghostchu.btn.sparkle.service.btnability.IPPermissiveListRuleProvider;
+import com.ghostchu.btn.sparkle.service.btnability.NamedRuleProvider;
+import com.ghostchu.btn.sparkle.service.btnability.RuleProviderRegistry;
 import org.jetbrains.annotations.Nullable;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
@@ -77,6 +80,8 @@ public class GithubRuleSourceCatalog {
     private final Map<String, IPAllowListRuleProvider> allowProviders;
     private final Map<String, IPPermissiveListRuleProvider> permissiveProviders;
     private final @Nullable IpTagMapper ipTagMapper;
+    @Autowired(required = false)
+    private @Nullable RuleProviderRegistry ruleProviderRegistry;
 
     public GithubRuleSourceCatalog(
             Map<String, IPDenyListRuleProvider> denyProviders,
@@ -105,6 +110,9 @@ public class GithubRuleSourceCatalog {
 
     public List<Definition> definitions() {
         List<Definition> result = new ArrayList<>(DEFINITIONS);
+        if (ruleProviderRegistry != null) {
+            appendDynamicPluginDefinitions(result);
+        }
         if (ipTagMapper != null) {
             for (UserTagOption tag : ipTagMapper.listApprovedOptions()) {
                 result.add(new Definition(
@@ -121,6 +129,13 @@ public class GithubRuleSourceCatalog {
 
     public Set<String> sourceIds() {
         Set<String> ids = new LinkedHashSet<>(definitionsById.keySet());
+        if (ruleProviderRegistry != null) {
+            List<Definition> dynamicDefs = new ArrayList<>();
+            appendDynamicPluginDefinitions(dynamicDefs);
+            for (Definition def : dynamicDefs) {
+                ids.add(def.id());
+            }
+        }
         if (ipTagMapper != null) {
             for (UserTagOption tag : ipTagMapper.listApprovedOptions()) {
                 ids.add(IP_TAG_SOURCE_PREFIX + tag.id());
@@ -136,7 +151,7 @@ public class GithubRuleSourceCatalog {
         }
         Definition definition = definitionsById.get(sourceId);
         if (definition == null) {
-            return false;
+            return findDynamicContent(sourceId) != null;
         }
         return switch (definition.kind()) {
             case "ALLOW" -> allowProviders.containsKey(definition.beanName());
@@ -152,7 +167,7 @@ public class GithubRuleSourceCatalog {
         }
         Definition definition = definitionsById.get(sourceId);
         if (definition == null) {
-            return null;
+            return findDynamicContent(sourceId);
         }
         if ("ALLOW".equals(definition.kind())) {
             IPAllowListRuleProvider provider = allowProviders.get(definition.beanName());
@@ -249,6 +264,49 @@ public class GithubRuleSourceCatalog {
         } catch (NumberFormatException ignored) {
             return null;
         }
+    }
+
+    private void appendDynamicPluginDefinitions(List<Definition> target) {
+        if (ruleProviderRegistry == null) {
+            return;
+        }
+        for (var entry : ruleProviderRegistry.dynamicDenyListProviders()) {
+            String id = RuleSubscriptionService.providerSource(entry.provider());
+            String label = entry.provider() instanceof NamedRuleProvider named ? named.getDisplayName() : id;
+            target.add(new Definition(id, "", "DENY", id + ".txt", label));
+        }
+        for (var entry : ruleProviderRegistry.dynamicAllowListProviders()) {
+            String id = RuleSubscriptionService.providerSource(entry.provider());
+            String label = entry.provider() instanceof NamedRuleProvider named ? named.getDisplayName() : id;
+            target.add(new Definition(id, "", "ALLOW", id + ".txt", label));
+        }
+        for (var entry : ruleProviderRegistry.dynamicPermissiveListProviders()) {
+            String id = RuleSubscriptionService.providerSource(entry.provider());
+            String label = entry.provider() instanceof NamedRuleProvider named ? named.getDisplayName() : id;
+            target.add(new Definition(id, "", "PERMISSIVE", id + ".txt", label));
+        }
+    }
+
+    private @Nullable Content findDynamicContent(String sourceId) {
+        if (ruleProviderRegistry == null || sourceId == null) {
+            return null;
+        }
+        for (var entry : ruleProviderRegistry.dynamicDenyListProviders()) {
+            if (sourceId.equals(RuleSubscriptionService.providerSource(entry.provider()))) {
+                return new Content(sourceId, entry.provider().getVersion(), entry.provider().getContent());
+            }
+        }
+        for (var entry : ruleProviderRegistry.dynamicAllowListProviders()) {
+            if (sourceId.equals(RuleSubscriptionService.providerSource(entry.provider()))) {
+                return new Content(sourceId, entry.provider().getVersion(), entry.provider().getContent());
+            }
+        }
+        for (var entry : ruleProviderRegistry.dynamicPermissiveListProviders()) {
+            if (sourceId.equals(RuleSubscriptionService.providerSource(entry.provider()))) {
+                return new Content(sourceId, entry.provider().getVersion(), entry.provider().getContent());
+            }
+        }
+        return null;
     }
 
     static String formatTagLabel(@Nullable String categoryName, String tagName) {

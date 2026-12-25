@@ -50,6 +50,10 @@ export const adminCategories = [
   {
     'id': 'webmaster',
     'label': 'admin.organization.categories.webmaster'
+  },
+  {
+    'id': 'plugins',
+    'label': 'admin.organization.categories.plugins'
   }
 ]
 
@@ -687,6 +691,16 @@ export const adminPages: AdminPage[] = [
     'name': 'admin-database-config',
     'label': 'admin.organization.pages.database-config',
     'view': 'AdminDatabaseConfigView',
+    'moderator': false,
+    'props': {}
+  },
+  {
+    'id': 'plugins-overview',
+    'category': 'plugins',
+    'path': '/admin/plugins',
+    'name': 'admin-plugins',
+    'label': 'admin.organization.pages.plugins-overview',
+    'view': 'AdminPluginsOverviewView',
     'moderator': false,
     'props': {}
   }

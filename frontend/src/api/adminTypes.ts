@@ -1489,3 +1489,43 @@ export interface ClientFeatures {
   revision: number
   rules: ClientFeature[]
 }
+
+export interface PluginMenuItem {
+  id: string
+  labelZh: string
+  labelEn: string
+  icon?: string | null
+  order: number
+}
+
+export interface PluginSummary {
+  id: string
+  name: string
+  version: string
+  description?: string | null
+  author?: string | null
+  state: 'LOADED' | 'ENABLED' | 'FAILED' | 'DISABLED'
+  errorMessage?: string | null
+  loadedAt?: string | null
+  hasUi: boolean
+  hasHttpApi: boolean
+  menus: PluginMenuItem[]
+}
+
+export interface PluginListResponse {
+  enabled: boolean
+  directory: string
+  plugins: PluginSummary[]
+}
+
+export interface ReadOnlyIpTagProviderInfo {
+  providerId: string
+  pluginId: string
+  categoryName?: string | null
+  name: string
+  color: string
+  icon?: string | null
+  enabled: boolean
+  entryCount: number
+  updatedAt?: string | null
+}

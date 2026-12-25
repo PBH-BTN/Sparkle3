@@ -6,7 +6,7 @@ import { IconDelete, IconDown, IconEdit, IconFolderAdd } from '@arco-design/web-
 import { useFormatters } from '@/utils/format'
 import { adminApi } from '@/api/admin'
 import { ApiError } from '@/api/http'
-import type { IpTagCategory, IpTagInfo, UserIpTagSubmission } from '@/api/adminTypes'
+import type { IpTagCategory, IpTagInfo, ReadOnlyIpTagProviderInfo, UserIpTagSubmission } from '@/api/adminTypes'
 import PageHeader from '@/components/PageHeader.vue'
 import IpTagDialog from '@/components/admin/IpTagDialog.vue'
 import IpTagIcon, { IP_TAG_ICON_NAMES, hasIpTagIcon } from '@/components/IpTagIcon.vue'
@@ -55,6 +55,10 @@ const settingsAutoApprove = ref(3)
 const settingsExpireMs = ref(0)
 const settingsBusy = ref(false)
 const settingsSaving = ref(false)
+
+// Read-only plugin IP tag providers
+const readOnlyProviders = ref<ReadOnlyIpTagProviderInfo[]>([])
+const readOnlyBusy = ref(false)
 
 const pendingSubmissions = computed(() => submissions.value.filter(s => s.status === 'PENDING'))
 const allSubmissionsSelected = computed(() =>
@@ -320,10 +324,22 @@ async function saveSettings() {
   }
 }
 
+async function loadReadOnlyProviders() {
+  readOnlyBusy.value = true
+  try {
+    readOnlyProviders.value = await adminApi.ipTagProviders()
+  } catch {
+    readOnlyProviders.value = []
+  } finally {
+    readOnlyBusy.value = false
+  }
+}
+
 function onTabChange(key: string | number) {
   activeTab.value = String(key)
   if (activeTab.value === 'submissions') loadSubmissions(1)
   else if (activeTab.value === 'settings') loadSettings()
+  else if (activeTab.value === 'readonly') loadReadOnlyProviders()
 }
 
 onMounted(() => load())
@@ -584,6 +600,57 @@ onUnmounted(() => {
               </a-form-item>
             </a-form>
           </a-spin>
+        </a-card>
+      </a-tab-pane>
+
+      <a-tab-pane key="readonly" :title="t('ipTags.tabReadOnly')">
+        <a-card class="surface-card">
+          <a-alert type="info" style="margin-bottom: 14px">
+            {{ t('ipTags.readOnlyHint') }}
+          </a-alert>
+          <a-empty v-if="!readOnlyBusy && readOnlyProviders.length === 0" :description="t('ipTags.readOnlyEmpty')" />
+          <a-table v-else :data="readOnlyProviders" row-key="providerId" :loading="readOnlyBusy" :pagination="false" :scroll="{ x: 760 }">
+            <template #columns>
+              <a-table-column :title="t('ipTags.name')">
+                <template #cell="{ record }">
+                  <a-space>
+                    <a-tag :color="record.color">
+                      <template v-if="record.icon" #icon><IpTagIcon :name="record.icon" /></template>
+                      {{ record.name }}
+                    </a-tag>
+                    <a-tag size="small" color="gray">{{ t('ipTags.readOnlyBadge') }}</a-tag>
+                  </a-space>
+                </template>
+              </a-table-column>
+              <a-table-column :title="t('ipTags.category')">
+                <template #cell="{ record }">
+                  {{ record.categoryName || t('ipTags.uncategorized') }}
+                </template>
+              </a-table-column>
+              <a-table-column :title="t('ipTags.readOnlyPlugin')">
+                <template #cell="{ record }">
+                  <code>{{ record.pluginId }}</code>
+                </template>
+              </a-table-column>
+              <a-table-column :title="t('ipTags.readOnlyEntries')" :width="120">
+                <template #cell="{ record }">
+                  {{ formatNumber(record.entryCount) }}
+                </template>
+              </a-table-column>
+              <a-table-column :title="t('ipTags.readOnlyStatus')" :width="110">
+                <template #cell="{ record }">
+                  <a-tag :color="record.enabled ? 'green' : 'gray'">
+                    {{ record.enabled ? t('admin.plugins.enabled') : t('admin.plugins.disabled') }}
+                  </a-tag>
+                </template>
+              </a-table-column>
+              <a-table-column :title="t('ipTags.readOnlyUpdatedAt')" :width="180">
+                <template #cell="{ record }">
+                  {{ record.updatedAt ? formatDate(record.updatedAt) : '-' }}
+                </template>
+              </a-table-column>
+            </template>
+          </a-table>
         </a-card>
       </a-tab-pane>
     </a-tabs>

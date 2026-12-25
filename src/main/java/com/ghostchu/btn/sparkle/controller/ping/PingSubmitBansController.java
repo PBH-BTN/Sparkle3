@@ -7,6 +7,7 @@ import com.ghostchu.btn.sparkle.exception.AccessDeniedException;
 import com.ghostchu.btn.sparkle.exception.PowCaptchaFailureException;
 import com.ghostchu.btn.sparkle.exception.UserApplicationBannedException;
 import com.ghostchu.btn.sparkle.exception.UserApplicationNotFoundException;
+import com.ghostchu.btn.sparkle.mq.BtnIngestionMqPipeline;
 import com.ghostchu.btn.sparkle.service.BtnReportVolumeService;
 import com.ghostchu.btn.sparkle.service.IBanHistoryService;
 import com.ghostchu.btn.sparkle.service.IClientDiscoveryService;
@@ -48,6 +49,8 @@ public class PingSubmitBansController extends BasePingController {
     private ObjectMapper objectMapper;
     @Autowired
     private BtnReportVolumeService reportVolume;
+    @Autowired(required = false)
+    private BtnIngestionMqPipeline btnIngestionMqPipeline;
 
     @Operation(
             summary = "Submit BTN ban history",
@@ -158,16 +161,19 @@ public class PingSubmitBansController extends BasePingController {
             }
             return false;
         });
-        clientDiscoveryService.handleClientDiscovery(
-                userapp.getId(),
-                bans.stream().map(ban -> Pair.of(ban.getPeerId(), ban.getPeerClientName())).toList()
-        );
-        banHistoryService.syncBanHistory(
-                request.getRemoteAddr(),
-                userapp.getId(),
-                userapp.getOwner(),
-                bans
-        );
+        var discoveryPeers = bans.stream().map(ban -> Pair.of(ban.getPeerId(), ban.getPeerClientName())).toList();
+        if (btnIngestionMqPipeline != null && btnIngestionMqPipeline.isEnabled()) {
+            btnIngestionMqPipeline.publishClientDiscovery(userapp.getId(), discoveryPeers);
+            btnIngestionMqPipeline.publishBanIngest(request.getRemoteAddr(), userapp.getId(), userapp.getOwner(), bans);
+        } else {
+            clientDiscoveryService.handleClientDiscovery(userapp.getId(), discoveryPeers);
+            banHistoryService.syncBanHistory(
+                    request.getRemoteAddr(),
+                    userapp.getId(),
+                    userapp.getOwner(),
+                    bans
+            );
+        }
         return ResponseEntity.status(200).build();
     }
 

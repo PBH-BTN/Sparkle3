@@ -8,6 +8,9 @@ import com.ghostchu.btn.sparkle.controller.admin.dto.VersionAlertModels.VersionA
 import com.ghostchu.btn.sparkle.controller.admin.dto.VersionAlertModels.VersionAlertRuleInput;
 import com.ghostchu.btn.sparkle.entity.User;
 import com.ghostchu.btn.sparkle.exception.BusinessException;
+import com.ghostchu.btn.sparkle.mq.SparkleMqService;
+import com.ghostchu.btn.sparkle.mq.SparkleMqTopics;
+import com.ghostchu.btn.sparkle.plugin.api.mq.MqMessage;
 import com.ghostchu.btn.sparkle.service.mail.MailDeliveryException;
 import com.ghostchu.btn.sparkle.service.mail.MailSettingsService;
 import com.ghostchu.btn.sparkle.service.mail.SmtpMailService;
@@ -20,7 +23,10 @@ import jakarta.mail.internet.InternetAddress;
 import lombok.extern.slf4j.Slf4j;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
+import org.springframework.boot.context.event.ApplicationReadyEvent;
+import org.springframework.context.event.EventListener;
 import org.springframework.data.redis.core.RedisTemplate;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -57,6 +63,26 @@ public class VersionAlertService {
     private final TaskStatusService taskStatusService;
     private final UserMessageService messageService;
     private final NotificationPreferenceService notificationPreferenceService;
+    @Autowired(required = false)
+    private @Nullable SparkleMqService mqService;
+
+    public record VersionAlertMqPayload(long ownerId, String userAgent, List<RuleMatch> matches) {
+    }
+
+    @EventListener(ApplicationReadyEvent.class)
+    public void startMqConsumer() {
+        if (mqService == null || !mqService.isRocketMqEnabled()) {
+            return;
+        }
+        mqService.subscribe(
+                mqService.topic(SparkleMqTopics.BTN_VERSION_ALERT),
+                mqService.consumerGroup(SparkleMqTopics.BTN_VERSION_ALERT),
+                "*",
+                2,
+                8,
+                this::consumeVersionAlert
+        );
+    }
 
     private volatile List<VersionAlertRule> cachedRules;
     private volatile long cacheExpiresAt;
@@ -212,29 +238,54 @@ public class VersionAlertService {
         if (matches.isEmpty()) {
             return;
         }
-        Thread.startVirtualThread(() -> {
-            TaskStatusService.TaskExecution execution = taskStatusService.begin(
-                    "version-alert-delivery",
-                    "EVENT"
+        if (mqService != null && mqService.isRocketMqEnabled()) {
+            mqService.sendJsonAsync(
+                    mqService.topic(SparkleMqTopics.BTN_VERSION_ALERT),
+                    "VERSION_ALERT",
+                    String.valueOf(ownerId),
+                    new VersionAlertMqPayload(ownerId, userAgent, List.copyOf(matches))
             );
-            User user = userService.getById(ownerId);
-            if (user == null || user.isSuspended()) {
-                execution.skipped("User is unavailable");
-                return;
-            }
-            try {
-                int sent = 0;
-                for (RuleMatch match : matches) {
-                    if (evaluateAndSend(match.rule(), user, match.version(), userAgent)) {
-                        sent++;
-                    }
+            return;
+        }
+        Thread.startVirtualThread(() -> deliverVersionAlert(ownerId, userAgent, matches, false));
+    }
+
+    private void consumeVersionAlert(MqMessage message) {
+        if (mqService == null) {
+            return;
+        }
+        VersionAlertMqPayload payload = mqService.deserializeJson(message, VersionAlertMqPayload.class);
+        if (payload.matches() == null || payload.matches().isEmpty()) {
+            return;
+        }
+        deliverVersionAlert(payload.ownerId(), payload.userAgent(), payload.matches(), true);
+    }
+
+    private void deliverVersionAlert(long ownerId, String userAgent, List<RuleMatch> matches, boolean rethrow) {
+        TaskStatusService.TaskExecution execution = taskStatusService.begin(
+                "version-alert-delivery",
+                "EVENT"
+        );
+        User user = userService.getById(ownerId);
+        if (user == null || user.isSuspended()) {
+            execution.skipped("User is unavailable");
+            return;
+        }
+        try {
+            int sent = 0;
+            for (RuleMatch match : matches) {
+                if (evaluateAndSend(match.rule(), user, match.version(), userAgent)) {
+                    sent++;
                 }
-                execution.success("Processed " + sent + " client security notification(s)");
-            } catch (Exception exception) {
-                execution.failure(exception);
-                log.warn("Unable to evaluate version alerts asynchronously", exception);
             }
-        });
+            execution.success("Processed " + sent + " client security notification(s)");
+        } catch (Exception exception) {
+            execution.failure(exception);
+            log.warn("Unable to evaluate version alerts asynchronously", exception);
+            if (rethrow) {
+                throw new IllegalStateException("Version alert delivery failed", exception);
+            }
+        }
     }
 
     public @NotNull List<VersionAlertDelivery> deliveries(int limit) {
