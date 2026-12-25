@@ -1,8 +1,10 @@
 package com.ghostchu.btn.sparkle.controller.ui;
 
+import com.ghostchu.btn.sparkle.controller.admin.dto.OperationAuditModels.Target;
 import com.ghostchu.btn.sparkle.controller.ui.dto.UiModels.ImpersonationActionResponse;
 import com.ghostchu.btn.sparkle.exception.BusinessException;
 import com.ghostchu.btn.sparkle.service.SessionImpersonationService;
+import com.ghostchu.btn.sparkle.service.audit.AuditWrite;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.media.Content;
 import io.swagger.v3.oas.annotations.media.Schema;
@@ -14,6 +16,9 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
+import static com.ghostchu.btn.sparkle.controller.admin.dto.OperationAuditModels.Module.USERS;
+import static com.ghostchu.btn.sparkle.controller.admin.dto.OperationAuditModels.Operation.EXECUTE;
+
 @RestController
 @Tag(name = "Homepage and session")
 @RequestMapping("/api/ui/impersonation")
@@ -21,6 +26,7 @@ import org.springframework.web.bind.annotation.RestController;
 public class ImpersonationUiController {
     private final SessionImpersonationService impersonationService;
 
+    @AuditWrite(module = USERS, operation = EXECUTE, target = Target.USER)
     @PostMapping("/stop")
     @Operation(
             summary = "Switch back to the original administrator account",
