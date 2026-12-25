@@ -1012,6 +1012,7 @@ export interface AfdianAdminBinding {
 export interface AfdianSettings {
   userId: string
   tokenConfigured: boolean
+  webhookSecretConfigured: boolean
   configured: boolean
   apiBaseUrl: string
   syncEnabled: boolean

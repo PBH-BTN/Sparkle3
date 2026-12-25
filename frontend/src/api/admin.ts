@@ -682,6 +682,8 @@ export const adminApi = {
     userId: string
     accessToken?: string
     clearToken?: boolean
+    webhookSecret?: string
+    clearWebhookSecret?: boolean
     apiBaseUrl: string
     syncEnabled: boolean
   }) =>

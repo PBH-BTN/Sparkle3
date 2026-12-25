@@ -60,6 +60,8 @@ const afdianForm = reactive({
   userId: '',
   accessToken: '',
   clearToken: false,
+  webhookSecret: '',
+  clearWebhookSecret: false,
   apiBaseUrl: 'https://afdian.com/api/open',
   syncEnabled: true,
 })
@@ -208,6 +210,8 @@ function applyAfdian(data: AfdianSettings) {
     userId: data.userId,
     accessToken: '',
     clearToken: false,
+    webhookSecret: '',
+    clearWebhookSecret: false,
     apiBaseUrl: data.apiBaseUrl,
     syncEnabled: data.syncEnabled,
   })
@@ -231,6 +235,8 @@ async function saveAfdian() {
         userId: afdianForm.userId.trim(),
         accessToken: afdianForm.accessToken.trim() || undefined,
         clearToken: afdianForm.clearToken,
+        webhookSecret: afdianForm.webhookSecret.trim() || undefined,
+        clearWebhookSecret: afdianForm.clearWebhookSecret,
         apiBaseUrl: afdianForm.apiBaseUrl.trim(),
         syncEnabled: afdianForm.syncEnabled,
       }),
@@ -510,6 +516,10 @@ function webhookUrl(provider: string) {
   return `${window.location.origin}/api/integrations/memberships/${provider}`
 }
 
+function afdianWebhookUrl() {
+  return `${window.location.origin}/api/integrations/memberships/afdian?secret=<secret>`
+}
+
 function fieldLabel(key: string) {
   if (key === 'webhookToken') return t('admin.memberships.webhookToken')
   if (key === 'accountId') return t('admin.memberships.accountId')
@@ -612,6 +622,9 @@ onMounted(load)
               <a-tag v-if="afdianData?.tokenConfigured" color="green">
                 {{ t('admin.afdian.tokenConfigured') }}
               </a-tag>
+              <a-tag v-if="afdianData?.webhookSecretConfigured" color="green">
+                {{ t('admin.afdian.webhookSecretConfigured') }}
+              </a-tag>
             </div>
           </template>
           <a-form :model="afdianForm" layout="vertical">
@@ -640,6 +653,35 @@ onMounted(load)
                 </a-checkbox>
               </template>
             </a-form-item>
+            <a-form-item :label="t('admin.afdian.webhookSecret')">
+              <a-input-password
+                v-model="afdianForm.webhookSecret"
+                :max-length="512"
+                :placeholder="
+                  afdianData?.webhookSecretConfigured
+                    ? t('admin.afdian.webhookSecretKeepPlaceholder')
+                    : t('admin.afdian.webhookSecretPlaceholder')
+                "
+              />
+              <template #extra>
+                <div class="field-extra">
+                  <span>{{ t('admin.afdian.webhookSecretHelp') }}</span>
+                  <a-checkbox
+                    v-if="afdianData?.webhookSecretConfigured"
+                    v-model="afdianForm.clearWebhookSecret"
+                  >
+                    {{ t('admin.afdian.clearWebhookSecret') }}
+                  </a-checkbox>
+                </div>
+              </template>
+            </a-form-item>
+            <div class="endpoint-row">
+              <span>{{ t('admin.memberships.webhookUrl') }}</span>
+              <code>{{ afdianWebhookUrl() }}</code>
+            </div>
+            <a-alert type="info" show-icon class="inline-alert">
+              {{ t('admin.afdian.webhookHint') }}
+            </a-alert>
             <div class="provider-switch">
               <a-switch v-model="afdianForm.syncEnabled" />
               <span>{{ t('admin.afdian.syncEnabled') }}</span>
