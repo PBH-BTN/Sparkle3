@@ -153,15 +153,8 @@ a {
   overflow: visible;
 }
 
-.arco-table .arco-table-td.sticky-left-col,
-.arco-table-stripe:not(.arco-table-dragging)
-  .arco-table-tr:not(.arco-table-tr-empty):not(.arco-table-tr-summary):nth-child(even)
-  .arco-table-td.sticky-left-col,
-.arco-table-hover:not(.arco-table-dragging)
-  .arco-table-tr:not(.arco-table-tr-empty):not(.arco-table-tr-summary):hover
-  .arco-table-td.sticky-left-col,
-.arco-table .arco-table-td.sticky-left-col.arco-table-col-sorted {
-  background-color: var(--color-bg-2);
+.arco-table .arco-table-td.sticky-left-col {
+  background-color: var(--color-bg-2) !important;
 }
 
 .arco-table-stripe:not(.arco-table-dragging)
