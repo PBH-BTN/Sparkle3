@@ -17,6 +17,7 @@ import org.apache.rocketmq.client.producer.SendResult;
 import org.apache.rocketmq.common.consumer.ConsumeFromWhere;
 import org.apache.rocketmq.common.message.Message;
 import org.apache.rocketmq.common.message.MessageExt;
+import org.apache.rocketmq.common.topic.TopicValidator;
 import org.jetbrains.annotations.Nullable;
 import org.springframework.stereotype.Service;
 
@@ -52,6 +53,12 @@ public class SparkleMqService {
     private final AtomicBoolean rocketMqStarted = new AtomicBoolean(false);
     private final CopyOnWriteArrayList<MqSubscription> activeSubscriptions = new CopyOnWriteArrayList<>();
     private final Map<String, CopyOnWriteArrayList<LocalSubscription>> localSubscribers = new ConcurrentHashMap<>();
+    private final Set<String> ensuredTopics = ConcurrentHashMap.newKeySet();
+    private final Map<String, Long> lastCreateAttemptMs = new ConcurrentHashMap<>();
+    private final Map<String, Long> lastWarnLogMs = new ConcurrentHashMap<>();
+    private static final long CREATE_RETRY_INTERVAL_MS = 15_000L;
+    private static final long WARN_LOG_INTERVAL_MS = 10_000L;
+    private static final int DEFAULT_TOPIC_QUEUES = 4;
 
     public SparkleMqService(RocketMqProperties properties) {
         this.properties = properties;
@@ -95,6 +102,9 @@ public class SparkleMqService {
         }
         activeSubscriptions.clear();
         localSubscribers.clear();
+        ensuredTopics.clear();
+        lastCreateAttemptMs.clear();
+        lastWarnLogMs.clear();
         DefaultMQProducer p = this.producer;
         this.producer = null;
         this.rocketMqStarted.set(false);
@@ -149,10 +159,12 @@ public class SparkleMqService {
             dispatchLocalAsync(safeTopic, tag, key, payload);
             return;
         }
+        ensureTopicExists(safeTopic);
         Message msg = buildRocketMessage(safeTopic, tag, key, payload);
         try {
             Objects.requireNonNull(producer).send(msg);
         } catch (Exception e) {
+            ensuredTopics.remove(safeTopic);
             throw new IllegalStateException("Failed to send RocketMQ message to topic " + safeTopic, e);
         }
     }
@@ -164,21 +176,84 @@ public class SparkleMqService {
             dispatchLocalAsync(safeTopic, tag, key, payload);
             return;
         }
+        ensureTopicExistsAsync(safeTopic);
         Message msg = buildRocketMessage(safeTopic, tag, key, payload);
         try {
             Objects.requireNonNull(producer).send(msg, new SendCallback() {
                 @Override
                 public void onSuccess(SendResult sendResult) {
-                    // Delivered to RocketMQ broker
+                    ensuredTopics.add(safeTopic);
                 }
 
                 @Override
                 public void onException(Throwable e) {
-                    log.warn("Async RocketMQ send failed for topic '{}' (key={}): {}", safeTopic, key, e.getMessage());
+                    ensuredTopics.remove(safeTopic);
+                    logThrottledWarn(safeTopic, "Async RocketMQ send failed for topic '{}' (key={}): {}",
+                            safeTopic, key, e.getMessage());
                 }
             });
         } catch (Exception e) {
-            log.warn("Failed to enqueue async RocketMQ message to topic '{}': {}", safeTopic, e.getMessage());
+            ensuredTopics.remove(safeTopic);
+            logThrottledWarn(safeTopic, "Failed to enqueue async RocketMQ message to topic '{}': {}",
+                    safeTopic, e.getMessage());
+        }
+    }
+
+    private void ensureTopicExistsAsync(String safeTopic) {
+        if (ensuredTopics.contains(safeTopic)) {
+            return;
+        }
+        long now = System.currentTimeMillis();
+        Long prev = lastCreateAttemptMs.get(safeTopic);
+        if (prev != null && (now - prev) < CREATE_RETRY_INTERVAL_MS) {
+            return;
+        }
+        Thread.ofVirtual().name("sparkle-mq-topic-init-" + safeTopic).start(() -> ensureTopicExists(safeTopic));
+    }
+
+    private void ensureTopicExists(String safeTopic) {
+        if (ensuredTopics.contains(safeTopic)) {
+            return;
+        }
+        DefaultMQProducer p = this.producer;
+        if (p == null) {
+            return;
+        }
+        long now = System.currentTimeMillis();
+        boolean[] shouldAttempt = {false};
+        lastCreateAttemptMs.compute(safeTopic, (k, prev) -> {
+            if (prev == null || (now - prev) >= CREATE_RETRY_INTERVAL_MS) {
+                shouldAttempt[0] = true;
+                return now;
+            }
+            return prev;
+        });
+        if (!shouldAttempt[0]) {
+            return;
+        }
+        try {
+            p.createTopic(TopicValidator.AUTO_CREATE_TOPIC_KEY_TOPIC, safeTopic, DEFAULT_TOPIC_QUEUES, Map.of());
+            ensuredTopics.add(safeTopic);
+            log.info("Ensured RocketMQ topic '{}' exists ({} queues)", safeTopic, DEFAULT_TOPIC_QUEUES);
+        } catch (Exception e) {
+            logThrottledWarn("create:" + safeTopic,
+                    "Unable to auto-create RocketMQ topic '{}' (is rocketmq-broker registered with NameServer?): {}",
+                    safeTopic, e.getMessage());
+        }
+    }
+
+    private void logThrottledWarn(String bucketKey, String format, Object... args) {
+        long now = System.currentTimeMillis();
+        boolean[] shouldLog = {false};
+        lastWarnLogMs.compute(bucketKey, (k, prev) -> {
+            if (prev == null || (now - prev) >= WARN_LOG_INTERVAL_MS) {
+                shouldLog[0] = true;
+                return now;
+            }
+            return prev;
+        });
+        if (shouldLog[0]) {
+            log.warn(format, args);
         }
     }
 
@@ -213,6 +288,7 @@ public class SparkleMqService {
         }
 
         try {
+            ensureTopicExists(safeTopic);
             DefaultMQPushConsumer consumer = new DefaultMQPushConsumer(safeGroup);
             consumer.setNamesrvAddr(properties.getNamesrvAddr());
             consumer.setConsumeFromWhere(ConsumeFromWhere.CONSUME_FROM_LAST_OFFSET);
