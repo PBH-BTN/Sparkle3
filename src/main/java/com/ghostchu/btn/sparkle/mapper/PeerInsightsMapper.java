@@ -50,16 +50,7 @@ public interface PeerInsightsMapper {
     List<PeerVersionSnapshotRow> selectBanVersionSnapshots();
 
     @Select("""
-            WITH top_torrents AS (
-                SELECT torrent_id, MAX(peer_count) AS max_peers
-                FROM public.swarm_hot_torrent_snapshot
-                WHERE NOT EXISTS (SELECT 1 FROM torrent t WHERE t.id = swarm_hot_torrent_snapshot.torrent_id AND t.private_torrent IS TRUE)
-                  AND captured_at >= NOW() - (#{days}::integer * INTERVAL '1 day')
-                GROUP BY torrent_id
-                ORDER BY max_peers DESC, torrent_id ASC
-                LIMIT 50
-            ),
-            bucketed AS (
+            WITH bucketed AS (
                 SELECT time_bucket(
                            (#{bucketHours}::integer * INTERVAL '1 hour'),
                            s.captured_at
@@ -67,13 +58,27 @@ public interface PeerInsightsMapper {
                        s.torrent_id,
                        MAX(s.peer_count) AS peer_count
                 FROM public.swarm_hot_torrent_snapshot s
-                INNER JOIN top_torrents t ON t.torrent_id = s.torrent_id
-                WHERE s.captured_at >= NOW() - (#{days}::integer * INTERVAL '1 day')
+                WHERE NOT EXISTS (
+                          SELECT 1 FROM torrent t
+                          WHERE t.id = s.torrent_id AND t.private_torrent IS TRUE
+                      )
+                  AND s.captured_at >= NOW() - (#{days}::integer * INTERVAL '1 day')
                 GROUP BY bucket, s.torrent_id
+            ),
+            ranked AS (
+                SELECT bucket,
+                       torrent_id,
+                       peer_count,
+                       ROW_NUMBER() OVER (
+                           PARTITION BY bucket
+                           ORDER BY peer_count DESC, torrent_id ASC
+                       ) AS bucket_rank
+                FROM bucketed
             )
             SELECT bucket, torrent_id, peer_count
-            FROM bucketed
-            ORDER BY bucket, torrent_id
+            FROM ranked
+            WHERE bucket_rank <= 50
+            ORDER BY bucket, bucket_rank
             """)
     List<TorrentPointRow> selectTorrentPoints(
             @Param("days") int days,

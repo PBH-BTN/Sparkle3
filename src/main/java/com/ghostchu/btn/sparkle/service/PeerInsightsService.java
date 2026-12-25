@@ -23,7 +23,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
-import java.util.TreeSet;
+import java.util.TreeMap;
 
 @Service
 @RequiredArgsConstructor
@@ -188,14 +188,27 @@ public class PeerInsightsService {
             List<PeerVersionCount> versions,
             List<TorrentPoint> points
     ) {
-        Map<Long, Map<OffsetDateTime, Long>> byTorrent = new LinkedHashMap<>();
-        TreeSet<OffsetDateTime> categories = new TreeSet<>();
+        Map<OffsetDateTime, Map<Long, Long>> byBucket = new TreeMap<>();
         for (TorrentPoint point : points) {
-            categories.add(point.bucket());
-            byTorrent.computeIfAbsent(point.torrentId(), ignored -> new LinkedHashMap<>())
-                    .put(point.bucket(), point.peerCount());
+            byBucket.computeIfAbsent(point.bucket(), ignored -> new LinkedHashMap<>())
+                    .merge(point.torrentId(), point.peerCount(), Math::max);
         }
-        List<OffsetDateTime> orderedCategories = new ArrayList<>(categories);
+        List<OffsetDateTime> orderedCategories = new ArrayList<>(byBucket.keySet());
+        Map<Long, Map<OffsetDateTime, Long>> byTorrent = new LinkedHashMap<>();
+        for (Map.Entry<OffsetDateTime, Map<Long, Long>> bucketEntry : byBucket.entrySet()) {
+            OffsetDateTime bucket = bucketEntry.getKey();
+            bucketEntry.getValue().entrySet().stream()
+                    .sorted((first, second) -> {
+                        int compare = Long.compare(second.getValue(), first.getValue());
+                        return compare != 0
+                                ? compare
+                                : Long.compare(first.getKey(), second.getKey());
+                    })
+                    .limit(TOP_TORRENTS)
+                    .forEach(entry -> byTorrent
+                            .computeIfAbsent(entry.getKey(), ignored -> new LinkedHashMap<>())
+                            .put(bucket, entry.getValue()));
+        }
         Map<Long, Long> torrentMax = new LinkedHashMap<>();
         byTorrent.forEach((torrentId, values) -> torrentMax.put(
                 torrentId,
@@ -211,7 +224,6 @@ public class PeerInsightsService {
                             ? compare
                             : Long.compare(first.getKey(), second.getKey());
                 })
-                .limit(TOP_TORRENTS)
                 .map(entry -> new PeerTorrentSeries(
                         Long.toString(entry.getKey()),
                         orderedCategories.stream()

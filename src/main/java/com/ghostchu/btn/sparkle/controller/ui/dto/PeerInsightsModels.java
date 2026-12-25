@@ -33,7 +33,7 @@ public final class PeerInsightsModels {
             List<PeerVersionCount> ipVersions,
             @Schema(description = "Categories.")
             List<String> categories,
-            @Schema(description = "Series.")
+            @Schema(description = "Per-torrent peer count series covering up to the top 50 hot torrents in each time bucket.")
             List<PeerTorrentSeries> series,
             @Schema(description = "Generated At as an ISO 8601 date-time.")
             OffsetDateTime generatedAt
