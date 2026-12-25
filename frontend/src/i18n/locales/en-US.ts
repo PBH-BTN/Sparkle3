@@ -217,6 +217,7 @@ export default {
     save: 'Save',
     edit: 'Edit',
     delete: 'Delete',
+    refresh: 'Refresh',
     retry: 'Retry',
     back: 'Back',
     home: 'Home',

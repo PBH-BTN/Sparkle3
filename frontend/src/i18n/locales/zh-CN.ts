@@ -216,6 +216,7 @@ export default {
     save: '保存',
     edit: '编辑',
     delete: '删除',
+    refresh: '刷新',
     retry: '重试',
     back: '返回',
     home: '首页',
