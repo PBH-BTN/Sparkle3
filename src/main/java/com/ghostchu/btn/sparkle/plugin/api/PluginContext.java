@@ -9,6 +9,7 @@ import com.ghostchu.btn.sparkle.service.tasks.TaskStatusService;
 import org.jetbrains.annotations.Nullable;
 import org.slf4j.Logger;
 import org.springframework.context.ApplicationContext;
+import org.springframework.context.ConfigurableApplicationContext;
 import org.springframework.data.redis.core.RedisTemplate;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
@@ -33,7 +34,23 @@ public interface PluginContext {
 
     ClassLoader getPluginClassLoader();
 
+    /**
+     * Returns the plugin's own child {@link ApplicationContext} when initialized (which delegates
+     * to Sparkle3's root context as its parent), or Sparkle3's root {@link ApplicationContext}
+     * before the child context is active.
+     */
     ApplicationContext getApplicationContext();
+
+    /**
+     * Returns the plugin's isolated Spring child {@link ConfigurableApplicationContext}, if created.
+     */
+    @Nullable
+    ConfigurableApplicationContext getPluginApplicationContext();
+
+    /**
+     * Returns Sparkle3 host's root {@link ApplicationContext}.
+     */
+    ApplicationContext getParentApplicationContext();
 
     <T> T getBean(Class<T> type);
 

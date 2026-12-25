@@ -11,9 +11,13 @@ public interface SparklePlugin {
     }
 
     /**
-     * Called to activate the plugin, run database migrations, and register providers/listeners/menus.
+     * Called after the plugin's Spring child {@code ApplicationContext} is refreshed and
+     * discovered extension beans are registered. Plugins can override this method for
+     * additional startup wiring (such as registering admin menu items) or rely purely on
+     * Spring annotations ({@code @Service}, {@code @Component}, {@code @Autowired}, {@code @PostConstruct}).
      */
-    void onEnable(PluginContext context) throws Exception;
+    default void onEnable(PluginContext context) throws Exception {
+    }
 
     /**
      * Called when Sparkle3 shuts down or unloads the plugin.

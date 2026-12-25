@@ -20,9 +20,26 @@ public record PluginDescriptor(
         @Nullable String minSparkleVersion,
         @Nullable String tablePrefix,
         @Nullable List<String> flywayLocations,
-        @Nullable String uiEntry
+        @Nullable String uiEntry,
+        @Nullable List<String> scanPackages
 ) {
     private static final Pattern ID_PATTERN = Pattern.compile("^[a-z0-9][a-z0-9-]{1,62}[a-z0-9]$");
+
+    public PluginDescriptor(
+            String id,
+            String name,
+            String version,
+            @Nullable String description,
+            @Nullable String author,
+            String mainClass,
+            @Nullable String minSparkleVersion,
+            @Nullable String tablePrefix,
+            @Nullable List<String> flywayLocations,
+            @Nullable String uiEntry
+    ) {
+        this(id, name, version, description, author, mainClass, minSparkleVersion,
+                tablePrefix, flywayLocations, uiEntry, null);
+    }
 
     public void validate() {
         if (id == null || !ID_PATTERN.matcher(id).matches()) {
@@ -43,6 +60,17 @@ public record PluginDescriptor(
 
     public List<String> resolvedFlywayLocations() {
         return flywayLocations == null ? List.of() : List.copyOf(flywayLocations);
+    }
+
+    public List<String> resolvedScanPackages() {
+        if (scanPackages == null || scanPackages.isEmpty()) {
+            return List.of();
+        }
+        return scanPackages.stream()
+                .filter(p -> p != null && !p.isBlank())
+                .map(String::trim)
+                .distinct()
+                .toList();
     }
 
     public String resolvedUiEntry() {

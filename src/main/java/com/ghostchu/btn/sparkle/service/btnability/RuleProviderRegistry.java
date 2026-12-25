@@ -92,19 +92,25 @@ public class RuleProviderRegistry {
     public void registerDenyList(String pluginId, IPDenyListRuleProvider provider) {
         Objects.requireNonNull(pluginId, "pluginId");
         Objects.requireNonNull(provider, "provider");
-        dynamicDenyProviders.add(new RegisteredProvider<>(pluginId, provider));
+        if (dynamicDenyProviders.stream().noneMatch(e -> pluginId.equals(e.pluginId()) && e.provider() == provider)) {
+            dynamicDenyProviders.add(new RegisteredProvider<>(pluginId, provider));
+        }
     }
 
     public void registerAllowList(String pluginId, IPAllowListRuleProvider provider) {
         Objects.requireNonNull(pluginId, "pluginId");
         Objects.requireNonNull(provider, "provider");
-        dynamicAllowProviders.add(new RegisteredProvider<>(pluginId, provider));
+        if (dynamicAllowProviders.stream().noneMatch(e -> pluginId.equals(e.pluginId()) && e.provider() == provider)) {
+            dynamicAllowProviders.add(new RegisteredProvider<>(pluginId, provider));
+        }
     }
 
     public void registerPermissiveList(String pluginId, IPPermissiveListRuleProvider provider) {
         Objects.requireNonNull(pluginId, "pluginId");
         Objects.requireNonNull(provider, "provider");
-        dynamicPermissiveProviders.add(new RegisteredProvider<>(pluginId, provider));
+        if (dynamicPermissiveProviders.stream().noneMatch(e -> pluginId.equals(e.pluginId()) && e.provider() == provider)) {
+            dynamicPermissiveProviders.add(new RegisteredProvider<>(pluginId, provider));
+        }
     }
 
     public void unregisterPlugin(String pluginId) {

@@ -3,11 +3,14 @@ package com.ghostchu.btn.sparkle.plugin;
 import com.baomidou.mybatisplus.core.conditions.Wrapper;
 import com.ghostchu.btn.sparkle.controller.admin.AdminPluginController;
 import com.ghostchu.btn.sparkle.entity.SwarmTracker;
+import com.ghostchu.btn.sparkle.plugin.api.PluginAdminHttpHandler;
 import com.ghostchu.btn.sparkle.plugin.api.PluginContext;
+import com.ghostchu.btn.sparkle.plugin.api.PluginDescriptor;
 import com.ghostchu.btn.sparkle.plugin.api.PluginHttpResponse;
 import com.ghostchu.btn.sparkle.plugin.api.PluginMenuItem;
 import com.ghostchu.btn.sparkle.plugin.api.ReadOnlyIpTagProvider;
 import com.ghostchu.btn.sparkle.plugin.api.SparklePlugin;
+import com.ghostchu.btn.sparkle.plugin.api.SwarmIngestionListener;
 import com.ghostchu.btn.sparkle.plugin.runtime.ManagedPlugin;
 import com.ghostchu.btn.sparkle.plugin.runtime.PluginFlywayRunner;
 import com.ghostchu.btn.sparkle.plugin.runtime.PluginManager;
@@ -27,10 +30,18 @@ import com.ghostchu.btn.sparkle.service.btnability.RuleProviderRegistry;
 import com.ghostchu.btn.sparkle.service.btnability.RuleSnapshotCache;
 import com.ghostchu.btn.sparkle.service.tasks.TaskStatusService;
 import com.ghostchu.btn.sparkle.mapper.IpTagMapper;
+import jakarta.annotation.PostConstruct;
+import jakarta.annotation.PreDestroy;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.ApplicationContext;
 import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.context.annotation.AnnotationConfigApplicationContext;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Configuration;
+import org.springframework.core.env.MapPropertySource;
 import org.springframework.mock.env.MockEnvironment;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.test.util.ReflectionTestUtils;
@@ -307,6 +318,198 @@ class PluginSystemTest {
                 .isEqualTo("flyway_schema_history_plugin_qbt_badpeers_detector");
         String longId = "a".repeat(80);
         assertThat(PluginFlywayRunner.historyTableName(longId).length()).isLessThanOrEqualTo(63);
+    }
+
+    public static class HostDemoService {
+        public String describe() {
+            return "sparkle3-host-bean";
+        }
+    }
+
+    public static class PluginHelperService {
+        private final HostDemoService hostService;
+        private final PluginDescriptor descriptor;
+
+        public PluginHelperService(HostDemoService hostService, PluginDescriptor descriptor) {
+            this.hostService = hostService;
+            this.descriptor = descriptor;
+        }
+
+        public String summary() {
+            return descriptor.id() + "@" + hostService.describe();
+        }
+    }
+
+    @Configuration
+    public static class SpringAutowiredPlugin implements SparklePlugin {
+        static final AtomicBoolean POST_CONSTRUCT_CALLED = new AtomicBoolean(false);
+        static final AtomicBoolean PRE_DESTROY_CALLED = new AtomicBoolean(false);
+        static volatile String OBSERVED_SUMMARY = null;
+        static volatile String OBSERVED_VALUE = null;
+
+        @Autowired
+        private HostDemoService hostService;
+
+        @Autowired
+        private PluginContext pluginContext;
+
+        @Autowired
+        private PluginDescriptor descriptor;
+
+        @Value("${sparkle.test.plugin-banner:missing}")
+        private String banner;
+
+        @Bean
+        public PluginHelperService pluginHelperService(HostDemoService hostService, PluginDescriptor descriptor) {
+            return new PluginHelperService(hostService, descriptor);
+        }
+
+        @Bean
+        public IPDenyListRuleProvider autoDenyProvider() {
+            return new IPDenyListRuleProvider() {
+                @Override
+                public String getVersion() {
+                    return "v-spring-1";
+                }
+
+                @Override
+                public String getContent() {
+                    return "198.51.100.77";
+                }
+            };
+        }
+
+        @Bean
+        public ReadOnlyIpTagProvider autoTagProvider() {
+            return new ReadOnlyIpTagProvider() {
+                @Override
+                public boolean isEnabled() {
+                    return true;
+                }
+
+                @Override
+                public TagDefinition getDefinition() {
+                    return new TagDefinition(
+                            "spring-plugin:auto",
+                            "SpringAuto",
+                            "AutoBean",
+                            "#165DFF",
+                            null,
+                            1L,
+                            OffsetDateTime.now(ZoneOffset.UTC)
+                    );
+                }
+
+                @Override
+                public Map<String, List<ResolvedTag>> lookup(Collection<String> addresses) {
+                    return Map.of();
+                }
+            };
+        }
+
+        @Bean
+        public SwarmIngestionListener autoSwarmListener() {
+            return (appId, userId, rows) -> {
+            };
+        }
+
+        @Bean
+        public PluginAdminHttpHandler autoHttpHandler(PluginHelperService helper) {
+            return req -> PluginHttpResponse.okJson("{\"summary\":\"" + helper.summary() + "\"}");
+        }
+
+        @PostConstruct
+        void init() {
+            POST_CONSTRUCT_CALLED.set(true);
+        }
+
+        @PreDestroy
+        void destroy() {
+            PRE_DESTROY_CALLED.set(true);
+        }
+
+        @Override
+        public void onEnable(PluginContext context) {
+            PluginHelperService helper = pluginContext.getBean(PluginHelperService.class);
+            OBSERVED_SUMMARY = helper.summary() + ":" + hostService.describe() + ":" + descriptor.id();
+            OBSERVED_VALUE = banner;
+        }
+    }
+
+    @Test
+    void supportsSpringChildApplicationContextAutowiredHostAndPluginBeans(@TempDir Path tempDir) throws Exception {
+        SpringAutowiredPlugin.POST_CONSTRUCT_CALLED.set(false);
+        SpringAutowiredPlugin.PRE_DESTROY_CALLED.set(false);
+        SpringAutowiredPlugin.OBSERVED_SUMMARY = null;
+        SpringAutowiredPlugin.OBSERVED_VALUE = null;
+
+        Path jarPath = tempDir.resolve("spring-autowired-plugin.jar");
+        createPluginJar(jarPath, "spring-autowired-plugin", SpringAutowiredPlugin.class);
+
+        AnnotationConfigApplicationContext parentCtx = new AnnotationConfigApplicationContext();
+        parentCtx.getEnvironment().getPropertySources().addFirst(
+                new MapPropertySource("test-props", Map.of("sparkle.test.plugin-banner", "hello-spring-plugin"))
+        );
+        parentCtx.registerBean(HostDemoService.class);
+        parentCtx.refresh();
+
+        try {
+            PluginProperties props = new PluginProperties();
+            props.setEnabled(true);
+            props.setDirectory(tempDir.toString());
+
+            RuleProviderRegistry ruleRegistry = new RuleProviderRegistry(List.of(), List.of(), List.of());
+            ReadOnlyIpTagRegistry tagRegistry = new ReadOnlyIpTagRegistry(List.of());
+            TaskStatusService taskStatusService = new TaskStatusService(new MockEnvironment());
+            SwarmIngestionEventBus swarmBus = new SwarmIngestionEventBus(taskStatusService);
+
+            PluginManager manager = new PluginManager(
+                    props,
+                    parentCtx,
+                    null, null, null, null, null,
+                    taskStatusService,
+                    null,
+                    null,
+                    ruleRegistry,
+                    tagRegistry,
+                    swarmBus
+            );
+
+            manager.loadAllPlugins();
+
+            ManagedPlugin loaded = manager.getPlugin("spring-autowired-plugin").orElseThrow();
+            assertThat(loaded.getState()).isEqualTo(PluginState.ENABLED);
+            assertThat(loaded.getPluginApplicationContext()).isNotNull();
+            assertThat(loaded.getPluginApplicationContext().isActive()).isTrue();
+            assertThat(SpringAutowiredPlugin.POST_CONSTRUCT_CALLED.get()).isTrue();
+            assertThat(SpringAutowiredPlugin.OBSERVED_SUMMARY)
+                    .isEqualTo("spring-autowired-plugin@sparkle3-host-bean:sparkle3-host-bean:spring-autowired-plugin");
+            assertThat(SpringAutowiredPlugin.OBSERVED_VALUE).isEqualTo("hello-spring-plugin");
+
+            // Auto-discovered Spring beans should be registered without manual context.register*() calls
+            assertThat(ruleRegistry.denyListProviders()).hasSize(1);
+            assertThat(ruleRegistry.denyListProviders().getFirst().getContent()).contains("198.51.100.77");
+            assertThat(tagRegistry.listProviders()).hasSize(1);
+            assertThat(tagRegistry.listProviders().getFirst().categoryName()).isEqualTo("SpringAuto");
+            assertThat(swarmBus.hasListeners()).isTrue();
+
+            AdminPluginController controller = new AdminPluginController(manager);
+            MockHttpServletRequest req = new MockHttpServletRequest("GET", "/api/admin/plugins/spring-autowired-plugin/api/info");
+            req.setAttribute(AdminAccessInterceptor.ADMINISTRATOR, Boolean.TRUE);
+            var resp = controller.proxyGet("spring-autowired-plugin", req, null);
+            assertThat(resp.getStatusCode().value()).isEqualTo(200);
+            assertThat(new String(resp.getBody(), StandardCharsets.UTF_8))
+                    .isEqualTo("{\"summary\":\"spring-autowired-plugin@sparkle3-host-bean\"}");
+
+            manager.shutdownAll();
+            assertThat(SpringAutowiredPlugin.PRE_DESTROY_CALLED.get()).isTrue();
+            assertThat(loaded.getPluginApplicationContext()).isNull();
+            assertThat(ruleRegistry.denyListProviders()).isEmpty();
+            assertThat(tagRegistry.listProviders()).isEmpty();
+            assertThat(swarmBus.hasListeners()).isFalse();
+        } finally {
+            parentCtx.close();
+        }
     }
 
     private static void createPluginJar(Path jarPath, String pluginId, Class<?> mainClass) throws IOException {

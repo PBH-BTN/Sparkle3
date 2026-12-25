@@ -152,7 +152,9 @@ public class SwarmIngestionEventBus {
     public void register(String pluginId, SwarmIngestionListener listener) {
         Objects.requireNonNull(pluginId, "pluginId");
         Objects.requireNonNull(listener, "listener");
-        listeners.add(new RegisteredListener(pluginId, listener));
+        if (listeners.stream().noneMatch(e -> pluginId.equals(e.pluginId()) && e.listener() == listener)) {
+            listeners.add(new RegisteredListener(pluginId, listener));
+        }
     }
 
     public void unregisterPlugin(String pluginId) {

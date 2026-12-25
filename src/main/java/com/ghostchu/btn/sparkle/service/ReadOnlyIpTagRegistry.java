@@ -48,7 +48,9 @@ public class ReadOnlyIpTagRegistry {
     public void register(String pluginId, ReadOnlyIpTagProvider provider) {
         Objects.requireNonNull(pluginId, "pluginId");
         Objects.requireNonNull(provider, "provider");
-        dynamicProviders.add(new RegisteredProvider(pluginId, provider));
+        if (dynamicProviders.stream().noneMatch(e -> pluginId.equals(e.pluginId()) && e.provider() == provider)) {
+            dynamicProviders.add(new RegisteredProvider(pluginId, provider));
+        }
     }
 
     public void unregisterPlugin(String pluginId) {

@@ -2,10 +2,16 @@ package com.ghostchu.btn.sparkle.plugin.runtime;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.ghostchu.btn.sparkle.mq.SparkleMqService;
+import com.ghostchu.btn.sparkle.plugin.api.PluginAdminHttpHandler;
 import com.ghostchu.btn.sparkle.plugin.api.PluginDescriptor;
+import com.ghostchu.btn.sparkle.plugin.api.ReadOnlyIpTagProvider;
 import com.ghostchu.btn.sparkle.plugin.api.SparklePlugin;
+import com.ghostchu.btn.sparkle.plugin.api.SwarmIngestionListener;
 import com.ghostchu.btn.sparkle.service.ReadOnlyIpTagRegistry;
 import com.ghostchu.btn.sparkle.service.SwarmIngestionEventBus;
+import com.ghostchu.btn.sparkle.service.btnability.IPAllowListRuleProvider;
+import com.ghostchu.btn.sparkle.service.btnability.IPDenyListRuleProvider;
+import com.ghostchu.btn.sparkle.service.btnability.IPPermissiveListRuleProvider;
 import com.ghostchu.btn.sparkle.service.btnability.RuleProviderRegistry;
 import com.ghostchu.btn.sparkle.service.btnability.RuleSnapshotCache;
 import com.ghostchu.btn.sparkle.service.tasks.TaskDefinition;
@@ -18,14 +24,24 @@ import lombok.extern.slf4j.Slf4j;
 import org.jetbrains.annotations.Nullable;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
+import org.springframework.beans.factory.config.ConfigurableListableBeanFactory;
 import org.springframework.boot.context.event.ApplicationReadyEvent;
 import org.springframework.context.ApplicationContext;
+import org.springframework.context.ConfigurableApplicationContext;
+import org.springframework.context.annotation.AnnotationConfigApplicationContext;
+import org.springframework.context.annotation.Configuration;
 import org.springframework.context.event.EventListener;
+import org.springframework.core.io.support.PathMatchingResourcePatternResolver;
 import org.springframework.data.redis.core.RedisTemplate;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.scheduling.TaskScheduler;
+import org.springframework.scheduling.annotation.EnableScheduling;
 import org.springframework.scheduling.concurrent.SimpleAsyncTaskScheduler;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.annotation.EnableTransactionManagement;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import javax.sql.DataSource;
 import java.io.IOException;
@@ -254,6 +270,7 @@ public class PluginManager {
         loadOrder.add(descriptor.id());
 
         PluginClassLoader classLoader = null;
+        AnnotationConfigApplicationContext pluginSpringContext = null;
         try {
             URL jarUrl = normalizedJar.toUri().toURL();
             classLoader = new PluginClassLoader(descriptor.id(), jarUrl, getClass().getClassLoader());
@@ -266,8 +283,6 @@ public class PluginManager {
                         "Main class " + descriptor.mainClass() + " does not implement SparklePlugin"
                 );
             }
-            SparklePlugin pluginInstance = (SparklePlugin) rawMain.getDeclaredConstructor().newInstance();
-            managed.setInstance(pluginInstance);
 
             Path pluginsDir = properties.resolvedDirectory();
             Path pluginDataDir = pluginsDir.resolve(descriptor.id()).normalize();
@@ -299,23 +314,50 @@ public class PluginManager {
             ClassLoader prevCl = Thread.currentThread().getContextClassLoader();
             Thread.currentThread().setContextClassLoader(classLoader);
             try {
-                pluginInstance.onLoad(context);
+                // Run declarative Flyway migrations before refreshing the plugin's Spring context so
+                // plugin @Service/@PostConstruct beans can immediately query their tables.
                 if (!descriptor.resolvedFlywayLocations().isEmpty() && dataSource != null) {
                     context.migrateDatabase(descriptor.resolvedFlywayLocations().toArray(String[]::new));
                 }
+
+                pluginSpringContext = createPluginSpringContext(descriptor, classLoader, rawMain, context);
+                managed.setPluginApplicationContext(pluginSpringContext);
+                context.setPluginApplicationContext(pluginSpringContext);
+
+                SparklePlugin pluginInstance = (SparklePlugin) pluginSpringContext.getBean(rawMain);
+                managed.setInstance(pluginInstance);
+
+                autoRegisterPluginBeans(descriptor.id(), pluginSpringContext, context, managed);
+
+                pluginInstance.onLoad(context);
                 pluginInstance.onEnable(context);
             } finally {
                 Thread.currentThread().setContextClassLoader(prevCl);
             }
 
             managed.setState(PluginState.ENABLED);
-            log.info("Enabled plugin '{}' ({} v{})", descriptor.id(), descriptor.name(), descriptor.version());
+            log.info("Enabled plugin '{}' ({} v{}) with Spring child context ({} local bean(s))",
+                    descriptor.id(), descriptor.name(), descriptor.version(),
+                    pluginSpringContext.getBeanDefinitionCount());
             return managed;
         } catch (Throwable t) {
             log.error("Failed to load plugin '{}' from {}", descriptor.id(), normalizedJar, t);
             managed.setState(PluginState.FAILED);
             managed.setErrorMessage(t.getClass().getSimpleName() + ": " + t.getMessage());
+            if (pluginSpringContext != null) {
+                try {
+                    pluginSpringContext.close();
+                } catch (Throwable closeErr) {
+                    log.debug("Error closing failed plugin Spring context '{}': {}", descriptor.id(), closeErr.getMessage());
+                }
+                managed.setPluginApplicationContext(null);
+            }
             cleanupPluginRegistrations(descriptor.id());
+            DefaultPluginMqClient mqClient = managed.getMqClient();
+            if (mqClient != null) {
+                mqClient.closeAllSubscriptions();
+                managed.setMqClient(null);
+            }
             if (classLoader != null) {
                 try {
                     classLoader.close();
@@ -325,6 +367,134 @@ public class PluginManager {
             }
             return managed;
         }
+    }
+
+    private AnnotationConfigApplicationContext createPluginSpringContext(
+            PluginDescriptor descriptor,
+            PluginClassLoader classLoader,
+            Class<?> rawMain,
+            DefaultPluginContext context
+    ) {
+        AnnotationConfigApplicationContext pluginCtx = new AnnotationConfigApplicationContext();
+        pluginCtx.setId("sparkle-plugin-" + descriptor.id());
+        pluginCtx.setDisplayName("Sparkle3 Plugin Context [" + descriptor.id() + "]");
+        pluginCtx.setClassLoader(classLoader);
+        pluginCtx.setResourceLoader(new PathMatchingResourcePatternResolver(classLoader));
+
+        ConfigurableApplicationContext parentCtx = null;
+        if (applicationContext instanceof ConfigurableApplicationContext configurable
+                && configurable.getBeanFactory() != null) {
+            parentCtx = configurable;
+            pluginCtx.setParent(parentCtx);
+        }
+
+        ConfigurableListableBeanFactory bf = pluginCtx.getBeanFactory();
+        bf.registerSingleton("pluginContext", context);
+        bf.registerSingleton("pluginDescriptor", descriptor);
+        if (context.getMqClient() != null) {
+            bf.registerSingleton("pluginMqClient", context.getMqClient());
+        }
+
+        registerFallbackSingleton(bf, parentCtx, "dataSource", DataSource.class, dataSource, false);
+        registerFallbackSingleton(bf, parentCtx, "transactionManager", PlatformTransactionManager.class, transactionManager, false);
+        registerFallbackSingleton(bf, parentCtx, "jdbcTemplate", JdbcTemplate.class, context.getJdbcTemplate(), false);
+        registerFallbackSingleton(bf, parentCtx, "namedParameterJdbcTemplate", NamedParameterJdbcTemplate.class, context.getNamedParameterJdbcTemplate(), false);
+        registerFallbackSingleton(bf, parentCtx, "transactionTemplate", TransactionTemplate.class, context.getTransactionTemplate(), false);
+        registerFallbackSingleton(bf, parentCtx, "stringStringRedisTemplate", RedisTemplate.class, stringRedisTemplate, true);
+        registerFallbackSingleton(bf, parentCtx, "stringObjectRedisTemplate", RedisTemplate.class, objectRedisTemplate, true);
+        registerFallbackSingleton(bf, parentCtx, "stringLongRedisTemplate", RedisTemplate.class, longRedisTemplate, true);
+        registerFallbackSingleton(bf, parentCtx, "taskStatusService", TaskStatusService.class, taskStatusService, false);
+        registerFallbackSingleton(bf, parentCtx, "taskScheduler", TaskScheduler.class, taskScheduler, false);
+        registerFallbackSingleton(bf, parentCtx, "ruleSnapshotCache", RuleSnapshotCache.class, ruleSnapshotCache, false);
+
+        if (hasTransactionManager(parentCtx)) {
+            pluginCtx.register(PluginTransactionManagementConfiguration.class);
+        }
+        if (taskScheduler != null) {
+            pluginCtx.register(PluginSchedulingConfiguration.class);
+        }
+
+        pluginCtx.register(rawMain);
+        List<String> scanPackages = descriptor.resolvedScanPackages();
+        if (!scanPackages.isEmpty()) {
+            pluginCtx.scan(scanPackages.toArray(String[]::new));
+        }
+
+        pluginCtx.refresh();
+        return pluginCtx;
+    }
+
+    private boolean hasTransactionManager(@Nullable ConfigurableApplicationContext parentCtx) {
+        if (transactionManager != null) {
+            return true;
+        }
+        return parentCtx != null
+                && parentCtx.getBeanNamesForType(PlatformTransactionManager.class, true, false).length > 0;
+    }
+
+    private static void registerFallbackSingleton(
+            ConfigurableListableBeanFactory bf,
+            @Nullable ConfigurableApplicationContext parentCtx,
+            String beanName,
+            Class<?> type,
+            @Nullable Object instance,
+            boolean checkNameOnly
+    ) {
+        if (instance == null) {
+            return;
+        }
+        if (parentCtx != null) {
+            if (parentCtx.containsBean(beanName)) {
+                return;
+            }
+            if (!checkNameOnly && parentCtx.getBeanNamesForType(type, true, false).length > 0) {
+                return;
+            }
+        }
+        bf.registerSingleton(beanName, instance);
+    }
+
+    private void autoRegisterPluginBeans(
+            String pluginId,
+            AnnotationConfigApplicationContext pluginCtx,
+            DefaultPluginContext context,
+            ManagedPlugin managed
+    ) {
+        pluginCtx.getBeansOfType(IPDenyListRuleProvider.class, false, false)
+                .values()
+                .forEach(context::registerDenyListProvider);
+        pluginCtx.getBeansOfType(IPAllowListRuleProvider.class, false, false)
+                .values()
+                .forEach(context::registerAllowListProvider);
+        pluginCtx.getBeansOfType(IPPermissiveListRuleProvider.class, false, false)
+                .values()
+                .forEach(context::registerPermissiveListProvider);
+        pluginCtx.getBeansOfType(ReadOnlyIpTagProvider.class, false, false)
+                .values()
+                .forEach(context::registerReadOnlyIpTagProvider);
+        pluginCtx.getBeansOfType(SwarmIngestionListener.class, false, false)
+                .values()
+                .forEach(context::registerSwarmIngestionListener);
+
+        Map<String, PluginAdminHttpHandler> handlers =
+                pluginCtx.getBeansOfType(PluginAdminHttpHandler.class, false, false);
+        if (!handlers.isEmpty() && managed.getHttpHandler() == null) {
+            if (handlers.size() > 1) {
+                log.warn("Plugin '{}' defines {} PluginAdminHttpHandler beans; using the first bean '{}'",
+                        pluginId, handlers.size(), handlers.keySet().iterator().next());
+            }
+            context.registerAdminHttpHandler(handlers.values().iterator().next());
+        }
+    }
+
+    @Configuration(proxyBeanMethods = false)
+    @EnableTransactionManagement
+    static class PluginTransactionManagementConfiguration {
+    }
+
+    @Configuration(proxyBeanMethods = false)
+    @EnableScheduling
+    static class PluginSchedulingConfiguration {
     }
 
     @PreDestroy
@@ -351,18 +521,29 @@ public class PluginManager {
         String id = managed.getDescriptor().id();
         SparklePlugin instance = managed.getInstance();
         PluginClassLoader cl = managed.getClassLoader();
-        if (instance != null && managed.getState() == PluginState.ENABLED) {
-            ClassLoader prevCl = Thread.currentThread().getContextClassLoader();
-            if (cl != null) {
-                Thread.currentThread().setContextClassLoader(cl);
+        ConfigurableApplicationContext pluginCtx = managed.getPluginApplicationContext();
+        ClassLoader prevCl = Thread.currentThread().getContextClassLoader();
+        if (cl != null) {
+            Thread.currentThread().setContextClassLoader(cl);
+        }
+        try {
+            if (instance != null && managed.getState() == PluginState.ENABLED) {
+                try {
+                    instance.onDisable();
+                } catch (Throwable t) {
+                    log.warn("Error while disabling plugin '{}': {}", id, t.getMessage(), t);
+                }
             }
-            try {
-                instance.onDisable();
-            } catch (Throwable t) {
-                log.warn("Error while disabling plugin '{}': {}", id, t.getMessage(), t);
-            } finally {
-                Thread.currentThread().setContextClassLoader(prevCl);
+            if (pluginCtx != null) {
+                try {
+                    pluginCtx.close();
+                } catch (Throwable t) {
+                    log.warn("Error while closing Spring context for plugin '{}': {}", id, t.getMessage(), t);
+                }
+                managed.setPluginApplicationContext(null);
             }
+        } finally {
+            Thread.currentThread().setContextClassLoader(prevCl);
         }
         cleanupPluginRegistrations(id);
         DefaultPluginMqClient mqClient = managed.getMqClient();

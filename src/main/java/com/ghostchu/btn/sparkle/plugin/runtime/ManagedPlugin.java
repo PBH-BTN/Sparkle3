@@ -5,6 +5,7 @@ import com.ghostchu.btn.sparkle.plugin.api.PluginDescriptor;
 import com.ghostchu.btn.sparkle.plugin.api.PluginMenuItem;
 import com.ghostchu.btn.sparkle.plugin.api.SparklePlugin;
 import org.jetbrains.annotations.Nullable;
+import org.springframework.context.ConfigurableApplicationContext;
 
 import java.nio.file.Path;
 import java.time.OffsetDateTime;
@@ -15,6 +16,7 @@ public class ManagedPlugin {
     private final Path jarPath;
     private final OffsetDateTime loadedAt;
     private volatile @Nullable PluginClassLoader classLoader;
+    private volatile @Nullable ConfigurableApplicationContext pluginApplicationContext;
     private volatile @Nullable SparklePlugin instance;
     private volatile PluginState state;
     private volatile @Nullable String errorMessage;
@@ -48,6 +50,14 @@ public class ManagedPlugin {
 
     public void setClassLoader(@Nullable PluginClassLoader classLoader) {
         this.classLoader = classLoader;
+    }
+
+    public @Nullable ConfigurableApplicationContext getPluginApplicationContext() {
+        return pluginApplicationContext;
+    }
+
+    public void setPluginApplicationContext(@Nullable ConfigurableApplicationContext pluginApplicationContext) {
+        this.pluginApplicationContext = pluginApplicationContext;
     }
 
     public @Nullable SparklePlugin getInstance() {

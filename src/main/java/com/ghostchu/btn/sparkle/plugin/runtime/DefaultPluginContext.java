@@ -21,6 +21,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.BeansException;
 import org.springframework.context.ApplicationContext;
+import org.springframework.context.ConfigurableApplicationContext;
 import org.springframework.data.redis.core.RedisTemplate;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
@@ -41,7 +42,8 @@ public class DefaultPluginContext implements PluginContext {
     private final Path dataDirectory;
     private final Path pluginsDirectory;
     private final ClassLoader pluginClassLoader;
-    private final ApplicationContext applicationContext;
+    private final ApplicationContext parentApplicationContext;
+    private volatile @Nullable ConfigurableApplicationContext pluginApplicationContext;
     private final DataSource dataSource;
     private final JdbcTemplate jdbcTemplate;
     private final NamedParameterJdbcTemplate namedParameterJdbcTemplate;
@@ -83,7 +85,7 @@ public class DefaultPluginContext implements PluginContext {
         this.dataDirectory = dataDirectory;
         this.pluginsDirectory = pluginsDirectory;
         this.pluginClassLoader = pluginClassLoader;
-        this.applicationContext = applicationContext;
+        this.parentApplicationContext = applicationContext;
         this.dataSource = dataSource;
         this.jdbcTemplate = dataSource == null ? null : new JdbcTemplate(dataSource);
         this.namedParameterJdbcTemplate = dataSource == null ? null : new NamedParameterJdbcTemplate(dataSource);
@@ -127,25 +129,47 @@ public class DefaultPluginContext implements PluginContext {
         return pluginClassLoader;
     }
 
+    public void setPluginApplicationContext(@Nullable ConfigurableApplicationContext pluginApplicationContext) {
+        this.pluginApplicationContext = pluginApplicationContext;
+    }
+
+    private ApplicationContext activeApplicationContext() {
+        ConfigurableApplicationContext child = this.pluginApplicationContext;
+        if (child != null && child.isActive()) {
+            return child;
+        }
+        return parentApplicationContext;
+    }
+
     @Override
     public ApplicationContext getApplicationContext() {
-        return applicationContext;
+        return activeApplicationContext();
+    }
+
+    @Override
+    public @Nullable ConfigurableApplicationContext getPluginApplicationContext() {
+        return pluginApplicationContext;
+    }
+
+    @Override
+    public ApplicationContext getParentApplicationContext() {
+        return parentApplicationContext;
     }
 
     @Override
     public <T> T getBean(Class<T> type) {
-        return applicationContext.getBean(type);
+        return activeApplicationContext().getBean(type);
     }
 
     @Override
     public <T> T getBean(String name, Class<T> type) {
-        return applicationContext.getBean(name, type);
+        return activeApplicationContext().getBean(name, type);
     }
 
     @Override
     public @Nullable <T> T getBeanOrNull(Class<T> type) {
         try {
-            return applicationContext.getBean(type);
+            return activeApplicationContext().getBean(type);
         } catch (BeansException ignored) {
             return null;
         }
