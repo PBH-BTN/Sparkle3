@@ -808,6 +808,15 @@ export default {
     messageContentRequired: 'Enter a message.',
     messageSent: 'Message sent. You can send {remaining} more messages today.',
     messageSendFailed: 'Unable to send the message.',
+    switchUser: 'Switch to this user',
+    switchUserConfirmTitle: 'Switch login identity',
+    switchUserConfirmContent: 'Switch your active session to {name} (UID {uid})? You can return to your administrator account at any time from the top banner.',
+    switchUserSuccess: 'Switched session to UID {uid}.',
+  },
+  impersonation: {
+    banner: 'Viewing as {name} (UID {uid}) — original administrator: {admin}',
+    switchBack: 'Switch back to original account',
+    switchedBack: 'Switched back to your administrator account.',
   },
   career: {"days":"Time on BTN","ban":"Total bans submitted","feature":"Total new features discovered","swarm":"Total peers synced","banRecent":"Bans submitted in 7 days","featureRecent":"New features in 7 days","swarmRecent":"Peers synced in 7 days","seeding":"Total seeding time","downloading":"Total download time","observation":"Observations by other BTN users","shareRatio":"Overall share ratio","shareRatioHint":"Reported upload ÷ reported download","upload":"Total reported upload","download":"Total reported download","uploadAck":"Total confirmed upload","downloadAck":"Total confirmed download","disclaimer":"These statistics are based on user reports and observations by other BTN users. They may be incomplete or inaccurate and are for reference only.","method":"Seven-day counts use UTC calendar days. Peers are deduplicated by session. Time is sampled from launch, summed per torrent, with gaps limited by the current reporting interval and jitter. Historical time cannot be recovered."},
   careerHelp: {

@@ -102,11 +102,23 @@ export interface NavigationItem {
   openInNewTab: boolean
 }
 
+export interface ImpersonationView {
+  active: boolean
+  originalUserId: string
+  originalNickname: string | null
+}
+
+export interface ImpersonationActionResponse {
+  active: boolean
+  targetUserId: string | null
+}
+
 export interface SessionResponse {
   authenticated: boolean
   user: SessionUser | null
   traffic: TrafficSummary | null
   navigation: NavigationItem[]
+  impersonation?: ImpersonationView | null
 }
 
 export type AnnouncementPlacement = 'GLOBAL_TOP' | 'HOME_HERO'
