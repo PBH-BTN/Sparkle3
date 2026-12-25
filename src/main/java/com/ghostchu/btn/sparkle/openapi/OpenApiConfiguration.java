@@ -43,6 +43,7 @@ public class OpenApiConfiguration {
     static final String FLARUM = "FlarumToken";
     static final String WEBHOOK = "MembershipWebhookToken";
     static final String PATREON_SIGNATURE = "PatreonWebhookSignature";
+    static final String AFDIAN_WEBHOOK_SECRET = "AfdianWebhookSecret";
     static final String UNSUBSCRIBE = "MailUnsubscribeToken";
     static final String ERROR_SCHEMA = "ApiError";
 
@@ -83,6 +84,8 @@ public class OpenApiConfiguration {
                 .addSecuritySchemes(WEBHOOK, headerKey("X-Sparkle-Token", "Webhook token configured for the selected provider."))
                 .addSecuritySchemes(PATREON_SIGNATURE, headerKey("X-Patreon-Signature",
                         "Patreon HMAC-MD5 signature for the unmodified JSON payload."))
+                .addSecuritySchemes(AFDIAN_WEBHOOK_SECRET, apiKey(SecurityScheme.In.QUERY, "secret",
+                        "Shared secret query parameter configured for the Afdian webhook."))
                 .addSecuritySchemes(UNSUBSCRIBE, headerKey("X-Unsubscribe-Token",
                         "Opaque token from the notification unsubscribe link."))
                 .addSchemas(ERROR_SCHEMA, new ObjectSchema().description("Sparkle error envelope.")

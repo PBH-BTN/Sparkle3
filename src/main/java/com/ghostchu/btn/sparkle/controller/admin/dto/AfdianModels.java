@@ -15,6 +15,10 @@ public final class AfdianModels {
             String accessToken,
             @Schema(description = "True removes the saved Afdian token.")
             Boolean clearToken,
+            @Schema(description = "Optional replacement webhook secret query parameter value, up to 512 characters after trimming without whitespace. Blank preserves the current secret unless clearWebhookSecret is true.")
+            String webhookSecret,
+            @Schema(description = "True removes the saved Afdian webhook secret.")
+            Boolean clearWebhookSecret,
             @Schema(description = "Afdian HTTP or HTTPS API base URL with no query or fragment.", requiredMode = Schema.RequiredMode.REQUIRED)
             String apiBaseUrl,
             @Schema(description = "Whether automatic Afdian order synchronization runs.")
@@ -79,6 +83,8 @@ public final class AfdianModels {
             String userId,
             @Schema(description = "Token Configured.")
             boolean tokenConfigured,
+            @Schema(description = "Whether the Afdian webhook secret query parameter is configured.")
+            boolean webhookSecretConfigured,
             @Schema(description = "Configured.")
             boolean configured,
             @Schema(description = "Api Base Url.")

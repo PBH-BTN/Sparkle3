@@ -149,13 +149,13 @@ public class AdminAfdianController {
 
     @Operation(
             summary = "Update Afdian integration settings",
-            description = "Updates the Afdian account, API URL, credential and automatic synchronization setting. The "
-                    + "response reports whether a token is configured."
+            description = "Updates the Afdian account, API URL, access token, webhook secret and automatic synchronization "
+                    + "setting. The response reports whether credentials are configured."
     )
     @ApiResponse(responseCode = "200", description = "Updated Afdian settings and account summaries.",
             useReturnTypeSchema = true)
     @ApiResponse(responseCode = "400",
-            description = "The account identifier, API base URL, or replacement token is invalid.",
+            description = "The account identifier, API base URL, replacement token, or webhook secret is invalid.",
             content = @Content(mediaType = "application/json",
                     schema = @Schema(ref = "#/components/schemas/ApiError")))
     @AuditWrite(module = MEMBERSHIPS, operation = UPDATE, target = Target.LICENSE, independent = true)
@@ -169,7 +169,8 @@ public class AdminAfdianController {
                       "userId": "illustrative-creator-id",
                       "apiBaseUrl": "https://afdian.com/api/open",
                       "syncEnabled": true,
-                      "clearToken": false
+                      "clearToken": false,
+                      "clearWebhookSecret": false
                     }
                     """)))
             @RequestBody SettingsUpdateRequest request,
@@ -183,6 +184,8 @@ public class AdminAfdianController {
                 request.userId(),
                 request.accessToken(),
                 Boolean.TRUE.equals(request.clearToken()),
+                request.webhookSecret(),
+                Boolean.TRUE.equals(request.clearWebhookSecret()),
                 request.apiBaseUrl(),
                 request.syncEnabled(),
                 principal == null ? null : principal.getUserId()

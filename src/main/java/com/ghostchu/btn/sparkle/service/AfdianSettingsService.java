@@ -16,6 +16,7 @@ public class AfdianSettingsService {
     public static final String API_BASE_URL_KEY = "sparkle.afdian.api-base-url";
     public static final String USER_ID_KEY = "sparkle.afdian.user-id";
     public static final String ACCESS_TOKEN_KEY = "sparkle.afdian.access-token";
+    public static final String WEBHOOK_SECRET_KEY = "sparkle.afdian.webhook-secret";
     public static final String SYNC_ENABLED_KEY = "sparkle.afdian.sync-enabled";
     public static final String LICENSE_DONATION_AMOUNT_KEY =
             "sparkle.afdian.license-donation-amount";
@@ -49,6 +50,14 @@ public class AfdianSettingsService {
 
     public boolean tokenConfigured() {
         return !accessToken().isBlank();
+    }
+
+    public String webhookSecret() {
+        return raw(WEBHOOK_SECRET_KEY, "").trim();
+    }
+
+    public boolean webhookSecretConfigured() {
+        return !webhookSecret().isBlank();
     }
 
     public boolean configured() {
@@ -87,6 +96,8 @@ public class AfdianSettingsService {
             String userId,
             @Nullable String accessToken,
             boolean clearToken,
+            @Nullable String webhookSecret,
+            boolean clearWebhookSecret,
             String apiBaseUrl,
             boolean syncEnabled,
             @Nullable Long operatorId
@@ -97,6 +108,10 @@ public class AfdianSettingsService {
                     "Afdian user ID is too long");
         }
         String normalizedBaseUrl = validateApiBaseUrl(apiBaseUrl);
+        String normalizedWebhookSecret = null;
+        if (!clearWebhookSecret && webhookSecret != null && !webhookSecret.isBlank()) {
+            normalizedWebhookSecret = validateWebhookSecret(webhookSecret);
+        }
         databaseConfigService.update(USER_ID_KEY, normalizedUserId, operatorId);
         databaseConfigService.update(API_BASE_URL_KEY, normalizedBaseUrl, operatorId);
         databaseConfigService.update(
@@ -118,6 +133,31 @@ public class AfdianSettingsService {
                     operatorId
             );
         }
+        if (clearWebhookSecret) {
+            databaseConfigService.updateSensitive(WEBHOOK_SECRET_KEY, "", operatorId);
+        } else if (normalizedWebhookSecret != null) {
+            databaseConfigService.updateSensitive(
+                    WEBHOOK_SECRET_KEY,
+                    normalizedWebhookSecret,
+                    operatorId
+            );
+        }
+    }
+
+    public String validateWebhookSecret(String value) throws BusinessException {
+        String normalized = value == null ? "" : value.trim();
+        if (normalized.length() > 512) {
+            throw new BusinessException(HttpStatus.BAD_REQUEST,
+                    "Afdian webhook secret is too long");
+        }
+        for (int i = 0; i < normalized.length(); i++) {
+            char ch = normalized.charAt(i);
+            if (Character.isWhitespace(ch) || Character.isISOControl(ch)) {
+                throw new BusinessException(HttpStatus.BAD_REQUEST,
+                        "Afdian webhook secret cannot contain whitespace or control characters");
+            }
+        }
+        return normalized;
     }
 
     /**

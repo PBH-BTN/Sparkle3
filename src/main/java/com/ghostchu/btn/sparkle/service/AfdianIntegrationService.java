@@ -32,7 +32,10 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
 import java.time.OffsetDateTime;
+import java.time.ZoneOffset;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -77,6 +80,7 @@ public class AfdianIntegrationService {
         return new SettingsView(
                 settingsService.userId(),
                 settingsService.tokenConfigured(),
+                settingsService.webhookSecretConfigured(),
                 settingsService.configured(),
                 settingsService.apiBaseUrl(),
                 settingsService.syncEnabled(),
@@ -93,6 +97,8 @@ public class AfdianIntegrationService {
             String userId,
             @Nullable String accessToken,
             boolean clearToken,
+            @Nullable String webhookSecret,
+            boolean clearWebhookSecret,
             String apiBaseUrl,
             boolean syncEnabled,
             @Nullable Long operatorId
@@ -101,9 +107,110 @@ public class AfdianIntegrationService {
                 userId,
                 accessToken,
                 clearToken,
+                webhookSecret,
+                clearWebhookSecret,
                 apiBaseUrl,
                 syncEnabled,
                 operatorId
+        );
+    }
+
+    public int ingestWebhook(@Nullable String secret, JsonNode payload)
+            throws BusinessException {
+        String configuredSecret = settingsService.webhookSecret();
+        if (configuredSecret.isBlank()) {
+            throw new BusinessException(HttpStatus.SERVICE_UNAVAILABLE,
+                    "Afdian webhook secret is not configured");
+        }
+        if (!constantEquals(configuredSecret, secret)) {
+            throw new BusinessException(HttpStatus.UNAUTHORIZED,
+                    "Afdian webhook secret is invalid");
+        }
+        if (payload == null || !payload.isObject()) {
+            throw new BusinessException(HttpStatus.BAD_REQUEST,
+                    "Afdian webhook payload must be a JSON object");
+        }
+        JsonNode data = payload.path("data");
+        if (!data.isObject()) {
+            throw new BusinessException(HttpStatus.BAD_REQUEST,
+                    "Afdian webhook payload is missing data");
+        }
+        String type = data.path("type").asText("").trim();
+        if (!type.isEmpty() && !"order".equalsIgnoreCase(type)) {
+            return 0;
+        }
+        JsonNode orderNode = data.path("order");
+        if (!orderNode.isObject()) {
+            throw new BusinessException(HttpStatus.BAD_REQUEST,
+                    "Afdian webhook payload is missing order data");
+        }
+        AfdianOrder parsed = afdianClient.parseOrder(orderNode);
+        if (parsed.outTradeNo().isBlank() || parsed.afdianUserId().isBlank()) {
+            throw new BusinessException(HttpStatus.BAD_REQUEST,
+                    "Afdian webhook order is missing out_trade_no or user_id");
+        }
+        AfdianOrder order = mergeWithExistingDonation(parsed);
+        upsertDonation(order, null);
+        if (order.status() == COMPLETED) {
+            try {
+                emailBinding.bind(order.afdianUserId(), order.outTradeNo(), order.remark());
+            } catch (BusinessException | org.springframework.dao.DataAccessException exception) {
+                log.warn("Afdian remark binding skipped during webhook ({})", exception.getClass().getSimpleName());
+            }
+            updateBindingSuccess(
+                    order.afdianUserId(),
+                    order.afdianName(),
+                    order.afdianAvatar()
+            );
+        }
+        return 1;
+    }
+
+    private AfdianOrder mergeWithExistingDonation(AfdianOrder parsed) {
+        AfdianDonation existing = donationMapper.selectById(parsed.outTradeNo());
+        String afdianName = !parsed.afdianName().isBlank()
+                ? parsed.afdianName()
+                : existing != null && existing.getAfdianUserName() != null
+                ? existing.getAfdianUserName()
+                : "";
+        String planTitle = !parsed.planTitle().isBlank()
+                ? parsed.planTitle()
+                : existing != null && existing.getPlanTitle() != null
+                ? existing.getPlanTitle()
+                : "";
+        OffsetDateTime createdAt = parsed.createdAt();
+        if (createdAt == null) {
+            createdAt = existing != null && existing.getCreatedAt() != null
+                    ? existing.getCreatedAt()
+                    : OffsetDateTime.now(ZoneOffset.UTC);
+        }
+        return new AfdianOrder(
+                parsed.outTradeNo(),
+                parsed.afdianUserId(),
+                afdianName,
+                parsed.afdianAvatar(),
+                parsed.planId(),
+                planTitle,
+                parsed.totalAmount(),
+                parsed.showAmount(),
+                parsed.status(),
+                parsed.remark(),
+                createdAt,
+                parsed.productType(),
+                parsed.skuDetail(),
+                parsed.raw()
+        );
+    }
+
+    private boolean constantEquals(String expected, @Nullable String provided) {
+        if (expected == null || expected.isBlank()) {
+            return false;
+        }
+        return MessageDigest.isEqual(
+                expected.getBytes(StandardCharsets.UTF_8),
+                provided == null
+                        ? new byte[0]
+                        : provided.getBytes(StandardCharsets.UTF_8)
         );
     }
 

@@ -122,9 +122,12 @@ public class AfdianClient {
         );
     }
 
-    private AfdianOrder parseOrder(JsonNode node) {
+    public AfdianOrder parseOrder(JsonNode node) {
         JsonNode user = node.path("user");
         String afdianUserId = firstText(user, "user_id");
+        if (afdianUserId.isBlank()) {
+            afdianUserId = firstText(node, "user_id");
+        }
         if (afdianUserId.isBlank()) {
             afdianUserId = firstText(node, "user_private_id");
         }
@@ -143,6 +146,9 @@ public class AfdianClient {
         }
         if (planTitle.isBlank()) {
             planTitle = firstText(node, "title");
+        }
+        if (planTitle.isBlank() && node.path("sku_detail").isArray() && !node.path("sku_detail").isEmpty()) {
+            planTitle = firstText(node.path("sku_detail").get(0), "name");
         }
         BigDecimal totalAmount = decimal(node, "total_amount");
         BigDecimal showAmount = decimal(node, "show_amount");
