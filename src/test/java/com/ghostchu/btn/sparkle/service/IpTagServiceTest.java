@@ -29,10 +29,11 @@ class IpTagServiceTest {
 
     @Test
     void onlyQueriesCacheMisses() {
-        when(cache.read(anyList())).thenReturn(java.util.Map.of("::1", List.of()));
+        when(cache.currentGeneration()).thenReturn("3");
+        when(cache.read(anyList(), eq("3"))).thenReturn(java.util.Map.of("::1", List.of()));
         service.lookup(List.of("::1", "192.0.2.1"));
         verify(mapper).lookup("192.0.2.1");
-        verify(cache).write(List.of("192.0.2.1"), java.util.Map.of());
+        verify(cache).write(List.of("192.0.2.1"), java.util.Map.of(), "3");
     }
 
     @Test
@@ -334,5 +335,56 @@ class IpTagServiceTest {
         verify(mapper).appendMemberWithExpiry(99L, "198.51.100.1", null);
         verify(mapper).approveSubmissionsForPair(99L, "198.51.100.1", 1L);
         verify(mapper).updateStats(99L, true);
+        verify(cache).evictAll();
+    }
+
+    @Test
+    void quickTagAppendAndMutationsEvictTagCacheAfterCommit() {
+        when(mapper.lockForAppend(1L)).thenReturn(1);
+        org.springframework.transaction.support.TransactionSynchronizationManager.initSynchronization();
+        try {
+            service.append(1L, List.of("192.0.2.0/24"));
+            verify(cache, never()).evictAll();
+            for (var sync : org.springframework.transaction.support.TransactionSynchronizationManager.getSynchronizations()) {
+                sync.afterCommit();
+            }
+            verify(cache, times(1)).evictAll();
+        } finally {
+            org.springframework.transaction.support.TransactionSynchronizationManager.clearSynchronization();
+        }
+
+        when(mapper.updateCategory(2L, "ISP", "icon-cloud")).thenReturn(1);
+        service.updateCategory(2L, new com.ghostchu.btn.sparkle.controller.admin.dto.IpTagModels.TagCategoryEdit("ISP", "icon-cloud"));
+        when(mapper.deleteCategory(2L)).thenReturn(1);
+        service.deleteCategory(2L);
+        when(mapper.delete(1L, 1L)).thenReturn(1);
+        service.delete(1L, 1L);
+        verify(cache, times(4)).evictAll();
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void ipTagCacheNamespacesKeysByGenerationAndIncrementsOnEvict() {
+        var redis = mock(org.springframework.data.redis.core.RedisTemplate.class);
+        var values = mock(org.springframework.data.redis.core.ValueOperations.class);
+        when(redis.opsForValue()).thenReturn(values);
+        when(values.get(com.ghostchu.btn.sparkle.constants.RedisKeyConstant.IP_TAGS_GENERATION.getKey()))
+                .thenReturn(null, "1");
+        when(values.multiGet(List.of(com.ghostchu.btn.sparkle.constants.RedisKeyConstant.IP_TAGS.getKey() + "0:192.0.2.0/24")))
+                .thenReturn(List.of("[]"));
+        when(values.multiGet(List.of(com.ghostchu.btn.sparkle.constants.RedisKeyConstant.IP_TAGS.getKey() + "1:192.0.2.0/24")))
+                .thenReturn(java.util.Collections.singletonList(null));
+
+        var realCache = new IpTagCache(redis);
+        String gen0 = realCache.currentGeneration();
+        assertEquals("0", gen0);
+        assertTrue(realCache.read(List.of("192.0.2.0/24"), gen0).containsKey("192.0.2.0/24"));
+
+        realCache.evictAll();
+        verify(values).increment(com.ghostchu.btn.sparkle.constants.RedisKeyConstant.IP_TAGS_GENERATION.getKey());
+
+        String gen1 = realCache.currentGeneration();
+        assertEquals("1", gen1);
+        assertTrue(realCache.read(List.of("192.0.2.0/24"), gen1).isEmpty());
     }
 }

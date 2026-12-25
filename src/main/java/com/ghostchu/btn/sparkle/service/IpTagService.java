@@ -9,6 +9,8 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.util.*;
@@ -58,14 +60,17 @@ public class IpTagService {
         var result = new LinkedHashMap<String, List<IpTag>>();
         var distinct = addresses.stream().filter(Objects::nonNull).distinct().toList();
         if (distinct.isEmpty()) return result;
-        var cached = cache.read(distinct);
+        String generation = cache.currentGeneration();
+        var cached = generation == null ? Map.<String, List<IpTag>>of() : cache.read(distinct, generation);
         var missing = distinct.stream().filter(address -> !cached.containsKey(address)).toList();
         if (!missing.isEmpty()) {
             for (var match : mapper.lookup(String.join(",", missing))) {
                 result.computeIfAbsent(match.address(), ignored -> new ArrayList<>())
                         .add(new IpTag(match.name(), match.color(), match.icon()));
             }
-            cache.write(missing, result);
+            if (generation != null) {
+                cache.write(missing, result, generation);
+            }
         }
         cached.forEach((address, tags) -> {
             if (!tags.isEmpty()) result.put(address, new ArrayList<>(tags));
@@ -168,6 +173,7 @@ public class IpTagService {
         }
         boolean subscribed = mapper.subscribed(id);
         mapper.updateStats(id, !subscribed);
+        evictTagCache();
         evictRuleSnapshots();
         if (subscribed) events.publishEvent(new RefreshRequested(id));
     }
@@ -183,6 +189,7 @@ public class IpTagService {
             mapper.importMembers(id, String.join(",", values.subList(i, Math.min(i + 500, values.size()))));
         }
         mapper.updateStats(tagId, true);
+        evictTagCache();
         evictRuleSnapshots();
     }
 
@@ -193,6 +200,7 @@ public class IpTagService {
         if (mapper.lockForAppend(id) == 0) throw new ResponseStatusException(NOT_FOUND);
         insert(id, values);
         mapper.updateStats(id, true);
+        evictTagCache();
         evictRuleSnapshots();
     }
 
@@ -226,6 +234,7 @@ public class IpTagService {
     @Transactional
     public void delete(long id, long revision) {
         if (mapper.delete(id, revision) == 0) throw new ResponseStatusException(CONFLICT);
+        evictTagCache();
         evictRuleSnapshots();
     }
 
@@ -255,6 +264,7 @@ public class IpTagService {
             if (mapper.updateCategory(id, name, icon) == 0) {
                 throw new ResponseStatusException(NOT_FOUND);
             }
+            evictTagCache();
         } catch (org.springframework.dao.DuplicateKeyException duplicate) {
             throw new ResponseStatusException(CONFLICT);
         }
@@ -266,6 +276,7 @@ public class IpTagService {
             if (mapper.deleteCategory(id) == 0) {
                 throw new ResponseStatusException(NOT_FOUND);
             }
+            evictTagCache();
         } catch (org.springframework.dao.DuplicateKeyException duplicate) {
             throw new ResponseStatusException(CONFLICT);
         }
@@ -281,6 +292,7 @@ public class IpTagService {
         }
         try {
             mapper.batchMove(ids, categoryId);
+            evictTagCache();
         } catch (org.springframework.dao.DuplicateKeyException duplicate) {
             throw new ResponseStatusException(CONFLICT);
         }
@@ -291,6 +303,7 @@ public class IpTagService {
         if (request == null) throw new ResponseStatusException(BAD_REQUEST);
         var ids = validateBatchIds(request.ids());
         mapper.batchDelete(ids);
+        evictTagCache();
         evictRuleSnapshots();
     }
 
@@ -374,6 +387,8 @@ public class IpTagService {
         }
         if (autoApproved > 0) {
             mapper.updateStats(tagId, true);
+            evictTagCache();
+            evictRuleSnapshots();
         }
         return new UserTagSubmitResult(tagId, tagApproved, values.size(), autoApproved);
     }
@@ -407,6 +422,7 @@ public class IpTagService {
             mapper.updateStats(tagId, true);
         }
         if (!touchedTagIds.isEmpty()) {
+            evictTagCache();
             evictRuleSnapshots();
         }
     }
@@ -468,6 +484,19 @@ public class IpTagService {
             throw new ResponseStatusException(BAD_REQUEST);
         }
         return ids;
+    }
+
+    private void evictTagCache() {
+        if (TransactionSynchronizationManager.isSynchronizationActive()) {
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                @Override
+                public void afterCommit() {
+                    cache.evictAll();
+                }
+            });
+        } else {
+            cache.evictAll();
+        }
     }
 
     private void evictRuleSnapshots() {

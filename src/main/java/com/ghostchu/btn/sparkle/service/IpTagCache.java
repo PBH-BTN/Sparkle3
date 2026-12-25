@@ -24,14 +24,27 @@ public class IpTagCache {
         this.redis = redis;
     }
 
-    private String key(String address) {
-        return RedisKeyConstant.IP_TAGS.getKey() + address;
+    private String key(String generation, String address) {
+        return RedisKeyConstant.IP_TAGS.getKey() + generation + ":" + address;
     }
 
-    Map<String, List<IpTag>> read(List<String> addresses) {
-        var hits = new HashMap<String, List<IpTag>>();
+    String currentGeneration() {
         try {
-            var values = redis.opsForValue().multiGet(addresses.stream().map(this::key).toList());
+            String value = redis.opsForValue().get(RedisKeyConstant.IP_TAGS_GENERATION.getKey());
+            return value == null || value.isBlank() ? "0" : value;
+        } catch (RuntimeException ex) {
+            log.warn("IP tag cache generation read failed ({})", ex.getClass().getSimpleName());
+            return null;
+        }
+    }
+
+    Map<String, List<IpTag>> read(List<String> addresses, String generation) {
+        var hits = new HashMap<String, List<IpTag>>();
+        if (generation == null || addresses.isEmpty()) {
+            return hits;
+        }
+        try {
+            var values = redis.opsForValue().multiGet(addresses.stream().map(address -> key(generation, address)).toList());
             if (values != null) {
                 for (int i = 0; i < values.size(); i++) {
                     if (values.get(i) != null) {
@@ -45,17 +58,28 @@ public class IpTagCache {
         return hits;
     }
 
-    void write(List<String> addresses, Map<String, List<IpTag>> results) {
+    void write(List<String> addresses, Map<String, List<IpTag>> results, String generation) {
+        if (generation == null || addresses.isEmpty()) {
+            return;
+        }
         try {
             redis.executePipelined((RedisCallback<Object>) connection -> {
                 for (String address : addresses) {
-                    connection.stringCommands().setEx(key(address).getBytes(StandardCharsets.UTF_8), 300,
+                    connection.stringCommands().setEx(key(generation, address).getBytes(StandardCharsets.UTF_8), 300,
                             json.writeValueAsBytes(results.getOrDefault(address, List.of())));
                 }
                 return null;
             });
         } catch (RuntimeException ex) {
             log.warn("IP tag cache write failed ({})", ex.getClass().getSimpleName());
+        }
+    }
+
+    public void evictAll() {
+        try {
+            redis.opsForValue().increment(RedisKeyConstant.IP_TAGS_GENERATION.getKey());
+        } catch (RuntimeException ex) {
+            log.warn("IP tag cache eviction failed ({})", ex.getClass().getSimpleName());
         }
     }
 }

@@ -5,6 +5,7 @@ import lombok.Getter;
 @Getter
 public enum RedisKeyConstant {
     IP_TAGS("sparkle:ip-tags:v1:"),
+    IP_TAGS_GENERATION("sparkle:ip-tags:v1:gen"),
     BAN_RANKING("sparkle:admin:ban-ranking:v1:"),
     CAREER_SNAPSHOT("sparkle:career:snapshot:v2"),
     CAREER_REPORTED("sparkle:career:reported:v1"),
