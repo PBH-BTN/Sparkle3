@@ -49,9 +49,11 @@ public class VersionAlertService {
     private static final String INITIALIZED_KEY = "sparkle:admin:version-alerts:initialized";
     private static final String DELIVERY_KEY = "sparkle:admin:version-alerts:deliveries";
     private static final String SENT_KEY_PREFIX = "sparkle:admin:version-alerts:sent:";
+    private static final String IN_FLIGHT_KEY_PREFIX = "sparkle:admin:version-alerts:inflight:";
     private static final String LEGACY_RULE_ID = "legacy-pbh-9.3.0-security";
     private static final String LEGACY_SENT_KEY_PREFIX = "pbh-930-security-alert:";
     private static final Duration CACHE_TTL = Duration.ofSeconds(5);
+    private static final Duration IN_FLIGHT_TTL = Duration.ofSeconds(30);
     private static final int MAX_DELIVERIES = 1000;
 
     private final RedisTemplate<String, String> redisTemplate;
@@ -84,8 +86,7 @@ public class VersionAlertService {
         );
     }
 
-    private volatile List<VersionAlertRule> cachedRules;
-    private volatile long cacheExpiresAt;
+    private volatile @Nullable RuleCacheSnapshot ruleCache;
 
     public VersionAlertService(
             @Qualifier("stringStringRedisTemplate") RedisTemplate<String, String> redisTemplate,
@@ -224,33 +225,45 @@ public class VersionAlertService {
         if (ownerId == null || userAgent == null || userAgent.isBlank()) {
             return;
         }
-        List<VersionAlertRule> rules = loadRules().stream().filter(VersionAlertRule::enabled).toList();
+        List<CompiledRule> rules = loadCompiledRules();
         if (rules.isEmpty()) {
             return;
         }
-        List<RuleMatch> matches = new ArrayList<>();
-        for (VersionAlertRule rule : rules) {
-            MatchedVersion matched = extractVersion(rule.product(), userAgent);
-            if (matched != null && satisfies(matched.version(), rule.versionRequirement())) {
-                matches.add(new RuleMatch(rule, matched.version()));
+        List<RuleMatch> matches = null;
+        for (CompiledRule compiled : rules) {
+            VersionAlertRule rule = compiled.rule();
+            if (!rule.enabled()) {
+                continue;
             }
+            MatchedVersion matched = extractVersion(compiled.pattern(), userAgent);
+            if (matched == null || !satisfies(matched.version(), compiled.requirement())) {
+                continue;
+            }
+            if (isAlreadySent(rule, ownerId) || !tryReserveInFlight(rule, ownerId)) {
+                continue;
+            }
+            if (matches == null) {
+                matches = new ArrayList<>();
+            }
+            matches.add(new RuleMatch(rule, matched.version()));
         }
-        if (matches.isEmpty()) {
+        if (matches == null || matches.isEmpty()) {
             return;
         }
+        List<RuleMatch> finalMatches = List.copyOf(matches);
         if (mqService != null && mqService.isRocketMqEnabled()) {
             mqService.sendJsonAsync(
                     mqService.topic(SparkleMqTopics.BTN_VERSION_ALERT),
                     "VERSION_ALERT",
                     String.valueOf(ownerId),
-                    new VersionAlertMqPayload(ownerId, userAgent, List.copyOf(matches))
+                    new VersionAlertMqPayload(ownerId, userAgent, finalMatches)
             );
             return;
         }
-        Thread.startVirtualThread(() -> deliverVersionAlert(ownerId, userAgent, matches, false));
+        Thread.startVirtualThread(() -> deliverVersionAlert(ownerId, userAgent, finalMatches, false));
     }
 
-    private void consumeVersionAlert(MqMessage message) {
+    void consumeVersionAlert(MqMessage message) {
         if (mqService == null) {
             return;
         }
@@ -261,11 +274,22 @@ public class VersionAlertService {
         deliverVersionAlert(payload.ownerId(), payload.userAgent(), payload.matches(), true);
     }
 
-    private void deliverVersionAlert(long ownerId, String userAgent, List<RuleMatch> matches, boolean rethrow) {
+    void deliverVersionAlert(long ownerId, String userAgent, List<RuleMatch> matches, boolean rethrow) {
         TaskStatusService.TaskExecution execution = taskStatusService.begin(
                 "version-alert-delivery",
                 "EVENT"
         );
+        List<RuleMatch> pendingMatches = new ArrayList<>(matches.size());
+        for (RuleMatch match : matches) {
+            if (isAlreadySent(match.rule(), ownerId)) {
+                continue;
+            }
+            pendingMatches.add(match);
+        }
+        if (pendingMatches.isEmpty()) {
+            execution.skipped("Version alert already delivered");
+            return;
+        }
         User user = userService.getById(ownerId);
         if (user == null || user.isSuspended()) {
             execution.skipped("User is unavailable");
@@ -273,7 +297,7 @@ public class VersionAlertService {
         }
         try {
             int sent = 0;
-            for (RuleMatch match : matches) {
+            for (RuleMatch match : pendingMatches) {
                 if (evaluateAndSend(match.rule(), user, match.version(), userAgent)) {
                     sent++;
                 }
@@ -525,12 +549,62 @@ public class VersionAlertService {
         };
     }
 
-    private MatchedVersion extractVersion(String product, String userAgent) {
-        if (userAgent == null || userAgent.isBlank()) return null;
-        Pattern pattern = Pattern.compile(
+    private boolean isAlreadySent(VersionAlertRule rule, long ownerId) {
+        try {
+            String sentKey = SENT_KEY_PREFIX + rule.id() + ":" + ownerId;
+            if (Boolean.TRUE.equals(redisTemplate.hasKey(sentKey))) {
+                return true;
+            }
+            if (LEGACY_RULE_ID.equals(rule.id())
+                    && Boolean.TRUE.equals(redisTemplate.hasKey(LEGACY_SENT_KEY_PREFIX + ownerId))) {
+                redisTemplate.opsForValue().set(sentKey, String.valueOf(System.currentTimeMillis()));
+                return true;
+            }
+            return false;
+        } catch (Exception exception) {
+            log.debug("Unable to pre-check version alert sent state for rule {} user {}: {}",
+                    rule.id(), ownerId, exception.getMessage());
+            return false;
+        }
+    }
+
+    private boolean tryReserveInFlight(VersionAlertRule rule, long ownerId) {
+        try {
+            String inFlightKey = IN_FLIGHT_KEY_PREFIX + rule.id() + ":" + ownerId;
+            return Boolean.TRUE.equals(redisTemplate.opsForValue().setIfAbsent(
+                    inFlightKey,
+                    String.valueOf(System.currentTimeMillis()),
+                    IN_FLIGHT_TTL
+            ));
+        } catch (Exception exception) {
+            log.debug("Unable to reserve in-flight version alert state for rule {} user {}: {}",
+                    rule.id(), ownerId, exception.getMessage());
+            return true;
+        }
+    }
+
+    private static Pattern compileProductPattern(String product) {
+        return Pattern.compile(
                 Pattern.quote(product) + "/([0-9]+(?:\\.[0-9]+){0,3}(?:[-+][0-9A-Za-z.-]+)?)",
                 Pattern.CASE_INSENSITIVE
         );
+    }
+
+    private static @Nullable Requirement compileRequirement(String requirement) {
+        try {
+            return Requirement.buildNPM(requirement);
+        } catch (Exception exception) {
+            return null;
+        }
+    }
+
+    private MatchedVersion extractVersion(String product, String userAgent) {
+        if (userAgent == null || userAgent.isBlank()) return null;
+        return extractVersion(compileProductPattern(product), userAgent);
+    }
+
+    private MatchedVersion extractVersion(Pattern pattern, String userAgent) {
+        if (userAgent == null || userAgent.isBlank()) return null;
         Matcher matcher = pattern.matcher(userAgent);
         if (!matcher.find()) return null;
         try {
@@ -543,36 +617,64 @@ public class VersionAlertService {
     }
 
     private boolean satisfies(String version, String requirement) {
+        return satisfies(version, compileRequirement(requirement));
+    }
+
+    private boolean satisfies(String version, @Nullable Requirement requirement) {
+        if (requirement == null) {
+            return false;
+        }
         try {
             Semver semver = new Semver(version, Semver.SemverType.LOOSE);
-            return semver.satisfies(Requirement.buildNPM(requirement));
+            return semver.satisfies(requirement);
         } catch (Exception exception) {
             return false;
         }
     }
 
     private List<VersionAlertRule> loadRules() {
+        return loadSnapshot().rules();
+    }
+
+    private List<CompiledRule> loadCompiledRules() {
+        return loadSnapshot().compiledRules();
+    }
+
+    private RuleCacheSnapshot loadSnapshot() {
         long now = System.currentTimeMillis();
-        if (cachedRules != null && now < cacheExpiresAt) {
-            return cachedRules;
+        RuleCacheSnapshot snapshot = ruleCache;
+        if (snapshot != null && now < snapshot.expiresAt()) {
+            return snapshot;
         }
         synchronized (this) {
-            if (cachedRules != null && now < cacheExpiresAt) {
-                return cachedRules;
+            snapshot = ruleCache;
+            if (snapshot != null && now < snapshot.expiresAt()) {
+                return snapshot;
             }
             ensureInitialized();
             Map<Object, Object> entries = redisTemplate.opsForHash().entries(RULES_KEY);
             List<VersionAlertRule> rules = new ArrayList<>(entries.size());
+            List<CompiledRule> compiled = new ArrayList<>(entries.size());
             for (Object value : entries.values()) {
                 try {
-                    rules.add(objectMapper.readValue(String.valueOf(value), VersionAlertRule.class));
+                    VersionAlertRule rule = objectMapper.readValue(String.valueOf(value), VersionAlertRule.class);
+                    rules.add(rule);
+                    compiled.add(new CompiledRule(
+                            rule,
+                            compileProductPattern(rule.product()),
+                            compileRequirement(rule.versionRequirement())
+                    ));
                 } catch (Exception exception) {
                     log.warn("Skipping malformed version alert rule: {}", exception.getMessage());
                 }
             }
-            cachedRules = List.copyOf(rules);
-            cacheExpiresAt = now + CACHE_TTL.toMillis();
-            return cachedRules;
+            RuleCacheSnapshot refreshed = new RuleCacheSnapshot(
+                    List.copyOf(rules),
+                    List.copyOf(compiled),
+                    now + CACHE_TTL.toMillis()
+            );
+            ruleCache = refreshed;
+            return refreshed;
         }
     }
 
@@ -637,8 +739,7 @@ public class VersionAlertService {
     }
 
     private void invalidateCache() {
-        cachedRules = null;
-        cacheExpiresAt = 0;
+        ruleCache = null;
     }
 
     private String safe(String value) {
@@ -650,9 +751,15 @@ public class VersionAlertService {
         return value.length() <= maxLength ? value : value.substring(0, maxLength);
     }
 
+    private record RuleCacheSnapshot(List<VersionAlertRule> rules, List<CompiledRule> compiledRules, long expiresAt) {
+    }
+
+    private record CompiledRule(VersionAlertRule rule, Pattern pattern, @Nullable Requirement requirement) {
+    }
+
     private record MatchedVersion(String version) {
     }
 
-    private record RuleMatch(VersionAlertRule rule, String version) {
+    record RuleMatch(VersionAlertRule rule, String version) {
     }
 }
