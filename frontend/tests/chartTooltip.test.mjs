@@ -38,3 +38,14 @@ test('dataset tooltip values respect the encoded value dimension', () => {
   assert.equal(result.length, 1)
   assert.equal(result[0].value[1], 42)
 })
+test('long axis tooltips render a scrollable container with total item count', () => {
+  const items = Array.from({ length: 50 }, (_, index) => ({
+    seriesName: String(2000000 + index),
+    axisValueLabel: '2026/12/25 20:00:00',
+    value: index + 1,
+  }))
+  const result = formatAxisTooltip(items)
+  assert.ok(result.includes('(50)'))
+  assert.ok(result.includes('overflow-y:auto'))
+  assert.ok(result.indexOf('2000049') < result.indexOf('2000000'))
+})

@@ -38,7 +38,13 @@ export function formatAxisTooltip(params: unknown, valueFormatter?: (value: numb
     const formatted = valueFormatter ? valueFormatter(value, item.dataIndex ?? 0) : value.toLocaleString()
     return '<div style="display:flex;justify-content:space-between;gap:20px"><span>' + (item.marker ?? '') + escapeHtml(item.seriesName) + '</span><strong>' + escapeHtml(formatted) + '</strong></div>'
   })
-  return (header ? header + '<br/>' : '') + rows.join('')
+  if (items.length <= 12) {
+    return (header ? header + '<br/>' : '') + rows.join('')
+  }
+  const headerHtml = header
+    ? '<div style="display:flex;justify-content:space-between;gap:16px;margin-bottom:4px"><span>' + header + '</span><span style="opacity:0.75">(' + items.length + ')</span></div>'
+    : ''
+  return headerHtml + '<div style="max-height:220px;overflow-y:auto;padding-right:6px">' + rows.join('') + '</div>'
 }
 
 export function formatItemTooltip(params: unknown, valueFormatter?: (value: number, dataIndex: number) => unknown): string {

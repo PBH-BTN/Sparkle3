@@ -216,18 +216,38 @@ const peerDistributionOption = computed<EChartsCoreOption>(() => {
   const bucketMillis = bucketHours * 3_600_000
   const buckets = Array.from({ length: (last - first) / bucketMillis + 1 }, (_, index) => first + index * bucketMillis)
   const sourceIndexes = new Map(timestamps.map((timestamp, index) => [timestamp, index]))
+  const manySeries = data.series.length > 50
   const option = stackedAreaChartOption(
     buckets.map(bucket => formatDate(new Date(bucket).toISOString())),
-    data.series.map(item => ({
-      name: item.torrentId,
-      values: buckets.map(bucket => item.values[sourceIndexes.get(bucket) ?? -1] ?? null),
-    })),
+    data.series.map(item => {
+      const rawValues = buckets.map(bucket => item.values[sourceIndexes.get(bucket) ?? -1] ?? null)
+      const values = manySeries
+        ? rawValues.map((value, index) => {
+            if (value !== 0) return value
+            const prev = index > 0 ? rawValues[index - 1] : null
+            const next = index + 1 < rawValues.length ? rawValues[index + 1] : null
+            return (prev != null && prev > 0) || (next != null && next > 0) ? 0 : null
+          })
+        : rawValues
+      return {
+        name: item.torrentId,
+        values,
+      }
+    }),
   )
-  if (buckets.length !== timestamps.length || buckets.length === 1) {
+  option.tooltip = {
+    ...(option.tooltip as Record<string, unknown>),
+    enterable: true,
+  }
+  const showSymbols = buckets.length !== timestamps.length || buckets.length === 1
+  if (manySeries) {
+    option.animation = false
+  }
+  if (showSymbols || manySeries) {
     option.series = (option.series as LineSeriesOption[]).map(series => ({
       ...series,
-      symbol: 'circle',
-      symbolSize: 4,
+      ...(showSymbols ? { symbol: 'circle', symbolSize: 4 } : {}),
+      ...(manySeries ? { lineStyle: { width: 1 }, emphasis: { focus: 'none' } } : {}),
     }))
   }
   return option
