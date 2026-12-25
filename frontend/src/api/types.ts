@@ -759,7 +759,7 @@ export interface BanRankingRow extends Pick<BanHistoryRecord, 'peerGeoip'> {
 
 export interface BanRankingPage {
   ipTags: Record<string, IpTag[]>
-  snapshot: { id: string; start: string; end: string; bans: number; ipv4: number; ipv6: number }
+  snapshot: { id: string; start: string; end: string; bans: number; ipv4: number; ipv6: number; ipv4Prefix: number; ipv6Prefix: number }
   cached: boolean
   leaders: BanRankingRow[]
   records: BanRankingRow[]

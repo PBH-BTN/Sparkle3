@@ -208,7 +208,8 @@ function inspect(network: string) {
   if (!data) return
   const peerIp = applied.peerIp
   const mask = peerIp?.split('/')[1]
-  const narrower = peerIp && (mask === undefined || Number(mask) > (network.includes(':') ? 56 : 24))
+  const networkMask = Number(network.split('/')[1])
+  const narrower = peerIp && (mask === undefined || Number(mask) > networkMask)
   const banRanking = JSON.parse(JSON.stringify({
     ...applied, peerIp: narrower ? peerIp : network,
     timeRange: [Date.parse(data.start), Date.parse(data.end)],
@@ -271,7 +272,16 @@ onMounted(() => {
   <div class="page-stack">
     <IpTagDialog v-if="canManage" ref="tagDialog" @saved="search(false, result?.current)" />
     <UserIpTagDialog v-else-if="session.user" ref="userTagDialog" @saved="search(false, result?.current)" />
-    <PageHeader :title="t(props.adminView ? 'banRanking.title' : 'banRanking.ladder')" :description="t('banRanking.hint')" />
+    <PageHeader
+      :title="t(props.adminView ? 'banRanking.title' : 'banRanking.ladder')"
+      :description="t('banRanking.hint', { ipv4: snapshot?.ipv4Prefix ?? 24, ipv6: snapshot?.ipv6Prefix ?? 56 })"
+    >
+      <template v-if="props.adminView && session.user?.admin" #actions>
+        <a-button @click="router.push('/admin/btn/ranking')">
+          {{ t('admin.organization.pages.ranking') }}
+        </a-button>
+      </template>
+    </PageHeader>
     <a-card class="surface-card filter-card">
       <a-form ref="formRef" :model="form" layout="vertical" @submit-success="search()">
         <a-row :gutter="16">
