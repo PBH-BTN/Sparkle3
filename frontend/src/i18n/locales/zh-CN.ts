@@ -80,6 +80,14 @@ export default {
     tabTags: '标签管理',
     tabSubmissions: '用户打标审核',
     tabSettings: '配置',
+    tabReadOnly: '插件只读标签',
+    readOnlyHint: '以下 IP 标签由已安装的插件动态提供，均为只读状态，不可在此修改、删除或手动增删成员。如需调整分类或名称，请前往对应插件的管理页面。',
+    readOnlyEmpty: '当前没有已注册的只读 IP 标签提供方。',
+    readOnlyBadge: '只读',
+    readOnlyPlugin: '来源插件',
+    readOnlyEntries: '生效 IP 数',
+    readOnlyStatus: '状态',
+    readOnlyUpdatedAt: '最近更新',
     pendingTagBadge: '待创建新标签',
     supporters: '打标人数',
     submitter: '提交人',
@@ -1317,6 +1325,39 @@ export default {
     unauthorizedText: '请重新登录后继续使用。',
   },
   admin: {
+    plugins: {
+      title: '插件管理',
+      description: '查看已从数据目录 plugins 文件夹加载的 JAR 插件，并通过左侧子菜单访问各插件的管理页面。',
+      loaderStatus: '插件加载器状态',
+      installedCount: '已发现插件数',
+      directory: '插件目录',
+      enabled: '已启用',
+      disabled: '已禁用',
+      loadFailed: '无法加载插件列表，请稍后重试。',
+      empty: '当前未加载任何插件。请将插件 JAR 放入插件目录后重启服务。',
+      openPage: '打开管理页',
+      noUi: '无后台界面',
+      backToOverview: '返回插件总览',
+      columns: {
+        plugin: '插件',
+        version: '版本 / 作者',
+        state: '状态',
+        loadedAt: '加载时间',
+        actions: '入口 / 信息',
+      },
+      states: {
+        LOADED: '已加载',
+        ENABLED: '运行中',
+        FAILED: '加载失败',
+        DISABLED: '已停用',
+      },
+      hostError: {
+        not_found: '未找到指定插件',
+        disabled: '该插件当前未处于运行状态',
+        no_ui: '该插件未提供后台管理界面',
+        error: '无法加载插件页面',
+      },
+    },
     organization: {
       'categories': {
         'home': '首页',
@@ -1328,7 +1369,8 @@ export default {
         'operations': '运营',
         'applications': '应用',
         'tools': '工具',
-        'webmaster': '站长'
+        'webmaster': '站长',
+        'plugins': '插件'
       },
       'pages': {
         'dashboard': '后台概况',
@@ -1388,7 +1430,8 @@ export default {
         'retention': '上报数据保留',
         'cache': '缓存管理',
         'maintenance': '封禁记录维护',
-        'database-config': '高级配置'
+        'database-config': '高级配置',
+        'plugins-overview': '插件总览'
       },
       'search': '搜索后台功能',
       'menu': '管理菜单',
@@ -1825,6 +1868,14 @@ export default {
         'swarm-data-retention': {
           name: '种群数据保留清理',
           description: '按自定义筛选规则与默认保留时长分批删除过期种群跟踪数据。',
+        },
+        'plugin-system-bootstrap': {
+          name: '插件系统启动加载',
+          description: '扫描数据目录中的插件 JAR 文件并初始化已安装的扩展插件。',
+        },
+        'plugin-swarm-ingestion-dispatch': {
+          name: '插件种群事件分发',
+          description: '在种群数据提交后异步向已注册的插件监听器分发批次记录。',
         },
         'ban-history-data-retention': {
           name: '封禁记录条件保留清理',

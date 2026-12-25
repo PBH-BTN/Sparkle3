@@ -80,6 +80,14 @@ export default {
     tabTags: 'Tags',
     tabSubmissions: 'User submissions',
     tabSettings: 'Settings',
+    tabReadOnly: 'Read-only plugin tags',
+    readOnlyHint: 'These IP tags are provided dynamically by installed plugins. They are read-only and cannot be edited, deleted, or manually modified here. Configure their category or display name on the corresponding plugin page.',
+    readOnlyEmpty: 'No read-only IP tag providers are currently registered.',
+    readOnlyBadge: 'Read-only',
+    readOnlyPlugin: 'Plugin',
+    readOnlyEntries: 'Active IPs',
+    readOnlyStatus: 'Status',
+    readOnlyUpdatedAt: 'Last updated',
     pendingTagBadge: 'New tag',
     supporters: 'Users',
     submitter: 'Submitted by',
@@ -1340,6 +1348,39 @@ export default {
     unauthorizedText: 'Please sign in again to continue.',
   },
   admin: {
+    plugins: {
+      title: 'Plugins',
+      description: 'Inspect JAR plugins loaded from the plugins directory and open each plugin menu from the left sidebar.',
+      loaderStatus: 'Plugin loader',
+      installedCount: 'Discovered plugins',
+      directory: 'Plugins directory',
+      enabled: 'Enabled',
+      disabled: 'Disabled',
+      loadFailed: 'Unable to load plugin list. Please retry.',
+      empty: 'No plugins loaded. Place plugin JAR files in the plugins directory and restart Sparkle3.',
+      openPage: 'Open page',
+      noUi: 'No admin UI',
+      backToOverview: 'Back to plugin overview',
+      columns: {
+        plugin: 'Plugin',
+        version: 'Version / Author',
+        state: 'State',
+        loadedAt: 'Loaded at',
+        actions: 'Pages / Details',
+      },
+      states: {
+        LOADED: 'Loaded',
+        ENABLED: 'Running',
+        FAILED: 'Failed',
+        DISABLED: 'Disabled',
+      },
+      hostError: {
+        not_found: 'Plugin not found',
+        disabled: 'This plugin is not currently running',
+        no_ui: 'This plugin does not provide an admin interface',
+        error: 'Unable to load plugin page',
+      },
+    },
     organization: {
       'categories': {
         'home': 'Home',
@@ -1351,7 +1392,8 @@ export default {
         'operations': 'Operations',
         'applications': 'Integrations',
         'tools': 'Tools',
-        'webmaster': 'System'
+        'webmaster': 'System',
+        'plugins': 'Plugins'
       },
       'pages': {
         'dashboard': 'Overview',
@@ -1411,7 +1453,8 @@ export default {
         'retention': 'Reported data retention',
         'cache': 'Cache settings',
         'maintenance': 'Ban record maintenance',
-        'database-config': 'Advanced configuration'
+        'database-config': 'Advanced configuration',
+        'plugins-overview': 'Plugin overview'
       },
       'search': 'Search admin pages',
       'menu': 'Admin navigation',
@@ -1850,6 +1893,14 @@ export default {
         'swarm-data-retention': {
           name: 'Swarm data retention cleanup',
           description: 'Deletes expired swarm tracking data in batches using custom filter rules and default retention.',
+        },
+        'plugin-system-bootstrap': {
+          name: 'Plugin system startup loader',
+          description: 'Scans the plugins directory for JAR files and activates installed extensions.',
+        },
+        'plugin-swarm-ingestion-dispatch': {
+          name: 'Plugin swarm event dispatch',
+          description: 'Asynchronously dispatches committed swarm ingestion batches to registered plugin listeners.',
         },
         'ban-history-data-retention': {
           name: 'Ban history conditional retention cleanup',

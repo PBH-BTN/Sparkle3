@@ -28,6 +28,8 @@ const views: Record<string, NonNullable<RouteRecordRaw['component']>> = {
   AdminModulesView: () => import('@/views/admin/AdminModulesView.vue'),
   AdminNavigationView: () => import('@/views/admin/AdminNavigationView.vue'),
   AdminOperationAuditView: () => import('@/views/admin/AdminOperationAuditView.vue'),
+  AdminPluginHostView: () => import('@/views/admin/AdminPluginHostView.vue'),
+  AdminPluginsOverviewView: () => import('@/views/admin/AdminPluginsOverviewView.vue'),
   AdminRulesView: () => import('@/views/admin/AdminRulesView.vue'),
   AdminRuntimeSettingsView: () => import('@/views/admin/AdminRuntimeSettingsView.vue'),
   AdminStorageView: () => import('@/views/admin/AdminStorageView.vue'),
@@ -51,4 +53,16 @@ export const adminRoutes: RouteRecordRaw[] = [
     name: entry.name,
     redirect: entry.to,
   })),
+  {
+    path: 'plugins/:pluginId',
+    name: 'admin-plugin-root',
+    component: views.AdminPluginHostView,
+    meta: { admin: true, moderator: false },
+  },
+  {
+    path: 'plugins/:pluginId/:pageId',
+    name: 'admin-plugin-page',
+    component: views.AdminPluginHostView,
+    meta: { admin: true, moderator: false },
+  },
 ]
