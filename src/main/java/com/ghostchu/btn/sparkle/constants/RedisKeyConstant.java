@@ -78,7 +78,10 @@ public enum RedisKeyConstant {
     GEOIP_CATALOG_ASN_ORG("sparkle:geoip:catalog:v1:asn_org"),
     GEOIP_CATALOG_ASN_RANKED("sparkle:geoip:catalog:v1:asn_ranked"),
     GEOIP_CATALOG_WORLD_CITY("sparkle:geoip:catalog:v1:world_city"),
-    GEOIP_CATALOG_WORLD_CITY_COUNTRY_PREFIX("sparkle:geoip:catalog:v1:world_cities:");
+    GEOIP_CATALOG_WORLD_CITY_COUNTRY_PREFIX("sparkle:geoip:catalog:v1:world_cities:"),
+    TRAFFIC_RANKING_GENERATION("sparkle:ranking:traffic:v1:gen"),
+    TRAFFIC_RANKING_TOP_PREFIX("sparkle:ranking:traffic:v1:top:"),
+    TRAFFIC_RANKING_USERS_PREFIX("sparkle:ranking:traffic:v1:users:");
 
     private final String key;
 

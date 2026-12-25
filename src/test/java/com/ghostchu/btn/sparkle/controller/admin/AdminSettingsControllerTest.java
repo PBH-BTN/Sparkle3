@@ -8,6 +8,7 @@ import com.ghostchu.btn.sparkle.service.AdminConfigService;
 import com.ghostchu.btn.sparkle.service.AdminSettingsService;
 import com.ghostchu.btn.sparkle.service.DatabaseConfigService;
 import com.ghostchu.btn.sparkle.service.IUserService;
+import com.ghostchu.btn.sparkle.service.IUserSwarmStatisticsService;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.MediaType;
@@ -30,6 +31,7 @@ class AdminSettingsControllerTest {
     private final Map<String, String> values = new HashMap<>();
     private final DatabaseConfigService database = mock(DatabaseConfigService.class);
     private final IUserService users = mock(IUserService.class);
+    private final IUserSwarmStatisticsService swarmStatistics = mock(IUserSwarmStatisticsService.class);
     private final MockMvc mvc;
 
     AdminSettingsControllerTest() throws Exception {
@@ -43,7 +45,7 @@ class AdminSettingsControllerTest {
         });
         var runtime = new AdminConfigService(database, 20, 20, false, false, true, 7,
                 true, false, true, "{{title}}", "{{content}}");
-        mvc = MockMvcBuilders.standaloneSetup(new AdminSettingsController(new AdminSettingsService(runtime, database)))
+        mvc = MockMvcBuilders.standaloneSetup(new AdminSettingsController(new AdminSettingsService(runtime, database), swarmStatistics))
                 .setControllerAdvice(new GlobalExceptionHandler())
                 .setCustomArgumentResolvers(new AuthenticationPrincipalArgumentResolver())
                 .addInterceptors(new AdminAccessInterceptor(users)).build();
@@ -81,6 +83,8 @@ class AdminSettingsControllerTest {
         mvc.perform(get("/api/admin/settings/features")).andExpect(jsonPath("clientDiscoveryEnabled").value(true));
         mvc.perform(get("/api/admin/settings/contact-template")).andExpect(jsonPath("subject").value("Test {{title}}"));
         mvc.perform(get("/api/admin/settings/homepage-display")).andExpect(jsonPath("enabled").value(false));
+        mvc.perform(post("/api/admin/settings/statistics/clear-cache")).andExpect(status().isOk()).andExpect(jsonPath("cleared").value(true));
+        verify(swarmStatistics).clearRankingCache();
         verify(database, never()).update(startsWith("sparkle.ping."), anyString(), any());
     }
 
@@ -95,6 +99,8 @@ class AdminSettingsControllerTest {
             mvc.perform(put("/api/admin/settings/" + section).contentType(MediaType.APPLICATION_JSON).content("{}"))
                     .andExpect(status().isForbidden());
         }
+        mvc.perform(post("/api/admin/settings/statistics/clear-cache")).andExpect(status().isForbidden());
+        verify(swarmStatistics, never()).clearRankingCache();
         verify(database, never()).update(anyString(), anyString(), any());
     }
 }

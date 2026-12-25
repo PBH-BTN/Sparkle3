@@ -51,6 +51,30 @@
         LIMIT 500
     </select>
 
+    <select id="calcAllUsersRanking" resultMap="userSwarmStatisticTrackRankingDtoResultMap">
+        WITH aggregated AS (
+            SELECT
+                user_id,
+                LEAST(SUM(upload), 9223372036854775807)::bigint AS sent_traffic_self_report,
+                LEAST(SUM(download), 9223372036854775807)::bigint AS received_traffic_self_report,
+                LEAST(SUM(upload_ack), 9223372036854775807)::bigint AS sent_traffic_other_ack,
+                LEAST(SUM(download_ack), 9223372036854775807)::bigint AS received_traffic_other_ack
+            FROM user_traffic_daily
+            WHERE day BETWEEN #{fromDay} AND #{throughDay}
+            <include refid="excludeIgnoredUsers"/>
+            GROUP BY user_id
+        )
+        SELECT
+            user_id,
+            sent_traffic_self_report,
+            sent_traffic_other_ack,
+            received_traffic_other_ack,
+            received_traffic_self_report,
+            RANK() OVER (ORDER BY <include refid="weightedTraffic"/> DESC) AS rank
+        FROM aggregated
+        ORDER BY rank ASC, user_id ASC
+    </select>
+
     <select id="calcUserRanking" resultMap="userSwarmStatisticTrackRankingDtoResultMap">
         WITH aggregated AS MATERIALIZED (
             SELECT
