@@ -66,6 +66,8 @@ public class DatabaseConfigService {
             "sparkle.homepage-statistics-refresh.modules.companion-charts.refresh-interval-minutes",
             "sparkle.homepage-statistics-refresh.modules.ip-flags.enabled",
             "sparkle.homepage-statistics-refresh.modules.ip-flags.refresh-interval-minutes",
+            "sparkle.homepage-statistics-refresh.modules.ban-trends.enabled",
+            "sparkle.homepage-statistics-refresh.modules.ban-trends.refresh-interval-minutes",
             "sparkle.analyse.geoip-city-blacklist.enabled",
             "sparkle.analyse.geoip-city-blacklist.schedule",
             "sparkle.analyse.geoip-permissive.enabled",

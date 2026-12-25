@@ -42,6 +42,7 @@ public class HomepageStatisticsRefreshService {
     private final StatisticsRefreshServiceImpl statisticsRefreshService;
     private final HomeStatisticsService homeStatisticsService;
     private final HomepageIpFlagService ipFlagService;
+    private final HomepageBanTrendService banTrendService;
     private final DatabaseConfigService databaseConfigService;
     private final TaskStatusService taskStatusService;
     private final ConcurrentMap<String, AtomicBoolean> running = new ConcurrentHashMap<>();
@@ -54,6 +55,7 @@ public class HomepageStatisticsRefreshService {
             StatisticsRefreshServiceImpl statisticsRefreshService,
             HomeStatisticsService homeStatisticsService,
             HomepageIpFlagService ipFlagService,
+            HomepageBanTrendService banTrendService,
             DatabaseConfigService databaseConfigService,
             TaskStatusService taskStatusService,
             TaskManualExecutionService taskManualExecutionService
@@ -61,6 +63,7 @@ public class HomepageStatisticsRefreshService {
         this.statisticsRefreshService = statisticsRefreshService;
         this.homeStatisticsService = homeStatisticsService;
         this.ipFlagService = ipFlagService;
+        this.banTrendService = banTrendService;
         this.databaseConfigService = databaseConfigService;
         this.taskStatusService = taskStatusService;
         long dueAt = System.currentTimeMillis();
@@ -125,6 +128,11 @@ public class HomepageStatisticsRefreshService {
 
     public boolean isIpFlagsEnabled() {
         return getConfig().stream().anyMatch(config -> Module.IP_FLAGS.id().equals(config.module())
+                && config.enabled());
+    }
+
+    public boolean isBanTrendsEnabled() {
+        return getConfig().stream().anyMatch(config -> Module.BAN_TRENDS.id().equals(config.module())
                 && config.enabled());
     }
 
@@ -331,6 +339,7 @@ public class HomepageStatisticsRefreshService {
             case IP_FLAGS -> {
                 return ipFlagService.publish();
             }
+            case BAN_TRENDS -> banTrendService.refreshCache();
         }
         return true;
     }
@@ -471,7 +480,8 @@ public class HomepageStatisticsRefreshService {
         TORRENTS("torrents", 40),
         NETWORK_CHARTS("network-charts", 5),
         COMPANION_CHARTS("companion-charts", 5),
-        IP_FLAGS("ip-flags", 1);
+        IP_FLAGS("ip-flags", 1),
+        BAN_TRENDS("ban-trends", 10);
 
         private static final Map<String, Module> BY_ID = java.util.Arrays.stream(values())
                 .collect(java.util.stream.Collectors.toMap(

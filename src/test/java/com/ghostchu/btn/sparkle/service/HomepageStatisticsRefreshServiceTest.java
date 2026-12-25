@@ -27,18 +27,22 @@ class HomepageStatisticsRefreshServiceTest {
                 "sparkle.homepage-statistics-refresh.modules.ban-history.enabled", "false",
                 "sparkle.homepage-statistics-refresh.modules.network-charts.enabled", "false",
                 "sparkle.homepage-statistics-refresh.modules.companion-charts.enabled", "false",
-                "sparkle.homepage-statistics-refresh.modules.ip-flags.enabled", "false"
+                "sparkle.homepage-statistics-refresh.modules.ip-flags.enabled", "false",
+                "sparkle.homepage-statistics-refresh.modules.ban-trends.enabled", "false"
         ));
         var tasks = mock(TaskStatusService.class);
         HomepageStatisticsRefreshService service = new HomepageStatisticsRefreshService(
                 mock(StatisticsRefreshServiceImpl.class), mock(HomeStatisticsService.class),
-                mock(HomepageIpFlagService.class), config, tasks, mock(TaskManualExecutionService.class));
+                mock(HomepageIpFlagService.class), mock(HomepageBanTrendService.class),
+                config, tasks, mock(TaskManualExecutionService.class));
 
         assertEquals(Map.of(
                 "ban-history", false, "active-apps", true, "swarm-tracker", true,
-                "torrents", true, "network-charts", false, "companion-charts", false, "ip-flags", false
+                "torrents", true, "network-charts", false, "companion-charts", false,
+                "ip-flags", false, "ban-trends", false
         ), service.enabledModules());
         assertFalse(service.isIpFlagsEnabled());
+        assertFalse(service.isBanTrendsEnabled());
         service.runScheduledRefreshes();
         verify(tasks).configure(argThat((TaskDefinition task) ->
                 task.id().equals("homepage-statistics-ip-flags") && !task.enabled()));
@@ -52,7 +56,8 @@ class HomepageStatisticsRefreshServiceTest {
         when(config.getRawValues(anyList())).thenReturn(Map.of());
         HomepageStatisticsRefreshService service = new HomepageStatisticsRefreshService(
                 mock(StatisticsRefreshServiceImpl.class), mock(HomeStatisticsService.class),
-                mock(HomepageIpFlagService.class), config, mock(TaskStatusService.class),
+                mock(HomepageIpFlagService.class), mock(HomepageBanTrendService.class),
+                config, mock(TaskStatusService.class),
                 mock(TaskManualExecutionService.class));
         assertEquals(HttpStatus.BAD_REQUEST, assertThrows(BusinessException.class,
                 () -> service.requestRefresh("bittorrent-traffic", null)).getStatusCode());

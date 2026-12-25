@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.ghostchu.btn.sparkle.mapper.HomepageBanTrendMapper">
+    <select id="selectDailyModuleCounts"
+            resultType="com.ghostchu.btn.sparkle.mapper.HomepageBanTrendMapper$DailyModuleCount">
+        <choose>
+            <when test="useAggregate">
+                SELECT
+                    (bucket AT TIME ZONE 'UTC')::date AS day,
+                    module_name AS moduleName,
+                    SUM(ban_count)::bigint AS count
+                FROM public.dashboard_ban_daily_module
+                WHERE bucket &gt;= #{startAt} AND bucket &lt; #{endAt}
+                GROUP BY day, module_name
+                ORDER BY day, module_name
+            </when>
+            <otherwise>
+                SELECT
+                    (time_bucket(INTERVAL '1 day', populate_time) AT TIME ZONE 'UTC')::date AS day,
+                    COALESCE(NULLIF(module_name, ''), 'Unknown') AS moduleName,
+                    COUNT(*)::bigint AS count
+                FROM public.ban_history
+                WHERE populate_time &gt;= #{startAt} AND populate_time &lt; #{endAt}
+                GROUP BY day, COALESCE(NULLIF(module_name, ''), 'Unknown')
+                ORDER BY day, moduleName
+            </otherwise>
+        </choose>
+    </select>
+</mapper>
