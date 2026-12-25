@@ -20,8 +20,7 @@ import java.util.concurrent.TimeUnit;
 public class IPDBManager {
     private final Cache<String, IPDBResponse> geoIpCache = CacheBuilder.newBuilder()
             .expireAfterAccess(300000, TimeUnit.MILLISECONDS)
-            .maximumSize(10_000)
-            .softValues()
+            .maximumSize(2_000)
             .build();
     @Getter
     @Nullable

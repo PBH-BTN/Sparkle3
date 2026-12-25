@@ -153,12 +153,12 @@ public class GeoIpCatalogService {
 
     // Tiny bounded caches for hot hydration lookups so single-row lookups avoid repeated Redis round-trips.
     private final Cache<Long, Optional<String>> asnHotCache = CacheBuilder.newBuilder()
-            .maximumSize(2_000)
-            .expireAfterAccess(Duration.ofMinutes(10))
+            .maximumSize(500)
+            .expireAfterAccess(Duration.ofMinutes(5))
             .build();
     private final Cache<Long, Optional<IPDB.WorldCityEntry>> worldCityHotCache = CacheBuilder.newBuilder()
-            .maximumSize(2_000)
-            .expireAfterAccess(Duration.ofMinutes(10))
+            .maximumSize(500)
+            .expireAfterAccess(Duration.ofMinutes(5))
             .build();
 
     @Autowired

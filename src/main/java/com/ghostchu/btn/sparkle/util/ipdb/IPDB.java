@@ -736,7 +736,7 @@ public final class IPDB implements AutoCloseable {
 
     public static final class MaxMindNodeCache implements NodeCache {
         private final Cache<@NotNull CacheKey, @NotNull DecodedValue> cache = CacheBuilder.newBuilder()
-                .maximumSize(2000)
+                .maximumSize(512)
                 .expireAfterAccess(Duration.ofHours(1))
                 .build();
 
