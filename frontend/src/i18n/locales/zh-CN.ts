@@ -1877,6 +1877,18 @@ export default {
           name: '插件种群事件分发',
           description: '在种群数据提交后异步向已注册的插件监听器分发批次记录。',
         },
+        'mq-btn-swarm-ingest': {
+          name: 'BTN 种群写入消费（RocketMQ）',
+          description: '从 RocketMQ 队列异步消费 BTN 上报的种群快照并写入数据库与生涯统计。',
+        },
+        'mq-btn-ban-ingest': {
+          name: 'BTN 封禁历史写入消费（RocketMQ）',
+          description: '从 RocketMQ 队列异步消费 BTN 上报的封禁历史并写入 TimescaleDB。',
+        },
+        'mq-btn-client-discovery': {
+          name: 'BTN 客户端特征发现消费（RocketMQ）',
+          description: '从 RocketMQ 队列异步识别并记录 BTN 上报中的 BitTorrent 客户端特征。',
+        },
         'ban-history-data-retention': {
           name: '封禁记录条件保留清理',
           description: '按自定义筛选规则分段删除超过对应保留时长的封禁记录。',

@@ -1902,6 +1902,18 @@ export default {
           name: 'Plugin swarm event dispatch',
           description: 'Asynchronously dispatches committed swarm ingestion batches to registered plugin listeners.',
         },
+        'mq-btn-swarm-ingest': {
+          name: 'BTN swarm ingestion consumer (RocketMQ)',
+          description: 'Consumes validated BTN swarm snapshots from RocketMQ and persists them to PostgreSQL.',
+        },
+        'mq-btn-ban-ingest': {
+          name: 'BTN ban history ingestion consumer (RocketMQ)',
+          description: 'Consumes validated BTN ban history batches from RocketMQ and writes them to TimescaleDB.',
+        },
+        'mq-btn-client-discovery': {
+          name: 'BTN client discovery consumer (RocketMQ)',
+          description: 'Consumes peer identity observations from RocketMQ to classify and store BitTorrent clients.',
+        },
         'ban-history-data-retention': {
           name: 'Ban history conditional retention cleanup',
           description: 'Deletes ban history records past custom rule retention durations in bounded batches.',
