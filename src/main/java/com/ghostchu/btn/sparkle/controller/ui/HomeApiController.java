@@ -11,8 +11,10 @@ import com.ghostchu.btn.sparkle.service.HomepageStatisticsRefreshService;
 import com.ghostchu.btn.sparkle.service.IUserSwarmStatisticsService;
 import com.ghostchu.btn.sparkle.service.IUserService;
 import com.ghostchu.btn.sparkle.service.NavigationService;
+import com.ghostchu.btn.sparkle.service.SessionImpersonationService;
 import com.ghostchu.btn.sparkle.service.UserPrivacyService;
 import com.ghostchu.btn.sparkle.service.points.PointsService;
+import jakarta.servlet.http.HttpServletRequest;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.headers.Header;
 import io.swagger.v3.oas.annotations.media.Schema;
@@ -41,6 +43,7 @@ public class HomeApiController {
     private final PointsService pointsService;
     private final UserPrivacyService privacyService;
     private final HomepageStatisticsRefreshService homepageStatisticsRefreshService;
+    private final SessionImpersonationService impersonationService;
 
     public HomeApiController(@Qualifier("stringLongRedisTemplate") RedisTemplate<String, Long> redisTemplate,
                              IUserSwarmStatisticsService userSwarmStatisticsService,
@@ -49,7 +52,8 @@ public class HomeApiController {
                              NavigationService navigationService,
                              PointsService pointsService,
                              UserPrivacyService privacyService,
-                             HomepageStatisticsRefreshService homepageStatisticsRefreshService) {
+                             HomepageStatisticsRefreshService homepageStatisticsRefreshService,
+                             SessionImpersonationService impersonationService) {
         this.redisTemplate = redisTemplate;
         this.userSwarmStatisticsService = userSwarmStatisticsService;
         this.userService = userService;
@@ -58,6 +62,7 @@ public class HomeApiController {
         this.pointsService = pointsService;
         this.privacyService = privacyService;
         this.homepageStatisticsRefreshService = homepageStatisticsRefreshService;
+        this.impersonationService = impersonationService;
     }
 
     @GetMapping("/session")
@@ -67,7 +72,8 @@ public class HomeApiController {
         headers = @Header(name = "Set-Cookie", description = "May initialize the XSRF-TOKEN cookie for subsequent browser writes.", schema = @Schema(type = "string")),
         useReturnTypeSchema = true)
     public SessionResponse session(@AuthenticationPrincipal SparkleUserDetails userDetails,
-                                   CsrfToken csrfToken) {
+                                   CsrfToken csrfToken,
+                                   HttpServletRequest request) {
         // Materialize the SPA CSRF token so the XSRF-TOKEN cookie exists before any write request.
         csrfToken.getToken();
         if (userDetails == null) {
@@ -77,10 +83,13 @@ public class HomeApiController {
         if (user == null) {
             return SessionResponse.anonymous();
         }
-        try {
-            pointsService.awardDailyLogin(user.getId());
-        } catch (Exception ignored) {
-            // A points failure must not prevent the session from loading.
+        var impersonation = impersonationService.current(request);
+        if (impersonation == null) {
+            try {
+                pointsService.awardDailyLogin(user.getId());
+            } catch (Exception ignored) {
+                // A points failure must not prevent the session from loading.
+            }
         }
         var statisticsConfig = adminConfigService.get();
         var navigation = navigationService.listPublic();
@@ -89,7 +98,8 @@ public class HomeApiController {
                     true,
                     UserView.from(user, privacyService.get(user.getId())),
                     null,
-                    navigation
+                    navigation,
+                    impersonation
             );
         }
         var statistics = userSwarmStatisticsService.getUserWindowTraffic(user.getId());
@@ -100,7 +110,8 @@ public class HomeApiController {
                         statistics,
                         statisticsConfig.swarmStatisticsWindowDays()
                 ),
-                navigation
+                navigation,
+                impersonation
         );
     }
 
