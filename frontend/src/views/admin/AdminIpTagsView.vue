@@ -10,9 +10,11 @@ import type { IpTagCategory, IpTagInfo, ReadOnlyIpTagProviderInfo, UserIpTagSubm
 import PageHeader from '@/components/PageHeader.vue'
 import IpTagDialog from '@/components/admin/IpTagDialog.vue'
 import IpTagIcon, { IP_TAG_ICON_NAMES, hasIpTagIcon } from '@/components/IpTagIcon.vue'
+import { useAdminPendingBadgesStore } from '@/stores/adminPendingBadges'
 
 const { t } = useI18n()
 const { formatDate, formatNumber } = useFormatters()
+const pendingBadges = useAdminPendingBadgesStore()
 const activeTab = ref('tags')
 const dialog = ref<InstanceType<typeof IpTagDialog>>()
 const categories = ref<IpTagCategory[]>([])
@@ -272,7 +274,7 @@ async function approveSubmissions(ids: number[]) {
     await adminApi.approveIpTagSubmissions(ids)
     Message.success(t('ipTags.approvedSuccess'))
     selectedSubmissionIds.value = selectedSubmissionIds.value.filter(id => !ids.includes(id))
-    await Promise.all([loadSubmissions(submissionPage.value), load(page.value, true)])
+    await Promise.all([loadSubmissions(submissionPage.value), load(page.value, true), pendingBadges.refresh()])
   } catch {
     Message.error(t('ipTags.failed'))
   } finally {
@@ -287,7 +289,7 @@ async function rejectSubmissions(ids: number[]) {
     await adminApi.rejectIpTagSubmissions(ids)
     Message.success(t('ipTags.rejectedSuccess'))
     selectedSubmissionIds.value = selectedSubmissionIds.value.filter(id => !ids.includes(id))
-    await loadSubmissions(submissionPage.value)
+    await Promise.all([loadSubmissions(submissionPage.value), pendingBadges.refresh()])
   } catch {
     Message.error(t('ipTags.failed'))
   } finally {
@@ -486,7 +488,17 @@ onUnmounted(() => {
         </div>
       </a-tab-pane>
 
-      <a-tab-pane key="submissions" :title="t('ipTags.tabSubmissions')">
+      <a-tab-pane key="submissions">
+        <template #title>
+          <span class="tab-title-with-badge">
+            <span>{{ t('ipTags.tabSubmissions') }}</span>
+            <a-badge
+              v-if="pendingBadges.badgeCount('ip-tags:submissions') > 0"
+              :count="pendingBadges.badgeCount('ip-tags:submissions')"
+              :max-count="99"
+            />
+          </span>
+        </template>
         <a-card class="surface-card table-card">
           <div class="batch-bar">
             <a-radio-group v-model="submissionStatus" type="button" size="small" @change="loadSubmissions(1)">
@@ -710,6 +722,7 @@ onUnmounted(() => {
 </template>
 
 <style scoped>
+.tab-title-with-badge { display: inline-flex; align-items: center; gap: 6px; }
 .category-chips { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .category-chip { display: inline-flex; align-items: center; }
 .category-chip-trigger { padding: 0 6px; }

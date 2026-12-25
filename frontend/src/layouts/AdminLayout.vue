@@ -4,6 +4,7 @@ import { useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { IconArrowLeft, IconLock, IconMenu, IconSearch } from '@arco-design/web-vue/es/icon'
 import { useSessionStore } from '@/stores/session'
+import { useAdminPendingBadgesStore } from '@/stores/adminPendingBadges'
 import { adminCategories, adminPages } from '@/router/adminNavigation'
 import { adminApi } from '@/api/admin'
 import type { PluginListResponse, PluginMenuItem, PluginSummary } from '@/api/adminTypes'
@@ -11,6 +12,7 @@ import type { PluginListResponse, PluginMenuItem, PluginSummary } from '@/api/ad
 const route = useRoute()
 const router = useRouter()
 const session = useSessionStore()
+const pendingBadges = useAdminPendingBadgesStore()
 const { t, locale } = useI18n()
 const drawerVisible = ref(false)
 const categoryNav = ref<HTMLElement>()
@@ -45,6 +47,14 @@ const isPluginsCategory = computed(() => currentCategory.value?.id === 'plugins'
 const items = computed(() => pages.value
   .filter((page) => page.category === currentCategory.value?.id)
   .sort((a, b) => Number(a.locked) - Number(b.locked)))
+
+function pageBadgeCount(item: { id: string; locked: boolean }): number {
+  return item.locked ? 0 : pendingBadges.pageCount(item.id)
+}
+
+function categoryBadgeCount(categoryId: string): number {
+  return pendingBadges.categoryCount(pages.value.filter((page) => page.category === categoryId))
+}
 
 const openPluginSubMenus = computed(() => installedPlugins.value.map((p) => `plugin:${p.id}`))
 
@@ -140,6 +150,7 @@ function syncSidebar() {
 
 let sidebarObserver: ResizeObserver | undefined
 let sidebarFrame = 0
+let badgeTimer: number | undefined
 function scheduleSidebar() {
   cancelAnimationFrame(sidebarFrame)
   sidebarFrame = requestAnimationFrame(syncSidebar)
@@ -151,11 +162,14 @@ onMounted(() => {
   window.addEventListener('resize', scheduleSidebar)
   window.addEventListener('sparkle:plugins-updated', onPluginsUpdated)
   void loadPlugins()
+  void pendingBadges.refresh()
+  badgeTimer = window.setInterval(() => void pendingBadges.refresh(), 60_000)
   syncSidebar()
 })
 onBeforeUnmount(() => {
   sidebarObserver?.disconnect()
   cancelAnimationFrame(sidebarFrame)
+  if (badgeTimer !== undefined) window.clearInterval(badgeTimer)
   window.removeEventListener('resize', scheduleSidebar)
   window.removeEventListener('sparkle:plugins-updated', onPluginsUpdated)
 })
@@ -191,7 +205,13 @@ watch(() => route.path, async (path) => {
           :class="{ active: category.id === currentCategory?.id }"
           :aria-current="category.id === currentCategory?.id ? 'page' : undefined"
           @click="selectCategory(category.id)">
-          {{ t(category.label) }}
+          <span>{{ t(category.label) }}</span>
+          <a-badge
+            v-if="!category.locked && categoryBadgeCount(category.id) > 0"
+            :count="categoryBadgeCount(category.id)"
+            :max-count="99"
+            class="nav-badge"
+          />
           <IconLock v-if="category.locked" class="lock-icon" />
         </button>
       </nav>
@@ -229,8 +249,16 @@ watch(() => route.path, async (path) => {
           @menu-item-click="navigate"
         >
           <a-menu-item v-for="item in items" :key="item.path" :disabled="item.locked">
-            <span class="menu-label">{{ t(item.label) }}</span>
-            <IconLock v-if="item.locked" class="lock-icon menu-lock" />
+            <span class="menu-item-row">
+              <span class="menu-label">{{ t(item.label) }}</span>
+              <a-badge
+                v-if="pageBadgeCount(item) > 0"
+                :count="pageBadgeCount(item)"
+                :max-count="99"
+                class="menu-badge"
+              />
+              <IconLock v-if="item.locked" class="lock-icon" />
+            </span>
           </a-menu-item>
 
           <template v-if="isPluginsCategory && isAdmin">
@@ -277,8 +305,16 @@ watch(() => route.path, async (path) => {
         @menu-item-click="navigate"
       >
         <a-menu-item v-for="item in items" :key="item.path" :disabled="item.locked">
-          <span class="menu-label">{{ t(item.label) }}</span>
-          <IconLock v-if="item.locked" class="lock-icon menu-lock" />
+          <span class="menu-item-row">
+            <span class="menu-label">{{ t(item.label) }}</span>
+            <a-badge
+              v-if="pageBadgeCount(item) > 0"
+              :count="pageBadgeCount(item)"
+              :max-count="99"
+              class="menu-badge"
+            />
+            <IconLock v-if="item.locked" class="lock-icon" />
+          </span>
         </a-menu-item>
         <template v-if="isPluginsCategory && isAdmin">
           <a-sub-menu v-for="plugin in installedPlugins" :key="`drawer-plugin:${plugin.id}`">
@@ -316,7 +352,7 @@ watch(() => route.path, async (path) => {
 .admin-heading, .admin-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .admin-heading strong { font-size: 17px; }
 .admin-categories { display: flex; gap: 6px; margin-top: 10px; padding-bottom: 8px; overflow-x: auto; }
-.admin-categories button { flex-shrink: 0; padding: 8px 15px; border: 0; border-radius: var(--app-radius); color: var(--color-text-2); background: transparent; font: inherit; cursor: pointer; }
+.admin-categories button { display: inline-flex; align-items: center; gap: 6px; flex-shrink: 0; padding: 8px 15px; border: 0; border-radius: var(--app-radius); color: var(--color-text-2); background: transparent; font: inherit; cursor: pointer; }
 .admin-categories button:hover { background: var(--color-fill-2); }
 .admin-categories button.active { color: rgb(var(--primary-6)); background: var(--color-primary-light-1); font-weight: 600; }
 .admin-categories button:focus-visible { outline: 2px solid rgb(var(--primary-6)); outline-offset: -2px; }
@@ -333,8 +369,9 @@ watch(() => route.path, async (path) => {
 .admin-categories button:disabled { color: var(--color-text-4); cursor: not-allowed; }
 .admin-categories button:disabled:hover { background: transparent; }
 .lock-icon { margin-left: 4px; font-size: 12px; vertical-align: -1px; }
-.menu-label { flex: 1; }
-.menu-lock { float: right; margin-top: 4px; }
+.menu-item-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; width: 100%; }
+.menu-label { flex: 1; min-width: 0; }
+.nav-badge, .menu-badge { flex-shrink: 0; line-height: 1; }
 .admin-menu-button { display: none; }
 @media (max-width: 980px) {
   .admin-body { grid-template-columns: 1fr; }

@@ -6,6 +6,11 @@ import type {
   UsernameVisibility,
 } from './types'
 
+export interface AdminPendingBadgesResponse {
+  badges: Record<string, number>
+  pages: Record<string, number>
+}
+
 export interface RuleWindow {
   startsAt: string | null
   endsAt: string | null

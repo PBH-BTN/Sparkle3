@@ -1,6 +1,7 @@
 import { request } from './http'
 import type { ImpersonationActionResponse } from './types'
 import type {
+  AdminPendingBadgesResponse,
   ClientFeatures,
   IpTagCategory,
   IpTagCategoryEdit,
@@ -902,4 +903,6 @@ export const adminApi = {
     request<PluginSummary>(`/api/admin/plugins/${encodeURIComponent(pluginId)}`, {}, { notifyOnError: false }),
   ipTagProviders: () =>
     request<ReadOnlyIpTagProviderInfo[]>('/api/admin/ip-tags/providers', {}, { notifyOnError: false }),
+  pendingBadges: () =>
+    request<AdminPendingBadgesResponse>('/api/admin/pending-badges', {}, { notifyOnError: false }),
 }
