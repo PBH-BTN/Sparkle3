@@ -287,14 +287,15 @@ public class PointsService {
             Map<PointCategory, PointAwardBucket.Contribution> contributions
     ) {
         List<Map<String, Object>> payload = new ArrayList<>();
-        for (Map.Entry<PointCategory, PointAwardBucket.Contribution> entry
-                : contributions.entrySet()) {
-            Map<String, Object> item = new LinkedHashMap<>();
-            item.put("category", entry.getKey().name());
-            item.put("points", entry.getValue().getPoints());
-            item.put("cap", pointRulesService.dailyCap(entry.getKey()));
-            payload.add(item);
-        }
+        contributions.entrySet().stream()
+                .sorted(Comparator.comparing(entry -> entry.getKey().name()))
+                .forEach(entry -> {
+                    Map<String, Object> item = new LinkedHashMap<>();
+                    item.put("category", entry.getKey().name());
+                    item.put("points", entry.getValue().getPoints());
+                    item.put("cap", pointRulesService.dailyCap(entry.getKey()));
+                    payload.add(item);
+                });
 
         Map<PointCategory, Long> result = new EnumMap<>(PointCategory.class);
         pointsMapper.applyDailyCategories(userId, pointDay, toJson(payload))
