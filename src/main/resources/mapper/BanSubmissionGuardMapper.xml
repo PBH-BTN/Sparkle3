@@ -10,21 +10,23 @@
         RETURNING fingerprint::text
     </select>
 
-    <sql id="advancesWindow">
-        EXCLUDED.window_ban_at IS NOT NULL
-        AND (state.latest_ban_at IS NULL OR EXCLUDED.window_ban_at > state.latest_ban_at)
-        AND (state.window_seen IS NULL OR state.window_seen &lt;= #{previousWindow})
-        AND (state.window_ban_at IS NULL OR state.window_seen &lt;= #{quietCutoff}
-            OR EXCLUDED.window_ban_at >= state.window_ban_at + #{windowMillis} * INTERVAL '1 millisecond')
+    <sql id="hasActive">
+        EXCLUDED.windows > 0
+    </sql>
+
+    <sql id="isQuiet">
+        (state.window_seen IS NULL OR state.window_seen &lt;= #{quietCutoff}
+            OR (state.window_ban_at IS NOT NULL AND state.window_ban_at &lt;= #{quietCutoff}))
     </sql>
 
     <sql id="nextWindows">
-        CASE WHEN state.window_seen IS NULL OR state.window_seen &lt;= #{quietCutoff}
-            THEN 1 ELSE LEAST(state.windows + 1, 1000000) END
+        CASE WHEN <include refid="isQuiet"/>
+            THEN LEAST(EXCLUDED.windows, 1000000)
+            ELSE LEAST(state.windows + EXCLUDED.windows, 1000000) END
     </sql>
 
     <sql id="detectsRepeat">
-        (<include refid="advancesWindow"/>) AND (<include refid="nextWindows"/>) >= #{threshold}
+        (<include refid="hasActive"/>) AND (<include refid="nextWindows"/>) >= #{threshold}
     </sql>
 
     <resultMap id="targetObservation" type="com.ghostchu.btn.sparkle.mapper.BanSubmissionGuardMapper$TargetObservation">
@@ -32,6 +34,7 @@
             <idArg column="target" javaType="string"/>
             <arg column="replays" javaType="_long"/>
             <arg column="blocked" javaType="_boolean"/>
+            <arg column="allowed_before_block" javaType="_int"/>
         </constructor>
     </resultMap>
 
@@ -43,32 +46,39 @@
         WITH observed AS (
         INSERT INTO public.ban_submission_target AS state (
             app_id, target, peer_network, peer_port, module_name, rule_name, first_seen, last_seen,
-            window_seen, window_ban_at, latest_ban_at, windows, peak_windows, replays
+            window_seen, window_ban_at, latest_ban_at, windows, peak_windows, detected, detection_hits, replays
         )
         SELECT #{appId}, incoming.target,
             network(set_masklen(incoming.ip, CASE family(incoming.ip) WHEN 4 THEN 24 ELSE 64 END))::text,
             incoming.port, incoming.module, incoming.rule, #{now}, #{now},
-            CASE WHEN incoming.latest > #{quietCutoff} THEN #{now} END,
-            CASE WHEN incoming.latest > #{quietCutoff} THEN incoming.latest END,
+            CASE WHEN incoming.active_entries > 0 THEN #{now} END,
+            CASE WHEN incoming.active_entries > 0 THEN incoming.latest END,
             incoming.latest,
-            CASE WHEN incoming.latest > #{quietCutoff} THEN 1 ELSE 0 END,
-            CASE WHEN incoming.latest > #{quietCutoff} THEN 1 ELSE 0 END,
+            LEAST(incoming.active_entries, 1000000),
+            LEAST(incoming.active_entries, 1000000),
+            incoming.active_entries >= #{threshold},
+            CASE WHEN incoming.active_entries >= #{threshold} THEN 1 ELSE 0 END,
             incoming.additional_entries
         FROM (VALUES
             <foreach collection="rows" item="row" separator=",">
                 (CAST(#{row.hash} AS uuid), CAST(#{row.ip} AS inet), #{row.port}, #{row.module},
                  CAST(#{row.rule,jdbcType=VARCHAR} AS text), CAST(#{row.latest,jdbcType=TIMESTAMP_WITH_TIMEZONE} AS timestamptz),
-                 #{row.additionalEntries})
+                 #{row.additionalEntries}, #{row.activeEntries})
             </foreach>
-        ) AS incoming(target, ip, port, module, rule, latest, additional_entries)
+        ) AS incoming(target, ip, port, module, rule, latest, additional_entries, active_entries)
         ORDER BY incoming.target
         ON CONFLICT (app_id, target) DO UPDATE SET
+            peer_port = EXCLUDED.peer_port,
             last_seen = GREATEST(state.last_seen, EXCLUDED.last_seen),
             latest_ban_at = GREATEST(state.latest_ban_at, EXCLUDED.latest_ban_at),
-            window_seen = CASE WHEN <include refid="advancesWindow"/> THEN EXCLUDED.window_seen ELSE state.window_seen END,
-            window_ban_at = CASE WHEN <include refid="advancesWindow"/> THEN EXCLUDED.window_ban_at ELSE state.window_ban_at END,
-            windows = CASE WHEN <include refid="advancesWindow"/> THEN <include refid="nextWindows"/> ELSE state.windows END,
-            peak_windows = CASE WHEN <include refid="advancesWindow"/>
+            window_seen = CASE WHEN <include refid="hasActive"/>
+                THEN GREATEST(COALESCE(state.window_seen, EXCLUDED.window_seen), EXCLUDED.window_seen)
+                ELSE state.window_seen END,
+            window_ban_at = CASE WHEN <include refid="hasActive"/>
+                THEN GREATEST(COALESCE(state.window_ban_at, EXCLUDED.window_ban_at), EXCLUDED.window_ban_at)
+                ELSE state.window_ban_at END,
+            windows = CASE WHEN <include refid="hasActive"/> THEN <include refid="nextWindows"/> ELSE state.windows END,
+            peak_windows = CASE WHEN <include refid="hasActive"/>
                 THEN GREATEST(state.peak_windows, <include refid="nextWindows"/>) ELSE state.peak_windows END,
             detected = state.detected OR (<include refid="detectsRepeat"/>),
             detection_hits = CASE WHEN <include refid="detectsRepeat"/>
@@ -77,9 +87,16 @@
             replays = EXCLUDED.replays + CASE WHEN state.last_seen >= #{replaySince} THEN state.replays + 1 ELSE 0 END
         RETURNING new.target, new.replays - (<include refid="previousReplayTotal"/>) AS replays,
             #{suppression} AND new.windows >= #{threshold}
-                AND COALESCE(new.window_seen > #{quietCutoff}, FALSE) AS blocked
+                AND COALESCE(new.window_seen > #{quietCutoff}, FALSE)
+                AND COALESCE(new.window_ban_at > #{quietCutoff}, FALSE) AS blocked,
+            CASE WHEN old.windows IS NULL
+                    OR old.window_seen IS NULL OR old.window_seen &lt;= #{quietCutoff}
+                    OR (old.window_ban_at IS NOT NULL AND old.window_ban_at &lt;= #{quietCutoff})
+                THEN GREATEST(#{threshold} - 1, 0)
+                ELSE GREATEST(#{threshold} - 1 - old.windows, 0)
+            END AS allowed_before_block
         )
-        SELECT target::text, replays, blocked FROM observed
+        SELECT target::text, replays, blocked, allowed_before_block FROM observed
         WHERE replays > 0 OR blocked
     </select>
 
@@ -96,7 +113,9 @@
 
     <sql id="status">
         CASE
-            WHEN window_seen > #{query.quietCutoff} AND windows >= #{query.threshold}
+            WHEN window_seen > #{query.quietCutoff}
+                AND COALESCE(window_ban_at > #{query.quietCutoff}, FALSE)
+                AND windows >= #{query.threshold}
                 THEN CASE WHEN #{query.suppression} THEN 'blocking' ELSE 'observing' END
             WHEN detected THEN 'quiet'
             ELSE 'replayed'

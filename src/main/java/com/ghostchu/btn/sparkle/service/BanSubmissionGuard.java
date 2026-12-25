@@ -30,9 +30,11 @@ import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.IdentityHashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -81,17 +83,21 @@ public class BanSubmissionGuard {
 
     private static final class Observation {
         private final Candidate candidate;
+        private int latestPort;
         private OffsetDateTime latest;
         private long entries;
+        private int activeEntries;
         private long blocked;
 
         private Observation(Candidate candidate) {
             this.candidate = candidate;
+            this.latestPort = candidate.ban().getPeerPort();
         }
 
         private Target row(String key) {
-            return new Target(key, candidate.ip().getHostAddress(), candidate.ban().getPeerPort(),
-                    truncate(candidate.ban().getModule()), truncate(candidate.ban().getRule()), latest, entries - 1);
+            return new Target(key, candidate.ip().getHostAddress(), latestPort,
+                    truncate(candidate.ban().getModule()), truncate(candidate.ban().getRule()),
+                    latest, entries - 1, activeEntries);
         }
     }
 
@@ -120,6 +126,7 @@ public class BanSubmissionGuard {
             inserted.addAll(mapper.insertFingerprints(batch));
         }
 
+        var cutoff = settings.quietCutoff(now);
         var newEntries = new ArrayList<Entry>();
         unique.forEach((fingerprint, entry) -> {
             var observation = observations.get(entry.target());
@@ -128,34 +135,50 @@ public class BanSubmissionGuard {
                 var at = entry.candidate().banAt();
                 if (observation.latest == null || at.isAfter(observation.latest)) {
                     observation.latest = at;
+                    observation.latestPort = entry.candidate().ban().getPeerPort();
+                }
+                if (at.isAfter(cutoff)) {
+                    observation.activeEntries++;
                 }
             }
         });
 
-        var cutoff = settings.quietCutoff(now);
-        var previousWindow = now.minus(settings.windowMillis(), ChronoUnit.MILLIS);
         var targets = observations.entrySet().stream()
                 .sorted(Map.Entry.comparingByKey())
                 .map(entry -> entry.getValue().row(entry.getKey()))
                 .toList();
         var replaySince = replaySince(now, settings.replayWindowDays());
-        var blocked = new HashSet<String>();
+        var allowedQuota = new HashMap<String, Integer>();
         long replays = 0;
         for (var batch : Lists.partition(targets, BATCH_SIZE)) {
-            for (var result : mapper.observe(appId, batch, now, replaySince, cutoff, previousWindow,
-                    settings.windowMillis(), settings.threshold(), settings.suppression())) {
+            for (var result : mapper.observe(appId, batch, now, replaySince, cutoff,
+                    settings.threshold(), settings.suppression())) {
                 replays += result.replays();
                 if (result.blocked()) {
-                    blocked.add(result.target());
+                    allowedQuota.put(result.target(), Math.max(0, result.allowedBeforeBlock()));
                 }
             }
         }
 
-        var accepted = new ArrayList<Candidate>(newEntries.size());
+        var activeNewByTarget = new HashMap<String, List<Entry>>();
         for (Entry entry : newEntries) {
-            if (blocked.contains(entry.target()) && entry.candidate().banAt().isAfter(cutoff)) {
-                observations.get(entry.target()).blocked++;
-            } else {
+            if (allowedQuota.containsKey(entry.target()) && entry.candidate().banAt().isAfter(cutoff)) {
+                activeNewByTarget.computeIfAbsent(entry.target(), ignored -> new ArrayList<>()).add(entry);
+            }
+        }
+        var suppressedEntries = Collections.newSetFromMap(new IdentityHashMap<Entry, Boolean>());
+        activeNewByTarget.forEach((target, entries) -> {
+            entries.sort(Comparator.comparing(entry -> entry.candidate().banAt()));
+            int allow = allowedQuota.get(target);
+            for (int i = allow; i < entries.size(); i++) {
+                suppressedEntries.add(entries.get(i));
+                observations.get(target).blocked++;
+            }
+        });
+
+        var accepted = new ArrayList<Candidate>(newEntries.size() - suppressedEntries.size());
+        for (Entry entry : newEntries) {
+            if (!suppressedEntries.contains(entry)) {
                 accepted.add(entry.candidate());
             }
         }
@@ -264,7 +287,6 @@ public class BanSubmissionGuard {
         var ban = candidate.ban();
         return asUuid(Hashing.sha256().newHasher()
                 .putObject(candidate.ip().getHostAddress(), TEXT)
-                .putInt(ban.getPeerPort())
                 .putObject(ban.getTorrentIdentifier(), TEXT)
                 .putObject(ban.getModule(), TEXT)
                 .putObject(ban.getRule(), TEXT).hash().asBytes());

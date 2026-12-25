@@ -12,9 +12,9 @@ public interface BanSubmissionGuardMapper {
     record Fingerprint(OffsetDateTime day, String hash) {}
 
     record Target(String hash, String ip, int port, String module, String rule,
-                  OffsetDateTime latest, long additionalEntries) {}
+                  OffsetDateTime latest, long additionalEntries, int activeEntries) {}
 
-    record TargetObservation(String target, long replays, boolean blocked) {}
+    record TargetObservation(String target, long replays, boolean blocked, int allowedBeforeBlock) {}
 
     record BlockedTarget(String hash, long count) {}
 
@@ -26,8 +26,7 @@ public interface BanSubmissionGuardMapper {
     List<TargetObservation> observe(@Param("appId") long appId, @Param("rows") List<Target> rows,
                                     @Param("now") OffsetDateTime now, @Param("replaySince") OffsetDateTime replaySince,
                                     @Param("quietCutoff") OffsetDateTime quietCutoff,
-                                    @Param("previousWindow") OffsetDateTime previousWindow,
-                                    @Param("windowMillis") long windowMillis, @Param("threshold") int threshold,
+                                    @Param("threshold") int threshold,
                                     @Param("suppression") boolean suppression);
 
     void recordSuppressed(@Param("appId") long appId, @Param("rows") List<BlockedTarget> rows);

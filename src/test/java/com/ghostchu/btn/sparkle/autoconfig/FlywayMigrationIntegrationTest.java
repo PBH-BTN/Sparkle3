@@ -1357,16 +1357,18 @@ class FlywayMigrationIntegrationTest {
             assertEquals(1, filterBans(guard, 10, List.of(banCandidate(start.plusSeconds(30), "2001:4860::8888")),
                     start.plusSeconds(30)).size());
             var observed = guard.events(1, 20, 10L, "repeated", "observing", start, null).records().getFirst();
-            assertEquals(3, observed.peakWindows());
+            assertEquals(4, observed.peakWindows());
             assertEquals(4, observed.replays());
             assertEquals("2001:4860::/64", observed.peerNetwork());
             assertEquals(0, observed.suppressed());
 
             when(config.booleanValue("syncBanHistory", "repeatBanSuppression")).thenReturn(true);
-            assertTrue(filterBans(guard, 10, List.of(banCandidate(start.plusSeconds(40), "2001:4860::8888")),
-                    start.plusSeconds(40)).isEmpty());
+            var rotatedPort = banCandidate(start.plusSeconds(40), "2001:4860::8888");
+            rotatedPort.ban().setPeerPort(54570);
+            assertTrue(filterBans(guard, 10, List.of(rotatedPort), start.plusSeconds(40)).isEmpty());
             var blocked = guard.events(1, 20, 10L, null, "blocking", null, null).records().getFirst();
             assertEquals(1, blocked.suppressed());
+            assertEquals(54570, blocked.peerPort());
             var rank = guard.rankApplications().getFirst();
             assertEquals("10", rank.appId());
             assertEquals(4, rank.replayBatches());
@@ -1383,7 +1385,24 @@ class FlywayMigrationIntegrationTest {
                     .andExpect(jsonPath("$[0].appId").value("10"))
                     .andExpect(jsonPath("$[0].replayBatches").value(5))
                     .andExpect(jsonPath("$[0].replays").value(6));
-            var afterQuiet = start.plusHours(2);
+
+            // Continuous reports within the quiet period keep extending banAt and remain suppressed.
+            var keepAlive1 = start.plusMinutes(40);
+            assertTrue(filterBans(guard, 10, List.of(banCandidate(keepAlive1, "2001:4860::8888")), keepAlive1).isEmpty());
+            var keepAlive2 = start.plusMinutes(80);
+            assertTrue(filterBans(guard, 10, List.of(banCandidate(keepAlive2, "2001:4860::8888")), keepAlive2).isEmpty());
+
+            // Single-batch high-frequency burst across changing ports is throttled after threshold - 1 entries.
+            var burst = IntStream.range(0, 6).mapToObj(i -> {
+                var candidate = banCandidate(start.plusSeconds(i * 5L), "123.202.216.28");
+                candidate.ban().setPeerPort(50_000 + i);
+                return candidate;
+            }).toList();
+            assertEquals(2, filterBans(guard, 60, burst, start.plusSeconds(30)).size());
+            assertTrue(filterBans(guard, 60, List.of(banCandidate(start.plusSeconds(35), "123.202.216.28")),
+                    start.plusSeconds(35)).isEmpty());
+
+            var afterQuiet = keepAlive2.plusHours(2);
             assertEquals(1, filterBans(guard, 10, List.of(banCandidate(afterQuiet, "2001:4860::8888")), afterQuiet).size());
             assertEquals(1, guard.events(1, 20, 10L, null, "quiet", null, null).total());
             assertTrue(mapper.dropExpiredFingerprints(start.minusDays(8)).isEmpty());
@@ -1407,9 +1426,9 @@ class FlywayMigrationIntegrationTest {
             assertTrue(guard.rankApplications().stream().noneMatch(row -> row.appId().equals("50")));
         }
 
-        var batch = IntStream.range(0, 501).mapToObj(port -> {
+        var batch = IntStream.range(0, 501).mapToObj(index -> {
             var candidate = banCandidate(start, "1.1.1.1");
-            candidate.ban().setPeerPort(10_000 + port);
+            candidate.ban().setTorrentIdentifier("torrent-" + index);
             return candidate;
         }).toList();
         Callable<Integer> submit = () -> {
