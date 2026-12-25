@@ -1,6 +1,9 @@
 package com.ghostchu.btn.sparkle.controller.ui.user;
 
+import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.ghostchu.btn.sparkle.entity.User;
+import com.ghostchu.btn.sparkle.entity.UserRel;
+import com.ghostchu.btn.sparkle.mapper.UserRelMapper;
 import com.ghostchu.btn.sparkle.security.SparkleUserDetails;
 import com.ghostchu.btn.sparkle.service.BlurredAvatarDiskCache;
 import com.ghostchu.btn.sparkle.service.IUserService;
@@ -42,22 +45,28 @@ import java.net.URI;
 public class UserAvatarController {
     private static final CacheControl AVATAR_CACHE_CONTROL =
             CacheControl.noCache().cachePrivate();
+    private static final String ANONYMOUS_AVATAR = "/img/anonymous-user.png";
+    private static final String GITHUB_AVATAR_PREFIX = "https://avatars.githubusercontent.com/u/";
+    private static final String GITHUB_AVATAR_SUFFIX = "?v=4";
     private static final RestTemplate REST_TEMPLATE = new RestTemplate();
     private static final int GENERATION_LOCK_COUNT = 64;
 
     private final IUserService userService;
     private final BlurredAvatarDiskCache blurredAvatarDiskCache;
     private final UserPrivacyService privacyService;
+    private final UserRelMapper userRelMapper;
     private final Object[] generationLocks = new Object[GENERATION_LOCK_COUNT];
 
     public UserAvatarController(
             IUserService userService,
             BlurredAvatarDiskCache blurredAvatarDiskCache,
-            UserPrivacyService privacyService
+            UserPrivacyService privacyService,
+            UserRelMapper userRelMapper
     ) {
         this.userService = userService;
         this.blurredAvatarDiskCache = blurredAvatarDiskCache;
         this.privacyService = privacyService;
+        this.userRelMapper = userRelMapper;
         for (int index = 0; index < generationLocks.length; index++) {
             generationLocks[index] = new Object();
         }
@@ -140,29 +149,59 @@ public class UserAvatarController {
             return ResponseEntity.notFound().build();
         }
         if (userDetails.getUserId().longValue() == userId) {
-            return redirectTo(user.getAvatar()); // 自己永远使用原始头像
+            return redirectTo(resolveAvatarUrl(user)); // 自己永远使用原始头像
         }
         if (!user.isAvatarPubliclyVisible()) {
-            return redirectTo("/img/anonymous-user.png");
+            return redirectTo(ANONYMOUS_AVATAR);
         }
         UserPrivacySettings privacy = privacyService.get(userId);
         try {
             if (privacy.allowsOriginalAvatar()) {
-                return redirectTo(user.getAvatar());
+                return redirectTo(resolveAvatarUrl(user));
             } else if (privacy.allowsBlurredAvatar()) {
                 return handleBlurAvatar(user, webRequest);
             } else {
-                return redirectTo("/img/anonymous-user.png");
+                return redirectTo(ANONYMOUS_AVATAR);
             }
         }catch (Exception e){
             log.warn("Unable to proxy avatar for userId {}, redirecting to anonymous avatar. Error: {}", userId, e.getMessage());
-            return redirectTo("/img/anonymous-user.png");
+            return redirectTo(ANONYMOUS_AVATAR);
         }
+    }
+
+    private @NotNull String resolveAvatarUrl(User user) {
+        String raw = user.getAvatar();
+        if (raw != null && !raw.isBlank()) {
+            String trimmed = raw.trim();
+            try {
+                if (URI.create(trimmed).isAbsolute()) {
+                    return trimmed;
+                }
+            } catch (IllegalArgumentException ignored) {
+                // Fall through to GitHub avatar resolution when the stored value is not a valid URI.
+            }
+        }
+        UserRel githubRel = userRelMapper.selectOne(
+                new QueryWrapper<UserRel>()
+                        .eq("bind_user_id", user.getId())
+                        .eq("platform", "github")
+                        .last("LIMIT 1")
+        );
+        if (githubRel != null
+                && githubRel.getPlatformUserId() != null
+                && !githubRel.getPlatformUserId().isBlank()) {
+            return GITHUB_AVATAR_PREFIX + githubRel.getPlatformUserId().trim() + GITHUB_AVATAR_SUFFIX;
+        }
+        return ANONYMOUS_AVATAR;
     }
 
     private @NotNull ResponseEntity<?> handleBlurAvatar(User user, WebRequest webRequest)
             throws IOException {
-        byte[] avatarData = blurredAvatarDiskCache.get(user.getId(), user.getAvatar());
+        String avatarUrl = resolveAvatarUrl(user);
+        if (ANONYMOUS_AVATAR.equals(avatarUrl)) {
+            return redirectTo(ANONYMOUS_AVATAR);
+        }
+        byte[] avatarData = blurredAvatarDiskCache.get(user.getId(), avatarUrl);
         if (avatarData != null) {
             return avatarResponse(avatarData, webRequest);
         }
@@ -171,18 +210,18 @@ public class UserAvatarController {
                 Math.floorMod(Long.hashCode(user.getId()), generationLocks.length)
         ];
         synchronized (generationLock) {
-            avatarData = blurredAvatarDiskCache.get(user.getId(), user.getAvatar());
+            avatarData = blurredAvatarDiskCache.get(user.getId(), avatarUrl);
             if (avatarData == null) {
-                avatarData = generateBlurredAvatar(user);
-                blurredAvatarDiskCache.put(user.getId(), user.getAvatar(), avatarData);
+                avatarData = generateBlurredAvatar(user, avatarUrl);
+                blurredAvatarDiskCache.put(user.getId(), avatarUrl, avatarData);
             }
         }
         return avatarResponse(avatarData, webRequest);
     }
 
-    private byte[] generateBlurredAvatar(User user) throws IOException {
+    private byte[] generateBlurredAvatar(User user, String avatarUrl) throws IOException {
         ResponseEntity<byte @NotNull []> response =
-                REST_TEMPLATE.getForEntity(user.getAvatar(), byte[].class);
+                REST_TEMPLATE.getForEntity(avatarUrl, byte[].class);
         if (!response.getStatusCode().is2xxSuccessful() || response.getBody() == null) {
             throw new IOException("Unable to retrieve user avatar for userId "
                     + user.getId() + ". HTTP Status: " + response.getStatusCode());
