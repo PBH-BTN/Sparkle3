@@ -77,7 +77,7 @@
     <select id="rankNetworks" resultType="com.ghostchu.btn.sparkle.mapper.BanHistoryMapper$NetworkCount"
             fetchSize="500" resultSetType="FORWARD_ONLY">
         WITH buckets AS (
-            SELECT network(set_masklen(peer_ip, CASE family(peer_ip) WHEN 4 THEN 24 ELSE 56 END)) AS subnet,
+            SELECT network(set_masklen(peer_ip, CASE family(peer_ip) WHEN 4 THEN #{ipv4Prefix} ELSE #{ipv6Prefix} END)) AS subnet,
                    peer_geoip AS geo, count(*) AS hits, min(host(peer_ip)) AS sample
             FROM ban_history
             ${ew.customSqlSegment}

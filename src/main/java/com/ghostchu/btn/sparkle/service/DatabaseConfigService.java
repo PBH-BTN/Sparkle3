@@ -304,6 +304,7 @@ public class DatabaseConfigService {
                 || key.startsWith("sparkle.captcha.pow.")
                 || key.startsWith("sparkle.query.query-ip.")
                 || key.startsWith("sparkle.ranking.weight.")
+                || key.startsWith("sparkle.ranking.ban.")
                 || key.startsWith("sparkle.admin.user-ip-warning.")
                 || key.startsWith("sparkle.measure.")
                 || key.startsWith("sparkle.github-sync.")

@@ -436,6 +436,9 @@ sparkle:
     enabled: true
     window-days: 7
   ranking:
+    ban:
+      ipv4-prefix: 24
+      ipv6-prefix: 56
     weight:
       user-swarm-statistics:
         sent-traffic-other-ack: 10

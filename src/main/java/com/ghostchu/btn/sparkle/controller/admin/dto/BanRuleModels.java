@@ -9,9 +9,9 @@ import java.util.Map;
 public final class BanRuleModels {
     private BanRuleModels() {}
 
-    public record Networks(@Schema(description = "One to 500 IPv4 /24 or IPv6 /56 network addresses") List<String> networks) {}
+    public record Networks(@Schema(description = "One to 500 canonical IPv4 (/8–/32) or IPv6 (/32–/128) CIDR network addresses") List<String> networks) {}
     public record NewRule(@Schema(description = "Name of the new manual IP deny rule") String category,
-                          @Schema(description = "One to 500 IPv4 /24 or IPv6 /56 network addresses") List<String> networks,
+                          @Schema(description = "One to 500 canonical IPv4 (/8–/32) or IPv6 (/32–/128) CIDR network addresses") List<String> networks,
                           @Schema(description = "Inclusive start, null for immediate activation.") OffsetDateTime startsAt,
                           @Schema(description = "Exclusive end, null for no expiration.") OffsetDateTime endsAt) {}
     public record Choice(@Schema(description = "Decimal rule ID") String id,

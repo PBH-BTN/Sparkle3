@@ -76,6 +76,8 @@ class BtnConfigCatalogTest {
         assertTrue(keys.contains("sparkle.captcha.pow.difficulty-bits"));
         assertTrue(keys.contains("sparkle.query.query-ip.bans-counting-duration"));
         assertTrue(keys.contains("sparkle.ranking.weight.user-swarm-statistics.sent-traffic-other-ack"));
+        assertEquals("24", BtnConfigCatalog.definition("sparkle.ranking.ban.ipv4-prefix").defaultValue());
+        assertEquals("56", BtnConfigCatalog.definition("sparkle.ranking.ban.ipv6-prefix").defaultValue());
         assertTrue(keys.contains("sparkle.admin.user-ip-warning.cron"));
         assertEquals(Set.of("sparkle.measure.globalping-token"), keys.stream()
                 .filter(key -> key.startsWith("sparkle.measure."))

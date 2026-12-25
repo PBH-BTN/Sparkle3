@@ -30,7 +30,7 @@ public final class BanRankingModels {
                         @Schema(description = "One-based page") Integer page,
                         @Schema(description = "Page size, 1–100") Integer size) {}
 
-    public record Row(@Schema(description = "IPv4 /24 or IPv6 /56") String network,
+    public record Row(@Schema(description = "Aggregated IPv4 or IPv6 CIDR network") String network,
                       @Schema(description = "IP family") int version,
                       @Schema(description = "Matching records") long bans,
                       @Schema(description = "Representative GeoIP without host address") IPGeoData peerGeoip) {}
@@ -40,7 +40,14 @@ public final class BanRankingModels {
                            @Schema(description = "Exclusive UTC end") String end,
                            @Schema(description = "Matching bans") long bans,
                            @Schema(description = "IPv4 networks") int ipv4,
-                           @Schema(description = "IPv6 networks") int ipv6) {}
+                           @Schema(description = "IPv6 networks") int ipv6,
+                           @Schema(description = "IPv4 aggregation prefix length") int ipv4Prefix,
+                           @Schema(description = "IPv6 aggregation prefix length") int ipv6Prefix) {
+        public Snapshot {
+            if (ipv4Prefix == 0) ipv4Prefix = 24;
+            if (ipv6Prefix == 0) ipv6Prefix = 56;
+        }
+    }
 
     public record Page(@Schema(description = "Window and totals") Snapshot snapshot,
                        @Schema(description = "Served from cache") boolean cached,

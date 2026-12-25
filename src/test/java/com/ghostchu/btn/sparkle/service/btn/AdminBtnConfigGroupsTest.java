@@ -32,6 +32,17 @@ class AdminBtnConfigGroupsTest {
     }
 
     @Test
+    void banRankingFieldsBelongToRankingGroup() {
+        var banRankingDefinitions = BtnConfigCatalog.definitions().stream()
+                .filter(definition -> "banRanking".equals(definition.section()))
+                .toList();
+        assertEquals(2, banRankingDefinitions.size());
+        for (var definition : banRankingDefinitions) {
+            assertEquals("ranking", AdminBtnConfigGroups.groupOf(definition), definition.key());
+        }
+    }
+
+    @Test
     void scopedEditorCannotWriteAnotherFormsFields() {
         var database = mock(DatabaseConfigService.class);
         var service = new AdminBtnConfigService(database,

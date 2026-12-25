@@ -30,8 +30,8 @@ public class AdminBanRankingController {
     private final BanRankingExport export;
 
     @PostMapping("/query")
-    @Operation(summary = "Rank banned /24 and /56 networks over the last 24 hours",
-            description = "Filters records before aggregation. Matching queries reuse a 15-minute snapshot unless refresh is true. "
+    @Operation(summary = "Rank banned networks over the last 24 hours",
+            description = "Filters records before aggregating by the configured IPv4 and IPv6 prefix lengths. Matching queries reuse a 15-minute snapshot unless refresh is true. "
                     + "For subsequent pages send the snapshot ID without filters.")
     @AuditWrite(module = DATA, operation = IGNORE)
     public Page query(

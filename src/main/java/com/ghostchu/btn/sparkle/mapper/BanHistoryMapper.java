@@ -31,6 +31,8 @@ public interface BanHistoryMapper extends BaseMapper<BanHistory> {
     record NetworkCount(String network, int version, long bans, String geo, String sample) {}
 
     void rankNetworks(@Param("ew") com.baomidou.mybatisplus.core.conditions.query.QueryWrapper<BanHistory> filters,
+                      @Param("ipv4Prefix") int ipv4Prefix,
+                      @Param("ipv6Prefix") int ipv6Prefix,
                       org.apache.ibatis.session.ResultHandler<NetworkCount> handler);
 
     long estimateCountAll();

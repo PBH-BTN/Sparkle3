@@ -1,6 +1,7 @@
 package com.ghostchu.btn.sparkle.service.impl;
 
 import com.ghostchu.btn.sparkle.service.IpTagService;
+import com.ghostchu.btn.sparkle.service.btn.BtnRuntimeConfigService;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.ghostchu.btn.sparkle.controller.admin.dto.BanRankingModels.*;
 import com.ghostchu.btn.sparkle.mapper.BanHistoryMapper;
@@ -26,7 +27,13 @@ class BanRankingServiceTest {
     private final BanHistoryMapper mapper = mock(BanHistoryMapper.class);
     private final RedisTemplate<String, String> redis = mock(RedisTemplate.class);
     private final TransactionTemplate tx = mock(TransactionTemplate.class);
-    private final BanRankingService service = new BanRankingService(mapper, null, redis, new ObjectMapper(), tx, mock(IpTagService.class));
+    private final BtnRuntimeConfigService config = mock(BtnRuntimeConfigService.class);
+    private final BanRankingService service = new BanRankingService(mapper, null, redis, new ObjectMapper(), tx, mock(IpTagService.class), config);
+
+    {
+        when(config.intValue("banRanking", "ipv4Prefix")).thenReturn(24);
+        when(config.intValue("banRanking", "ipv6Prefix")).thenReturn(56);
+    }
 
     private Filters modules(String... names) {
         return new Filters(null, null, null, null, null, null, null, List.of(names), null, null, null);
@@ -35,12 +42,14 @@ class BanRankingServiceTest {
     @Test
     void defaultsAndNormalizedKeys() {
         var q = BanRankingService.predicates(null);
-        String key = service.key(q);
+        String key = service.key(q, 24, 56);
         assertTrue(q.getParamNameValuePairs().containsValue("com.ghostchu.peerbanhelper.module.impl.rule.ProgressCheatBlocker"));
         assertTrue(q.getParamNameValuePairs().containsValue("com.ghostchu.peerbanhelper.module.impl.rule.MultiDialingBlocker"));
-        assertNotEquals(key, service.key(BanRankingService.predicates(modules())));
-        assertEquals(service.key(BanRankingService.predicates(modules("b", "a", "b"))),
-                service.key(BanRankingService.predicates(modules("a", "b"))));
+        assertNotEquals(key, service.key(BanRankingService.predicates(modules()), 24, 56));
+        assertNotEquals(key, service.key(q, 16, 56));
+        assertNotEquals(key, service.key(q, 24, 64));
+        assertEquals(service.key(BanRankingService.predicates(modules("b", "a", "b")), 24, 56),
+                service.key(BanRankingService.predicates(modules("a", "b")), 24, 56));
         assertThrows(ResponseStatusException.class, () -> service.query(new Query(null, false, null, 1, 101)));
     }
 
@@ -67,22 +76,24 @@ class BanRankingServiceTest {
             return null;
         }).when(tx).executeWithoutResult(any());
         doAnswer(call -> {
-            ResultHandler<BanHistoryMapper.NetworkCount> handler = call.getArgument(1);
+            ResultHandler<BanHistoryMapper.NetworkCount> handler = call.getArgument(3);
             var ctx = new DefaultResultContext<BanHistoryMapper.NetworkCount>();
             ctx.nextResultObject(new BanHistoryMapper.NetworkCount("192.0.2.0/24", 4, 7, null, null));
             handler.handleResult(ctx);
             ctx.nextResultObject(new BanHistoryMapper.NetworkCount("2001:db8::/56", 6, 3, null, null));
             handler.handleResult(ctx);
             return null;
-        }).when(mapper).rankNetworks(any(), any());
+        }).when(mapper).rankNetworks(any(), eq(24), eq(56), any());
 
         var request = new Query(null, false, null, 1, 1);
         var first = service.query(request);
         assertEquals(10, first.snapshot().bans());
+        assertEquals(24, first.snapshot().ipv4Prefix());
+        assertEquals(56, first.snapshot().ipv6Prefix());
         assertEquals(1, first.records().size());
         assertTrue(service.query(request).cached());
         assertNotEquals(first.snapshot(), service.query(new Query(null, true, null, 1, 1)).snapshot());
-        verify(mapper, times(2)).rankNetworks(any(), any());
+        verify(mapper, times(2)).rankNetworks(any(), eq(24), eq(56), any());
         verify(values, atLeastOnce()).set(anyString(), anyString(), eq(Duration.ofMinutes(15)));
         var output = new ByteArrayOutputStream();
         new BanRankingExport(service).write(service.snapshot(first.snapshot().id()), output);

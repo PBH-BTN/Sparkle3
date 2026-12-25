@@ -38,7 +38,7 @@ public class AdminBanRuleController {
 
     @PostMapping
     @Operation(summary = "Create a manual IP deny rule from the ranking",
-            description = "Creates a single category with one entry per distinct IPv4 /24 or IPv6 /56. Both time bounds are optional.")
+            description = "Creates a single category with one entry per distinct canonical IPv4 (/8–/32) or IPv6 (/32–/128) CIDR. Both time bounds are optional.")
     @AuditWrite(module = CONFIGURATION, operation = CREATE, target = RULE)
     public Added create(
             @io.swagger.v3.oas.annotations.parameters.RequestBody(required = true,

@@ -84,12 +84,19 @@ public class BanRuleService {
         }
         var selection = new Selection();
         for (String raw : networks) {
-            if (raw == null || !raw.matches("[0-9A-Fa-f:.]{2,39}/(24|56)")) {
+            if (raw == null || !raw.matches("[0-9A-Fa-f:.]{2,39}/[0-9]{1,3}")) {
                 throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
             }
-            String host = raw.substring(0, raw.indexOf('/'));
+            int slash = raw.indexOf('/');
+            String host = raw.substring(0, slash);
+            String prefixText = raw.substring(slash + 1);
+            if (prefixText.length() > 1 && prefixText.startsWith("0")) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
+            }
+            int prefix = Integer.parseInt(prefixText);
             boolean ipv6 = host.contains(":");
-            if (!InetAddresses.isInetAddress(host) || !raw.endsWith(ipv6 ? "/56" : "/24")) {
+            if (!InetAddresses.isInetAddress(host)
+                    || (ipv6 ? (prefix < 32 || prefix > 128) : (prefix < 8 || prefix > 32))) {
                 throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
             }
             var range = IpRuleRange.parse(raw);
@@ -98,7 +105,7 @@ public class BanRuleService {
                     !new BigInteger(1, address.getAddress()).equals(range.lower())) {
                 throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
             }
-            String canonical = InetAddresses.toAddrString(address) + (ipv6 ? "/56" : "/24");
+            String canonical = InetAddresses.toAddrString(address) + "/" + prefix;
             selection.networks.add(canonical);
             selection.index.computeIfAbsent(range.version(), ignored -> new TreeMap<>())
                     .put(range.lower(), new Block(canonical, range.upper()));

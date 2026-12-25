@@ -27,7 +27,7 @@ public final class AdminBtnConfigGroups {
             case "banReplaySuspension" -> "reporting-risk";
             case "ruleIpDenylist", "ruleIpAllowlist", "ruleIpPermissivelist", "rulePeerIdentity", "ruleSnapshotCache" -> "rule-delivery";
             case "queryIp", "queryIpStatistics" -> "query";
-            case "rankingWeights" -> "ranking";
+            case "rankingWeights", "banRanking" -> "ranking";
             case "userIpWarning" -> "reporting-risk";
             case "measure", "measurePrefix" -> "measure";
             case "security", "captchaPow" -> "security";

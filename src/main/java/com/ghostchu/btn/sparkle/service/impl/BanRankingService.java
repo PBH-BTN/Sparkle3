@@ -1,6 +1,7 @@
 package com.ghostchu.btn.sparkle.service.impl;
 
 import com.ghostchu.btn.sparkle.service.IpTagService;
+import com.ghostchu.btn.sparkle.service.btn.BtnRuntimeConfigService;
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -45,16 +46,19 @@ public class BanRankingService {
     private final RedisTemplate<String, String> redis;
     private final ObjectMapper json;
     private final TransactionTemplate transaction;
+    private final BtnRuntimeConfigService config;
 
     public BanRankingService(BanHistoryMapper mapper, PeerGeoIpHydrationService hydration,
                              @Qualifier("stringStringRedisTemplate") RedisTemplate<String, String> redis,
-                             ObjectMapper json, TransactionTemplate transaction, IpTagService ipTags) {
+                             ObjectMapper json, TransactionTemplate transaction, IpTagService ipTags,
+                             BtnRuntimeConfigService config) {
         this.ipTags = ipTags;
         this.mapper = mapper;
         this.hydration = hydration;
         this.redis = redis;
         this.json = json;
         this.transaction = transaction;
+        this.config = config;
     }
 
     static QueryWrapper<BanHistory> predicates(Filters f) {
@@ -72,10 +76,10 @@ public class BanRankingService {
         return q;
     }
 
-    // Hash the effective predicates and bound values before appending the rolling window.
-    String key(QueryWrapper<BanHistory> q) {
+    // Hash the effective predicates, bound values, and aggregation prefixes before appending the rolling window.
+    String key(QueryWrapper<BanHistory> q, int ipv4Prefix, int ipv6Prefix) {
         String sql = q.getSqlSegment();
-        String input = encode(List.of(sql, new TreeMap<>(q.getParamNameValuePairs())));
+        String input = encode(List.of(sql, new TreeMap<>(q.getParamNameValuePairs()), ipv4Prefix, ipv6Prefix));
         try {
             return PREFIX_KEY + HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256")
                     .digest(input.getBytes(StandardCharsets.UTF_8)));
@@ -93,8 +97,10 @@ public class BanRankingService {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
         }
         if (request.snapshot() != null) return page(snapshot(request.snapshot()), true, page, size);
+        int ipv4Prefix = config.intValue("banRanking", "ipv4Prefix");
+        int ipv6Prefix = config.intValue("banRanking", "ipv6Prefix");
         var filters = predicates(request.filters());
-        String key = key(filters);
+        String key = key(filters, ipv4Prefix, ipv6Prefix);
         Lock lock = locks.get(key);
         lock.lock();
         try {
@@ -103,7 +109,7 @@ public class BanRankingService {
                 String data = redis.opsForValue().get(PREFIX_KEY + id);
                 if (data != null) return page(decode(data, Snapshot.class), true, page, size);
             }
-            var result = build(filters);
+            var result = build(filters, ipv4Prefix, ipv6Prefix);
             redis.opsForValue().set(key, result.id().toString(), TTL);
             return page(result, false, page, size);
         } finally {
@@ -111,15 +117,17 @@ public class BanRankingService {
         }
     }
 
-    private Snapshot build(QueryWrapper<BanHistory> filters) {
+    private Snapshot build(QueryWrapper<BanHistory> filters, int ipv4Prefix, int ipv6Prefix) {
         var end = OffsetDateTime.now(ZoneOffset.UTC);
         var start = end.minusHours(24);
         filters.ge("populate_time", start).lt("populate_time", end);
         var batch = new Batch();
         // PostgreSQL cursor fetches require an active transaction.
-        transaction.executeWithoutResult(status -> mapper.rankNetworks(filters, ctx -> batch.accept(ctx.getResultObject())));
+        transaction.executeWithoutResult(status -> mapper.rankNetworks(
+                filters, ipv4Prefix, ipv6Prefix, ctx -> batch.accept(ctx.getResultObject())));
         batch.flush();
-        var snapshot = new Snapshot(batch.id, start.toString(), end.toString(), batch.bans, batch.v4, batch.v6);
+        var snapshot = new Snapshot(batch.id, start.toString(), end.toString(),
+                batch.bans, batch.v4, batch.v6, ipv4Prefix, ipv6Prefix);
         String key = PREFIX_KEY + batch.id;
         redis.expire(key + ":rows", TTL.plusMinutes(2));
         redis.opsForValue().set(key + ":leaders", encode(batch.leaders), TTL.plusMinutes(2));

@@ -472,6 +472,9 @@ public final class BtnConfigCatalog {
                     1_000_000
             ),
 
+            Definition.integer("banRanking", "ipv4Prefix", 24, 8, 32),
+            Definition.integer("banRanking", "ipv6Prefix", 56, 32, 128),
+
             Definition.integer(
                     "userIpWarning",
                     "duration",
@@ -589,6 +592,7 @@ public final class BtnConfigCatalog {
             case "captchaPow" -> "sparkle.captcha.pow";
             case "queryIpStatistics" -> "sparkle.query.query-ip";
             case "rankingWeights" -> "sparkle.ranking.weight.user-swarm-statistics";
+            case "banRanking" -> "sparkle.ranking.ban";
             case "userIpWarning" -> "sparkle.admin.user-ip-warning";
             case "measure" -> "sparkle.measure";
             case "measurePrefix" -> "sparkle.measure.prefix-length";

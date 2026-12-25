@@ -95,9 +95,20 @@ class BanRuleServiceTest {
         });
         assertEquals(new Added("42", 1), service.create(new NewRule("New", List.of("192.0.2.0/24", "192.0.2.0/24"), null, null)));
         assertThrows(ResponseStatusException.class, () -> service.append(1, networks));
-        for (String invalid : List.of("192.0.2.1/24", "0.0.0.0/0", "2001:db8::/24", "192.0.2.0/24\n# text")) {
+        for (String invalid : List.of("192.0.2.1/24", "0.0.0.0/0", "10.0.0.0/7", "2001:db8::/24", "2001:db8::/31", "192.0.2.0/024", "192.0.2.0/24\n# text")) {
             assertThrows(ResponseStatusException.class, () -> service.create(new NewRule("New", List.of(invalid), null, null)));
         }
         verify(rules, times(1)).save(any());
+    }
+
+    @Test
+    void acceptsCustomValidAggregationPrefixes() {
+        when(rules.save(any())).thenAnswer(call -> {
+            Rule created = call.getArgument(0);
+            assertEquals("192.0.2.1/32\n2001:db8::/64", created.getContent());
+            created.setId(43L);
+            return true;
+        });
+        assertEquals(new Added("43", 2), service.create(new NewRule("Custom", List.of("192.0.2.1/32", "2001:db8::/64"), null, null)));
     }
 }
