@@ -2,7 +2,7 @@
 import { computed, onMounted, reactive, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { Message } from '@arco-design/web-vue'
-import { IconSave } from '@arco-design/web-vue/es/icon'
+import { IconRefresh, IconSave } from '@arco-design/web-vue/es/icon'
 import PageHeader from '@/components/PageHeader.vue'
 import AdminRelatedLinks from '@/components/admin/AdminRelatedLinks.vue'
 import { useAdminDraft } from '@/composables/useAdminDraft'
@@ -16,6 +16,7 @@ const form = reactive({ enabled: true, windowDays: 7, clientDiscoveryEnabled: fa
   averageLossStaffOnly: false, totalLossStaffOnly: true, subject: '', body: '' })
 const loading = ref(true)
 const saving = ref(false)
+const clearingCache = ref(false)
 const failed = ref(false)
 const titleId = computed(() => ({ features: 'site-features', statistics: 'traffic-statistics', 'homepage-display': 'homepage-display', 'contact-template': 'contact-template' }[props.section]))
 const audiences = [
@@ -64,6 +65,15 @@ async function save() {
   finally { saving.value = false }
 }
 
+async function clearRankingCache() {
+  clearingCache.value = true
+  try {
+    await adminApi.clearTrafficRankingCache()
+    Message.success(t('admin.settings.rankingCacheCleared'))
+  } catch (error) { notifyRequestError(error, t('common.requestFailed')) }
+  finally { clearingCache.value = false }
+}
+
 onMounted(load)
 </script>
 
@@ -71,6 +81,7 @@ onMounted(load)
   <div class="page-stack">
     <PageHeader :title="t(`admin.organization.pages.${titleId}`)" :description="t('admin.organization.independentSave')">
       <template #actions>
+        <a-button v-if="section === 'statistics'" :loading="clearingCache" :disabled="loading || failed" @click="clearRankingCache"><template #icon><IconRefresh /></template>{{ t('admin.settings.clearRankingCache') }}</a-button>
         <a-button :loading="loading" @click="load">{{ t('admin.common.refresh') }}</a-button>
         <a-button type="primary" :loading="saving" :disabled="loading || failed" @click="save"><template #icon><IconSave /></template>{{ t('admin.common.save') }}</a-button>
       </template>

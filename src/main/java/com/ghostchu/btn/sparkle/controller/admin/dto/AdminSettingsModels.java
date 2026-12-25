@@ -13,6 +13,12 @@ public final class AdminSettingsModels {
         ) {
     }
 
+    public record StatisticsCacheClearResult(
+            @Schema(description = "Whether the traffic ranking Redis cache was invalidated.")
+            boolean cleared
+        ) {
+    }
+
     public record HomepageDisplaySettings(@Schema(description = "Whether the homepage network traffic display is enabled.")
                                           boolean enabled, @Schema(description = "Restrict reported transfer totals to staff.")
                                                            boolean reportedStaffOnly,

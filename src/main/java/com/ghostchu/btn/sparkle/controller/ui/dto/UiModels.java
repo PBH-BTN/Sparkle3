@@ -136,6 +136,24 @@ public final class UiModels {
         }
     }
 
+    public record ImpersonationView(
+            @Schema(description = "Whether the current browser session is switched to another account.")
+            boolean active,
+            @Schema(description = "Sparkle account ID of the original administrator.")
+            String originalUserId,
+            @Schema(description = "Display name of the original administrator.", nullable = true)
+            String originalNickname
+    ) {
+    }
+
+    public record ImpersonationActionResponse(
+            @Schema(description = "Whether the session is now switched to another account.")
+            boolean active,
+            @Schema(description = "Active target user ID when switched, or null when restored.", nullable = true)
+            String targetUserId
+    ) {
+    }
+
     public record SessionResponse(
             @Schema(description = "Whether the request resolved to an existing Sparkle account.")
             boolean authenticated,
@@ -146,10 +164,22 @@ public final class UiModels {
                     types = {"object", "null"}, schemaResolution = Schema.SchemaResolution.INLINE)
             TrafficSummary traffic,
             @Schema(description = "Configured navigation visible to the current account. Empty for an anonymous request.")
-            List<PublicNavigationItem> navigation
+            List<PublicNavigationItem> navigation,
+            @Schema(description = "Original administrator session details when impersonating another account, or null otherwise.",
+                    types = {"object", "null"}, schemaResolution = Schema.SchemaResolution.INLINE)
+            ImpersonationView impersonation
     ) {
+        public SessionResponse(
+                boolean authenticated,
+                UserView user,
+                TrafficSummary traffic,
+                List<PublicNavigationItem> navigation
+        ) {
+            this(authenticated, user, traffic, navigation, null);
+        }
+
         public static SessionResponse anonymous() {
-            return new SessionResponse(false, null, null, List.of());
+            return new SessionResponse(false, null, null, List.of(), null);
         }
     }
 

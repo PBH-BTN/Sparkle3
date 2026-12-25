@@ -2,27 +2,32 @@
 import { computed, onMounted, reactive, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
-import { Message } from '@arco-design/web-vue'
+import { Message, Modal } from '@arco-design/web-vue'
 import {
   IconArrowLeft,
   IconEmail,
   IconLock,
+  IconSwap,
   IconUser,
   IconUserGroup,
 } from '@arco-design/web-vue/es/icon'
 import PageHeader from '@/components/PageHeader.vue'
 import LifetimeTrafficCard from '@/components/LifetimeTrafficCard.vue'
 import { uiApi } from '@/api'
+import { adminApi } from '@/api/admin'
+import { useSessionStore } from '@/stores/session'
 import type { PublicUserProfileResponse } from '@/api/types'
 import { errorMessage, useFormatters } from '@/utils/format'
 
 const props = defineProps<{ uid: string }>()
 const router = useRouter()
+const session = useSessionStore()
 const { t } = useI18n()
 const { formatPointBytes } = useFormatters()
 const profile = ref<PublicUserProfileResponse | null>(null)
 const loading = ref(true)
 const sending = ref(false)
+const switchingUser = ref(false)
 const messageVisible = ref(false)
 const messageForm = reactive({
   subject: '',
@@ -33,6 +38,13 @@ const displayName = computed(() =>
   profile.value?.anonymous
     ? t('common.anonymous')
     : profile.value?.nickname || t('common.anonymous'),
+)
+const canSwitchToUser = computed(
+  () =>
+    !!session.user?.admin &&
+    !session.impersonation?.active &&
+    !!profile.value &&
+    !profile.value.self,
 )
 const privacyTags = computed(() => {
   const privacy = profile.value?.privacy
@@ -70,6 +82,34 @@ function openMessage() {
   messageForm.subject = ''
   messageForm.content = ''
   messageVisible.value = true
+}
+
+function confirmSwitchToUser() {
+  const target = profile.value
+  if (!target || !canSwitchToUser.value || switchingUser.value) return
+  Modal.confirm({
+    title: t('publicProfile.switchUserConfirmTitle'),
+    content: t('publicProfile.switchUserConfirmContent', {
+      name: displayName.value,
+      uid: target.id,
+    }),
+    okText: t('publicProfile.switchUser'),
+    cancelText: t('common.cancel'),
+    onBeforeOk: async () => {
+      switchingUser.value = true
+      try {
+        await adminApi.startImpersonation(target.id)
+        Message.success(t('publicProfile.switchUserSuccess', { uid: target.id }))
+        window.location.assign('/')
+        return true
+      } catch (error) {
+        Message.error(errorMessage(error, t('common.requestFailed')))
+        return false
+      } finally {
+        switchingUser.value = false
+      }
+    },
+  })
 }
 
 async function sendMessage(): Promise<boolean> {
@@ -170,6 +210,15 @@ onMounted(load)
               >
                 <template #icon><IconEmail /></template>
                 {{ t('publicProfile.sendMessage') }}
+              </a-button>
+              <a-button
+                v-if="canSwitchToUser"
+                status="warning"
+                :loading="switchingUser"
+                @click="confirmSwitchToUser"
+              >
+                <template #icon><IconSwap /></template>
+                {{ t('publicProfile.switchUser') }}
               </a-button>
             </div>
           </div>

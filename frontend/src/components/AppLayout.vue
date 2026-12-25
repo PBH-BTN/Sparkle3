@@ -9,6 +9,7 @@ import {
 } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
+import { Message } from '@arco-design/web-vue'
 import {
   IconApps,
   IconBug,
@@ -23,6 +24,7 @@ import {
   IconMenu,
   IconSearch,
   IconCode,
+  IconSwap,
   IconTrophy,
   IconUser,
 } from '@arco-design/web-vue/es/icon'
@@ -32,7 +34,7 @@ import AppFooter from './AppFooter.vue'
 import { useSessionStore } from '@/stores/session'
 import { uiApi } from '@/api'
 import type { DailyTraffic } from '@/api/types'
-import { useFormatters } from '@/utils/format'
+import { errorMessage, useFormatters } from '@/utils/format'
 
 const route = useRoute()
 const router = useRouter()
@@ -41,6 +43,7 @@ const { t, locale } = useI18n()
 const { formatBytes, formatHours, formatRank } = useFormatters()
 const mobileMenuOpen = ref(false)
 const unreadMessages = ref(0)
+const exitingImpersonation = ref(false)
 let unreadTimer: number | undefined
 
 const navigationIcons: Record<string, Component> = {
@@ -108,7 +111,7 @@ watch([() => session.user?.id, rankingEnabled, () => route.name === 'ranking'],
     void refreshRank()
     const timer = window.setInterval(() => {
       if (document.visibilityState === 'visible') void refreshRank()
-    }, 60_000)
+    }, 300_000)
     onCleanup(() => {
       active = false
       window.clearInterval(timer)
@@ -184,6 +187,20 @@ function navigate(id: string) {
     router.push(item.href)
   } else {
     window.location.assign(item.href)
+  }
+}
+
+async function stopImpersonation() {
+  if (exitingImpersonation.value) return
+  exitingImpersonation.value = true
+  try {
+    await uiApi.stopImpersonation()
+    Message.success(t('impersonation.switchedBack'))
+    window.location.assign('/')
+  } catch (error) {
+    Message.error(errorMessage(error, t('common.requestFailed')))
+  } finally {
+    exitingImpersonation.value = false
   }
 }
 
@@ -289,6 +306,13 @@ onBeforeUnmount(() => {
                 <template #icon><IconDashboard /></template>
                 {{ t('admin.title') }}
               </a-doption>
+              <a-doption
+                v-if="session.impersonation?.active"
+                @click="stopImpersonation"
+              >
+                <template #icon><IconSwap /></template>
+                {{ t('impersonation.switchBack') }}
+              </a-doption>
             </template>
           </a-dropdown>
           <a-button class="mobile-menu-button" type="text" @click="mobileMenuOpen = true">
@@ -297,6 +321,30 @@ onBeforeUnmount(() => {
         </div>
       </div>
     </a-layout-header>
+
+    <div v-if="session.impersonation?.active" class="impersonation-strip">
+      <div class="impersonation-strip-inner">
+        <span>
+          {{
+            t('impersonation.banner', {
+              name: session.user?.nickname || session.user?.id || '',
+              uid: session.user?.id || '',
+              admin: session.impersonation.originalNickname || session.impersonation.originalUserId,
+            })
+          }}
+        </span>
+        <a-button
+          size="small"
+          type="primary"
+          status="warning"
+          :loading="exitingImpersonation"
+          @click="stopImpersonation"
+        >
+          <template #icon><IconSwap /></template>
+          {{ t('impersonation.switchBack') }}
+        </a-button>
+      </div>
+    </div>
 
     <div v-if="trafficTotals" class="traffic-strip">
       <div class="traffic-strip-inner">
@@ -509,6 +557,25 @@ onBeforeUnmount(() => {
 
 .mobile-menu-button {
   display: none;
+}
+
+.impersonation-strip {
+  background: var(--color-warning-light-1);
+  border-bottom: 1px solid var(--color-warning-light-3);
+}
+
+.impersonation-strip-inner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  max-width: 1440px;
+  margin: 0 auto;
+  padding: 8px 24px;
+  color: var(--color-text-1);
+  font-size: 13px;
+  font-weight: 500;
 }
 
 .traffic-strip {

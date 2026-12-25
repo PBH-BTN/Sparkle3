@@ -30,6 +30,7 @@ import type {
   HomeCompanionStatisticsResponse,
   HomeNetworkStatisticsResponse,
   HomeStats,
+  ImpersonationActionResponse,
   InboxPage,
   MemberProviderBinding,
   IpQueryResult,
@@ -86,6 +87,10 @@ export const uiApi = {
       type: query.type, days: String(query.days), page: String(query.page), size: String(query.size),
     })),
   session: () => request<SessionResponse>('/api/ui/session'),
+  stopImpersonation: () =>
+    request<ImpersonationActionResponse>('/api/ui/impersonation/stop', {
+      method: 'POST',
+    }),
   apiTokens: () => request<UserApiToken[]>('/api/ui/api-tokens', {}, { notifyOnError: false }),
   createApiToken: (body: { name: string; expiresAt: string | null }) =>
     request<CreatedUserApiToken>('/api/ui/api-tokens', {

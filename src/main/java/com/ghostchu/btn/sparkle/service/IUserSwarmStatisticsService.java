@@ -13,4 +13,6 @@ public interface IUserSwarmStatisticsService {
     @Nullable UserSwarmStatisticTrackRankingDto getUserRanking(long userId);
 
     @Nullable UserSwarmStatisticTrackRankingDto getUserWindowTraffic(long userId);
+
+    void clearRankingCache();
 }

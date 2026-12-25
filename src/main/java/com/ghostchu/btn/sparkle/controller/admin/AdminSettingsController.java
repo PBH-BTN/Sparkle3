@@ -6,6 +6,7 @@ import com.ghostchu.btn.sparkle.controller.admin.dto.AdminSettingsModels.*;
 import com.ghostchu.btn.sparkle.exception.BusinessException;
 import com.ghostchu.btn.sparkle.security.SparkleUserDetails;
 import com.ghostchu.btn.sparkle.service.AdminSettingsService;
+import com.ghostchu.btn.sparkle.service.IUserSwarmStatisticsService;
 import io.swagger.v3.oas.annotations.media.Content;
 import io.swagger.v3.oas.annotations.media.ExampleObject;
 import io.swagger.v3.oas.annotations.Operation;
@@ -15,6 +16,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
 import static com.ghostchu.btn.sparkle.controller.admin.dto.OperationAuditModels.Module.CONFIGURATION;
+import static com.ghostchu.btn.sparkle.controller.admin.dto.OperationAuditModels.Operation.EXECUTE;
 import static com.ghostchu.btn.sparkle.controller.admin.dto.OperationAuditModels.Operation.UPDATE;
 
 @RestController
@@ -22,6 +24,7 @@ import static com.ghostchu.btn.sparkle.controller.admin.dto.OperationAuditModels
 @RequiredArgsConstructor
 public class AdminSettingsController {
     private final AdminSettingsService settings;
+    private final IUserSwarmStatisticsService swarmStatisticsService;
 
     @GetMapping("/statistics")
     @Operation(summary = "Read traffic ranking settings",
@@ -54,6 +57,17 @@ public class AdminSettingsController {
             @AuthenticationPrincipal SparkleUserDetails principal
     ) throws BusinessException {
         return settings.updateStatistics(body, principal.getUserId());
+    }
+
+    @AuditWrite(module = CONFIGURATION, operation = EXECUTE, target = Target.SETTINGS)
+    @PostMapping("/statistics/clear-cache")
+    @Operation(summary = "Clear traffic ranking cache",
+            description = "Invalidates the cached traffic leaderboard and personal rank entries in Redis so the next request recomputes from daily traffic totals.")
+    @ApiResponse(responseCode = "200", description = "Traffic ranking cache invalidated.",
+            useReturnTypeSchema = true)
+    public StatisticsCacheClearResult clearStatisticsCache() {
+        swarmStatisticsService.clearRankingCache();
+        return new StatisticsCacheClearResult(true);
     }
 
     @GetMapping("/homepage-display")
