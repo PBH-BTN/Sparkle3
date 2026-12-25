@@ -128,7 +128,7 @@ onBeforeUnmount(() => {
     <iframe
       v-else-if="iframeSrc"
       ref="frameRef"
-      class="plugin-frame surface-card"
+      class="plugin-frame"
       :src="iframeSrc"
       :style="{ minHeight: `${frameHeight}px`, height: `${frameHeight}px` }"
       :title="plugin?.name || pluginId"
