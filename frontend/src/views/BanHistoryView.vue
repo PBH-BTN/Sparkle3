@@ -32,6 +32,7 @@ import type {
   GeoIpFilter,
 } from '@/api/types'
 import { usePagedQuery } from '@/composables/usePagedQuery'
+import { useStickyTableColumn } from '@/composables/useStickyTableColumn'
 import { useSessionStore } from '@/stores/session'
 import { distributionPieOption } from '@/utils/charts'
 import { notifyRequestError } from '@/api/http'
@@ -146,6 +147,7 @@ const columns = computed<TableColumnData[]>(() => {
     slotName: 'peerIp',
     width: 170,
     ellipsis: true,
+    cellClass: 'sticky-left-col',
     },
     { title: t('ipTags.column'), slotName: 'ipTags', width: 190 },
     {
@@ -209,6 +211,12 @@ const columns = computed<TableColumnData[]>(() => {
   }
   return result
 })
+
+const tableWrapRef = ref<HTMLElement | null>(null)
+const { stuck: peerIpStuck } = useStickyTableColumn(
+  tableWrapRef,
+  () => [columns.value.length, Boolean(failure.value)],
+)
 
 const peerVersionOption = computed<EChartsCoreOption>(() =>
   distributionPieOption(
@@ -425,8 +433,8 @@ onMounted(async () => {
         {{ failure }}
         <template #action><a-button size="small" @click="retry">{{ t('common.retry') }}</a-button></template>
       </a-alert>
+      <div v-else ref="tableWrapRef" :class="{ 'table-sticky-col-stuck': peerIpStuck }">
       <a-table
-        v-else
         :columns="columns"
         :data="records"
         :loading="loading"
@@ -543,6 +551,7 @@ onMounted(async () => {
           </a-tooltip>
         </template>
       </a-table>
+      </div>
       <TablePager
         v-if="!failure"
         :current="page"

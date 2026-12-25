@@ -27,6 +27,7 @@ import type {
   SwarmTrackerRecord,
 } from '@/api/types'
 import { usePagedQuery } from '@/composables/usePagedQuery'
+import { useStickyTableColumn } from '@/composables/useStickyTableColumn'
 import { distributionPieOption, stackedAreaChartOption } from '@/utils/charts'
 import { useFormatters } from '@/utils/format'
 import { defaultPeerText, geoIpFilters, integerFilterRule, peerTextFilters, queryTime, type TimeRange } from '@/utils/peerRecords'
@@ -132,6 +133,7 @@ const columns = computed<TableColumnData[]>(() => {
     ...sortableColumn('peer_ip'),
     slotName: 'peerIp',
     width: 155,
+    cellClass: 'sticky-left-col',
   },
   { title: t('ipTags.column'), slotName: 'ipTags', width: 190 },
   {
@@ -195,6 +197,12 @@ const columns = computed<TableColumnData[]>(() => {
   }
   return result
 })
+
+const tableWrapRef = ref<HTMLElement | null>(null)
+const { stuck: peerIpStuck } = useStickyTableColumn(
+  tableWrapRef,
+  () => [columns.value.length, Boolean(failure.value)],
+)
 
 const peerPieOption = computed<EChartsCoreOption>(() =>
   distributionPieOption(
@@ -462,8 +470,8 @@ onMounted(() => {
         {{ failure }}
         <template #action><a-button size="small" @click="retry">{{ t('common.retry') }}</a-button></template>
       </a-alert>
+      <div v-else ref="tableWrapRef" :class="{ 'table-sticky-col-stuck': peerIpStuck }">
       <a-table
-        v-else
         :columns="columns"
         :data="records"
         :loading="loading"
@@ -552,6 +560,7 @@ onMounted(() => {
           {{ formatProgress(record.userProgress) }}
         </template>
       </a-table>
+      </div>
       <TablePager
         v-if="!failure"
         :current="page"
