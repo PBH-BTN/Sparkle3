@@ -419,6 +419,10 @@ export const adminApi = {
     request<MailIngestionStatus>('/api/admin/mail/settings/scan', {
       method: 'POST',
     }),
+  clearTrafficRankingCache: () =>
+    request<{ cleared: boolean }>('/api/admin/settings/statistics/clear-cache', {
+      method: 'POST',
+    }),
   userContactEmails: (page: number, size: number, keyword = '') =>
     request<AdminPage<UserContactEmailAudit>>(
       `/api/admin/user-contact-emails${queryString({ page, size, keyword })}`,

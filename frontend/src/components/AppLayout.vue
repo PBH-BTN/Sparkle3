@@ -108,7 +108,7 @@ watch([() => session.user?.id, rankingEnabled, () => route.name === 'ranking'],
     void refreshRank()
     const timer = window.setInterval(() => {
       if (document.visibilityState === 'visible') void refreshRank()
-    }, 60_000)
+    }, 300_000)
     onCleanup(() => {
       active = false
       window.clearInterval(timer)

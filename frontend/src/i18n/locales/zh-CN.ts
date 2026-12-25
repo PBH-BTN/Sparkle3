@@ -2653,7 +2653,9 @@ export default {
       refreshError: '最近一次刷新失败',
       dataStale: '统计数据已过期。请检查任务开关并手动刷新一次。',
       statisticsHelp:
-        '按最近 UTC 自然日直接汇总每日流量统计。关闭后，网站与 Flarum 的近期流量排名也会隐藏。',
+        '按最近 UTC 自然日汇总每日流量统计，排行榜结果在 Redis 中缓存 10 分钟。关闭后，网站与 Flarum 的近期流量排名也会隐藏。',
+      clearRankingCache: '清除排行榜缓存',
+      rankingCacheCleared: '排行榜缓存已清除，下次访问将重新计算。',
       invalidStatistics: '统计窗口必须在 1 到 90 天之间。',
       invalidEmailTemplate: '邮件标题模板缺少标题变量，或内容模板缺少正文变量。',
       contactEmailTitle: '用户联系邮件模板',

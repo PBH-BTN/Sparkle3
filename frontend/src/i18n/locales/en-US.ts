@@ -2698,7 +2698,9 @@ export default {
       refreshError: 'The latest refresh failed',
       dataStale: 'Statistics are stale. Check the job setting and run a manual refresh.',
       statisticsHelp:
-        'Aggregates daily traffic statistics over the configured number of recent UTC calendar days. Turning it off hides traffic rankings on the website and in Flarum.',
+        'Aggregates daily traffic statistics over the configured number of recent UTC calendar days and caches ranking results in Redis for 10 minutes. Turning it off hides traffic rankings on the website and in Flarum.',
+      clearRankingCache: 'Clear leaderboard cache',
+      rankingCacheCleared: 'Leaderboard cache cleared. The next visit will recompute rankings.',
       invalidStatistics: 'The statistics window must be between 1 and 90 days.',
       invalidEmailTemplate:
         'The subject template is missing the title variable, or the body template is missing the content variable.',
