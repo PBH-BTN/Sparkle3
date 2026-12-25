@@ -8,6 +8,7 @@ import { Message } from '@arco-design/web-vue'
 import { IconApps, IconBug, IconRight } from '@arco-design/web-vue/es/icon'
 import EChart from '@/components/EChart.vue'
 import GlobalAnnouncements from '@/components/GlobalAnnouncements.vue'
+import HomeBanTrends from '@/components/HomeBanTrends.vue'
 import HomeIpFlags from '@/components/HomeIpFlags.vue'
 import HomeStatisticsFilters from '@/components/HomeStatisticsFilters.vue'
 import HomeNetworkTraffic from '@/components/HomeNetworkTraffic.vue'
@@ -267,6 +268,8 @@ onMounted(() => {
         </a-row>
       </a-spin>
     </section>
+
+    <HomeBanTrends v-if="moduleEnabled('ban-trends')" />
 
     <HomeNetworkTraffic
       v-if="moduleEnabled('network-traffic') || moduleEnabled('network-total-loss')"

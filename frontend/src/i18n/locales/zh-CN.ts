@@ -579,6 +579,12 @@ export default {
     backToLogin: '返回登录',
   },
   home: {
+    banTrends: {
+      title: '封禁趋势',
+      description: '按 UTC 日期统计各模块每日产生的封禁数量。',
+      failed: '无法加载封禁趋势。',
+      empty: '所选日期暂无封禁趋势数据。',
+    },
     ipFlags: {
       title: 'IP 标志统计',
       description: '按 UTC 日期统计种群跟踪中各标志的唯一 IP 数。',
@@ -1992,6 +1998,10 @@ export default {
         'ip-flags': {
           name: '种群 IP 标志统计',
           description: '汇总种群观测中的新增 IP 标志。',
+        },
+        'ban-trends': {
+          name: '封禁趋势统计',
+          description: '清理按模块分类的每日封禁趋势缓存，并预热近 30 天数据。',
         },
         'companion-charts': {
           name: '同伴统计图表',

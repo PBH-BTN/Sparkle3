@@ -8,6 +8,11 @@ export interface DailyIpFlags {
   counts: Record<string, number>
 }
 
+export interface DailyBanTrends {
+  day: string
+  counts: Record<string, number>
+}
+
 export interface UserApiToken {
   id: string
   name: string

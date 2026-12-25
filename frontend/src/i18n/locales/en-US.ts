@@ -592,6 +592,12 @@ export default {
     backToLogin: 'Back to sign in',
   },
   home: {
+    banTrends: {
+      title: 'Ban trends',
+      description: 'Daily ban counts grouped by module, by UTC date.',
+      failed: 'Could not load ban trends.',
+      empty: 'No ban trend data for the selected dates.',
+    },
     ipFlags: {
       title: 'IP flag statistics',
       description: 'Daily unique IPs per flag in swarm tracking, grouped by UTC date.',
@@ -2019,6 +2025,10 @@ export default {
         'ip-flags': {
           name: 'Swarm IP flag statistics',
           description: 'Aggregate newly observed IP flags from swarm tracking.',
+        },
+        'ban-trends': {
+          name: 'Ban trend statistics',
+          description: 'Clear daily ban trend caches by module and warm the last 30 days.',
         },
         'companion-charts': {
           name: 'Companion statistics charts',
