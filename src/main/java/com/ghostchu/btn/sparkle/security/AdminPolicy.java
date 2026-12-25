@@ -88,6 +88,9 @@ public final class AdminPolicy {
         if (read && "/api/admin/tasks".equals(path)) {
             return true;
         }
+        if (read && "/api/admin/pending-badges".equals(path)) {
+            return true;
+        }
         if (read && "/api/admin/btn/editors".equals(path)) {
             return true;
         }
