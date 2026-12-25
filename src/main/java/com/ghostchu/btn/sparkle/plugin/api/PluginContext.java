@@ -1,5 +1,6 @@
 package com.ghostchu.btn.sparkle.plugin.api;
 
+import com.ghostchu.btn.sparkle.plugin.api.mq.PluginMqClient;
 import com.ghostchu.btn.sparkle.service.btnability.IPAllowListRuleProvider;
 import com.ghostchu.btn.sparkle.service.btnability.IPDenyListRuleProvider;
 import com.ghostchu.btn.sparkle.service.btnability.IPPermissiveListRuleProvider;
@@ -91,6 +92,12 @@ public interface PluginContext {
     void registerAdminMenu(List<PluginMenuItem> items);
 
     void registerAdminHttpHandler(PluginAdminHttpHandler handler);
+
+    /**
+     * Returns the plugin-scoped Apache RocketMQ client for non-blocking queue processing.
+     */
+    @Nullable
+    PluginMqClient getMqClient();
 
     Logger getLogger();
 }

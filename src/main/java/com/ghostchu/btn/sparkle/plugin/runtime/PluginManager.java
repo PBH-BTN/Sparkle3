@@ -1,6 +1,7 @@
 package com.ghostchu.btn.sparkle.plugin.runtime;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.ghostchu.btn.sparkle.mq.SparkleMqService;
 import com.ghostchu.btn.sparkle.plugin.api.PluginDescriptor;
 import com.ghostchu.btn.sparkle.plugin.api.SparklePlugin;
 import com.ghostchu.btn.sparkle.service.ReadOnlyIpTagRegistry;
@@ -72,10 +73,32 @@ public class PluginManager {
     private final RuleProviderRegistry ruleProviderRegistry;
     private final ReadOnlyIpTagRegistry readOnlyIpTagRegistry;
     private final SwarmIngestionEventBus swarmIngestionEventBus;
+    private final @Nullable SparkleMqService sparkleMqService;
 
     private final ObjectMapper objectMapper = new ObjectMapper().findAndRegisterModules();
     private final Map<String, ManagedPlugin> plugins = new ConcurrentHashMap<>();
     private final List<String> loadOrder = new ArrayList<>();
+
+    public PluginManager(
+            PluginProperties properties,
+            ApplicationContext applicationContext,
+            @Nullable DataSource dataSource,
+            @Nullable PlatformTransactionManager transactionManager,
+            @Nullable RedisTemplate<String, String> stringRedisTemplate,
+            @Nullable RedisTemplate<String, Object> objectRedisTemplate,
+            @Nullable RedisTemplate<String, Long> longRedisTemplate,
+            TaskStatusService taskStatusService,
+            @Nullable TaskScheduler taskScheduler,
+            @Nullable RuleSnapshotCache ruleSnapshotCache,
+            RuleProviderRegistry ruleProviderRegistry,
+            ReadOnlyIpTagRegistry readOnlyIpTagRegistry,
+            SwarmIngestionEventBus swarmIngestionEventBus
+    ) {
+        this(properties, applicationContext, dataSource, transactionManager,
+                stringRedisTemplate, objectRedisTemplate, longRedisTemplate,
+                taskStatusService, taskScheduler, ruleSnapshotCache,
+                ruleProviderRegistry, readOnlyIpTagRegistry, swarmIngestionEventBus, null);
+    }
 
     @Autowired
     public PluginManager(
@@ -91,7 +114,8 @@ public class PluginManager {
             @Autowired(required = false) @Nullable RuleSnapshotCache ruleSnapshotCache,
             RuleProviderRegistry ruleProviderRegistry,
             ReadOnlyIpTagRegistry readOnlyIpTagRegistry,
-            SwarmIngestionEventBus swarmIngestionEventBus
+            SwarmIngestionEventBus swarmIngestionEventBus,
+            @Autowired(required = false) @Nullable SparkleMqService sparkleMqService
     ) {
         this.properties = properties;
         this.applicationContext = applicationContext;
@@ -113,6 +137,7 @@ public class PluginManager {
         this.ruleProviderRegistry = ruleProviderRegistry;
         this.readOnlyIpTagRegistry = readOnlyIpTagRegistry;
         this.swarmIngestionEventBus = swarmIngestionEventBus;
+        this.sparkleMqService = sparkleMqService;
 
         if (this.taskStatusService != null) {
             this.taskStatusService.ensure(new TaskDefinition(
@@ -246,6 +271,10 @@ public class PluginManager {
 
             Path pluginsDir = properties.resolvedDirectory();
             Path pluginDataDir = pluginsDir.resolve(descriptor.id()).normalize();
+            DefaultPluginMqClient pluginMqClient = sparkleMqService == null
+                    ? null
+                    : new DefaultPluginMqClient(descriptor.id(), classLoader, sparkleMqService);
+            managed.setMqClient(pluginMqClient);
             DefaultPluginContext context = new DefaultPluginContext(
                     descriptor,
                     pluginDataDir,
@@ -263,6 +292,7 @@ public class PluginManager {
                     ruleProviderRegistry,
                     readOnlyIpTagRegistry,
                     swarmIngestionEventBus,
+                    pluginMqClient,
                     managed
             );
 
@@ -335,6 +365,11 @@ public class PluginManager {
             }
         }
         cleanupPluginRegistrations(id);
+        DefaultPluginMqClient mqClient = managed.getMqClient();
+        if (mqClient != null) {
+            mqClient.closeAllSubscriptions();
+            managed.setMqClient(null);
+        }
         managed.setMenuItems(List.of());
         managed.setHttpHandler(null);
         if (managed.getState() != PluginState.FAILED) {

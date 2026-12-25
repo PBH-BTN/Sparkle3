@@ -7,6 +7,7 @@ import com.ghostchu.btn.sparkle.plugin.api.PluginDescriptor;
 import com.ghostchu.btn.sparkle.plugin.api.PluginMenuItem;
 import com.ghostchu.btn.sparkle.plugin.api.ReadOnlyIpTagProvider;
 import com.ghostchu.btn.sparkle.plugin.api.SwarmIngestionListener;
+import com.ghostchu.btn.sparkle.plugin.api.mq.PluginMqClient;
 import com.ghostchu.btn.sparkle.service.ReadOnlyIpTagRegistry;
 import com.ghostchu.btn.sparkle.service.SwarmIngestionEventBus;
 import com.ghostchu.btn.sparkle.service.btnability.IPAllowListRuleProvider;
@@ -54,6 +55,7 @@ public class DefaultPluginContext implements PluginContext {
     private final RuleProviderRegistry ruleProviderRegistry;
     private final ReadOnlyIpTagRegistry readOnlyIpTagRegistry;
     private final SwarmIngestionEventBus swarmIngestionEventBus;
+    private final @Nullable PluginMqClient mqClient;
     private final ManagedPlugin managedPlugin;
     private final Logger logger;
 
@@ -74,6 +76,7 @@ public class DefaultPluginContext implements PluginContext {
             RuleProviderRegistry ruleProviderRegistry,
             ReadOnlyIpTagRegistry readOnlyIpTagRegistry,
             SwarmIngestionEventBus swarmIngestionEventBus,
+            @Nullable PluginMqClient mqClient,
             ManagedPlugin managedPlugin
     ) {
         this.descriptor = descriptor;
@@ -94,6 +97,7 @@ public class DefaultPluginContext implements PluginContext {
         this.ruleProviderRegistry = ruleProviderRegistry;
         this.readOnlyIpTagRegistry = readOnlyIpTagRegistry;
         this.swarmIngestionEventBus = swarmIngestionEventBus;
+        this.mqClient = mqClient;
         this.managedPlugin = managedPlugin;
         this.logger = LoggerFactory.getLogger("sparkle.plugin." + descriptor.id());
     }
@@ -259,6 +263,11 @@ public class DefaultPluginContext implements PluginContext {
     @Override
     public void registerAdminHttpHandler(PluginAdminHttpHandler handler) {
         managedPlugin.setHttpHandler(Objects.requireNonNull(handler, "handler"));
+    }
+
+    @Override
+    public @Nullable PluginMqClient getMqClient() {
+        return mqClient;
     }
 
     @Override

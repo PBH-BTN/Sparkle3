@@ -34,6 +34,10 @@ configurations.configureEach {
 		select("at.yawk.lz4:lz4-java:1.10.1")
 		because("Kafka and ClickHouse provide the same LZ4 capability; use Kafka's maintained implementation")
 	}
+	resolutionStrategy.capabilitiesResolution.withCapability("org.lz4:lz4-java") {
+		selectHighestVersion()
+		because("RocketMQ and ClickHouse provide the same LZ4 capability; use maintained at.yawk.lz4 implementation")
+	}
 }
 
 dependencyManagement {
@@ -52,6 +56,9 @@ dependencies {
 	implementation("org.springframework.boot:spring-boot-starter-flyway")
 	implementation("org.springframework.boot:spring-boot-starter-jdbc")
 	implementation("org.springframework.boot:spring-boot-starter-kafka")
+	implementation("org.apache.rocketmq:rocketmq-client:5.3.2") {
+		exclude(group = "org.lz4", module = "lz4-java")
+	}
 	implementation("org.springframework.boot:spring-boot-starter-mail")
 //	implementation("org.springframework.boot:spring-boot-starter-quartz")
 	implementation("org.springframework.boot:spring-boot-starter-restclient")

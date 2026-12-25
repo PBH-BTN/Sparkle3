@@ -20,6 +20,7 @@ public class ManagedPlugin {
     private volatile @Nullable String errorMessage;
     private volatile List<PluginMenuItem> menuItems = List.of();
     private volatile @Nullable PluginAdminHttpHandler httpHandler;
+    private volatile @Nullable DefaultPluginMqClient mqClient;
     private volatile boolean hasUi;
 
     public ManagedPlugin(PluginDescriptor descriptor, Path jarPath, OffsetDateTime loadedAt) {
@@ -87,6 +88,14 @@ public class ManagedPlugin {
 
     public void setHttpHandler(@Nullable PluginAdminHttpHandler httpHandler) {
         this.httpHandler = httpHandler;
+    }
+
+    public @Nullable DefaultPluginMqClient getMqClient() {
+        return mqClient;
+    }
+
+    public void setMqClient(@Nullable DefaultPluginMqClient mqClient) {
+        this.mqClient = mqClient;
     }
 
     public boolean isHasUi() {

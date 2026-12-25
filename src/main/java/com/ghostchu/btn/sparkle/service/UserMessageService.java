@@ -14,10 +14,17 @@ import com.ghostchu.btn.sparkle.entity.User;
 import com.ghostchu.btn.sparkle.entity.UserMessage;
 import com.ghostchu.btn.sparkle.exception.BusinessException;
 import com.ghostchu.btn.sparkle.mapper.UserMessageMapper;
+import com.ghostchu.btn.sparkle.mq.SparkleMqService;
+import com.ghostchu.btn.sparkle.mq.SparkleMqTopics;
+import com.ghostchu.btn.sparkle.plugin.api.mq.MqMessage;
 import com.ghostchu.btn.sparkle.security.AdminPolicy;
 import com.ghostchu.btn.sparkle.util.SuspensionStatus;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.jetbrains.annotations.Nullable;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.context.event.ApplicationReadyEvent;
+import org.springframework.context.event.EventListener;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -42,6 +49,26 @@ public class UserMessageService {
     private final UserPublicProfileService publicProfileService;
     private final NotificationPreferenceService notificationPreferenceService;
     private final MessageMailService messageMailService;
+    @Autowired(required = false)
+    private @Nullable SparkleMqService mqService;
+
+    public record MailDispatchMessage(UUID dispatchId) {
+    }
+
+    @EventListener(ApplicationReadyEvent.class)
+    public void startMqConsumer() {
+        if (mqService == null || !mqService.isRocketMqEnabled()) {
+            return;
+        }
+        mqService.subscribe(
+                mqService.topic(SparkleMqTopics.MAIL_DISPATCH),
+                mqService.consumerGroup(SparkleMqTopics.MAIL_DISPATCH),
+                "*",
+                2,
+                8,
+                this::consumeMailDispatch
+        );
+    }
 
     @Transactional
     public SendMessageResult sendFromUser(
@@ -637,14 +664,36 @@ public class UserMessageService {
     }
 
     private void scheduleEmail(UUID dispatchId) {
-        afterCommit(() -> Thread.startVirtualThread(() -> {
-            try {
-                messageMailService.deliverDispatch(dispatchId);
-            } catch (Exception exception) {
-                log.error("Unable to process email notifications for dispatch {}: {}",
-                        dispatchId, exception.getMessage(), exception);
+        afterCommit(() -> {
+            if (mqService != null && mqService.isRocketMqEnabled()) {
+                mqService.sendJsonAsync(
+                        mqService.topic(SparkleMqTopics.MAIL_DISPATCH),
+                        "MAIL",
+                        dispatchId.toString(),
+                        new MailDispatchMessage(dispatchId)
+                );
+                return;
             }
-        }));
+            Thread.startVirtualThread(() -> {
+                try {
+                    messageMailService.deliverDispatch(dispatchId);
+                } catch (Exception exception) {
+                    log.error("Unable to process email notifications for dispatch {}: {}",
+                            dispatchId, exception.getMessage(), exception);
+                }
+            });
+        });
+    }
+
+    private void consumeMailDispatch(MqMessage message) {
+        if (mqService == null) {
+            return;
+        }
+        MailDispatchMessage payload = mqService.deserializeJson(message, MailDispatchMessage.class);
+        if (payload.dispatchId() == null) {
+            return;
+        }
+        messageMailService.deliverDispatch(payload.dispatchId());
     }
 
     private void afterCommit(Runnable action) {

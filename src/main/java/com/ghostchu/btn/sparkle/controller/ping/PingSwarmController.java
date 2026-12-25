@@ -8,6 +8,7 @@ import com.ghostchu.btn.sparkle.exception.AccessDeniedException;
 import com.ghostchu.btn.sparkle.exception.PowCaptchaFailureException;
 import com.ghostchu.btn.sparkle.exception.UserApplicationBannedException;
 import com.ghostchu.btn.sparkle.exception.UserApplicationNotFoundException;
+import com.ghostchu.btn.sparkle.mq.BtnIngestionMqPipeline;
 import com.ghostchu.btn.sparkle.service.BtnReportVolumeService;
 import com.ghostchu.btn.sparkle.service.IClientDiscoveryService;
 import com.ghostchu.btn.sparkle.service.ISwarmTrackerService;
@@ -45,6 +46,8 @@ public class PingSwarmController extends BasePingController {
     private ContentModerationService contentModeration;
     @Autowired
     private BtnReportVolumeService reportVolume;
+    @Autowired(required = false)
+    private BtnIngestionMqPipeline btnIngestionMqPipeline;
 
 
     @Operation(
@@ -148,11 +151,14 @@ public class PingSwarmController extends BasePingController {
             }
             return false;
         });
-        swarmTrackerService.syncSwarm(userapp.getId(), userapp.getOwner(), swarms);
-        clientDiscoveryService.handleClientDiscovery(
-                userapp.getId(),
-                swarms.stream().map(ban -> Pair.of(ban.getPeerId(), ban.getClientName())).toList()
-        );
+        var discoveryPeers = swarms.stream().map(ban -> Pair.of(ban.getPeerId(), ban.getClientName())).toList();
+        if (btnIngestionMqPipeline != null && btnIngestionMqPipeline.isEnabled()) {
+            btnIngestionMqPipeline.publishSwarmIngest(userapp.getId(), userapp.getOwner(), swarms);
+            btnIngestionMqPipeline.publishClientDiscovery(userapp.getId(), discoveryPeers);
+        } else {
+            swarmTrackerService.syncSwarm(userapp.getId(), userapp.getOwner(), swarms);
+            clientDiscoveryService.handleClientDiscovery(userapp.getId(), discoveryPeers);
+        }
         return ResponseEntity.status(200).build();
     }
 
