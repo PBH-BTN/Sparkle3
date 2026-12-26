@@ -1,49 +1,80 @@
-# 社交登录实施复核
+# 社交登录部署与操作
 
-## 入口和职责
+## 升级准备
 
-| 位置 | 只在这里做的事 |
+V119 为现有 GitHub 登录保留 `github` 实例和历史身份，增加配置版本、保护引用和绑定索引。
+升级前备份数据库，较大的 `user_rel` 表需要预留建索引和 DDL 锁等待时间。
+保留 Spring Security 的 GitHub 客户端配置。已部署客户端仍由部署环境维护凭据和回调，
+后台可验证、启停和调整其按钮。只有原有 GitHub 流程支持跨域中转。
+
+后台新建的实例读取以下部署环境变量。每个节点都要使用相同的设置和 Redis 会话存储。
+
+| 环境变量 | 设置 |
 | --- | --- |
-| 登录页 | 按管理员顺序展示可登录的实例，跳转到认证流程 |
-| 设置 → 登录方式 | 绑定本人外部账号，查看绑定状态 |
-| 设置 → 账户注销 | 查看注销申请和冷静期，发起再认证 |
-| 运营 → 社交登录 | 管理全站实例、验证配置、启停、排序和编辑按钮 |
+| `SPARKLE_SOCIAL_ORIGIN` | 对外 HTTPS 来源，例如 `https://btn.example.org`，不带路径或结尾斜线。反向代理须保留外部协议、主机和端口。托管登录、绑定和测试均应从这个来源发起 |
+| `SPARKLE_SOCIAL_MASTER_KEY` | 32 字节随机数的标准 Base64 表示，可用 `openssl rand -base64 32` 生成，保存在密钥管理系统。客户端密钥和目录密码按实例和版本使用 AES-GCM 加密。恢复数据库时需要原密钥，直接替换会使旧版本无法解密 |
+| `SPARKLE_SOCIAL_ALLOWED_ORIGINS` | 逗号分隔的额外可信来源，例如 `https://forum.example.org,ldaps://directory.example.org:636`。精确匹配协议、主机和显式端口，不支持通配符。自建 OAuth、发现文档、JWKS 和目录服务涉及的来源均需配置 |
 
-验证、发布、个人绑定是三次独立操作。验证完成后实例保持停用，不为管理员写入身份绑定。
-同一个供应商可以注册多个客户端。现阶段用 Spring registration ID 作为不可复用的实例键，
-回调为 /login/oauth2/code/{registrationId}。不要将已有实例键改指其他身份源。
+内置平台的标准 HTTPS 主机已列入代码白名单。自定义端点不能包含用户信息、查询串或片段。
+仅允许受信任的身份服务，配合网络出站限制。不要把凭据放入普通字段或图标地址。
+图标由浏览器加载，建议使用自有 HTTPS 资源。品牌图标使用 [Font Awesome Free](https://fontawesome.com/license/free)（CC BY 4.0）。
 
-## 当前边界
+## 添加与切换
 
-V119 保留 github 和原有 user_rel 关联。新增配置版本、保护引用和按钮样式。升级期间
-user_rel 会增加列并创建索引，大库应预留维护窗口。不要在没有回滚方案时直接升级生产库。
-保护引用可阻止停用最后一个受保护实例，停用时另查操作者的备用绑定。它无法检测远端吊销凭据。
+1. 管理员打开「后台管理 → 运营 → 社交登录」，添加或复制登录方式。同一供应商可以有多个实例。
+   选择独立标识和回调路径，如 `/auth/callback/forum-east` 与 `/auth/callback/forum-west`。
+   将界面显示的完整回调 URL 登记到对应客户端。复制不会带出原密钥。
+2. 保存草稿后，使用最近五分钟内登录的管理员会话验证。浏览器必须回到同一站点和会话。
+   验证成功只标记这个版本，不绑定管理员，不开放登录。发布后再开启开关。
+3. 在「设置 → 登录方式」绑定本人的外部身份。不同实例的同名账号独立，邮箱相同不会合并。
+   如需开放新用户注册，启用该实例的注册选项并先配置 SMTP。新身份需验证邮箱，验证码十分钟有效且只能提交一次。
+4. 在启用列表用上下箭头调整顺序，编辑名称、图标、背景色和文字颜色。颜色使用六位十六进制 RGB。
+5. 停用前查看可能失去登录入口的人数，并用另一个已绑定的有效实例重新登录管理员账户。
+   管理员不能关闭最后一个入口。策略行锁和数据库外键保护并发切换。
+   解绑同样需要近期通过其他有效身份登录，成功后撤销会话。注销再授权在「账户注销」中单独发起。
+6. 更新凭据时保存新版本，留空沿用上一版本。先验证新版本，停用实例后再发布并启用。
+   需要回滚时同样停用，重新发布已验证的历史版本。迁移身份来源、客户端、回调或识别字段时请新建实例。
+   只有停用且没有绑定的实例才能归档，原标识与回调路径保留。
 
-已部署的标准 OAuth 2.0 和 OIDC 客户端可从后台验证并启用，个人绑定要求五分钟内的浏览器登录。
-首次注册、注销再认证、跨域中转仍依赖 GitHub。当前应保留 GitHub 开启。
-自定义图标直接由浏览器加载，建议仅使用自有 HTTPS 资源；外部主机会收到浏览器请求。
-品牌图标来自 Font Awesome Free，图标遵循 CC BY 4.0，见 https://fontawesome.com/license/free 。
+## 协议设置
 
-## 上线前的工作与验收顺序
+| 类型 | 配置要点 |
+| --- | --- |
+| GitHub、Discord、X、Facebook、微信、QQ、爱发电 | 从预设开始，核对应用类型、权限和回调域名。微信使用网站扫码登录。登录不自动授予会员权益 |
+| Google、Microsoft、Telegram | 使用 OpenID Connect，验证签名、签发者、受众、时效和 nonce。Microsoft 通用租户按令牌租户校验签发者 |
+| [Flarum OAuth Provider](https://docs.flarum.org/extensions/oauth-provider/) | 填写论坛签发者，核对自动填入的端点或使用发现功能。此登录与 Sparkle 论坛资料同步各自独立 |
+| OAuth 2.0 | 设置授权、令牌、用户信息端点及范围，选择 Basic 或 POST 和 PKCE。识别字段支持 `data.id` 等路径 |
+| OpenID Connect | 设置 issuer、JWKS 和含 openid 的范围。支持 RS256 和 ES256。默认使用签名令牌中的 sub，自定义时只选不可变、唯一且不可由用户修改的标识 |
+| Steam、OpenID 2.0 | 配置固定提供者端点和可信 claimed_id 前缀，服务端向该端点确认断言。仅支持此固定提供者模式 |
+| LDAP / AD | 使用 LDAPS 或强制 StartTLS。设置搜索基准、绑定 DN、密码、含 `{0}` 的过滤器及稳定属性（如 entryUUID 或 objectGUID）。可限制 memberOf 组。目录证书须受 JVM 信任 |
 
-1. 先完成账号生命周期。为绑定、解绑、登录、注册、注销再认证和测试分别绑定一次性请求，
-   处理并发回调、停用后的在途请求和会话撤销。禁止邮箱自动合并，最后一个有效绑定不可解绑。
-   补充没有 GitHub、没有邮箱、待注销、管理员仅剩一个身份和模拟登录用例。
-2. 在独立测试环境验证最后一种方式保护。校验实际有效配置、签发者、管理员最近成功登录和可用范围。
-   加入停用影响统计、双管理员并发切换、配置回滚和本地恢复演练。远端故障单独告警。
-3. 在后台提供新建、复制、草稿、验证、发布、归档。密钥仅写、服务端加密，限制出站地址、
-   重定向、响应大小及可用回调域名。注册快照按版本切换，多节点失效和跨域中转一起测试。
-4. 完成平台适配并逐项实测。OAuth 2.0 覆盖 GitHub、Discord、X、Facebook、爱发电、微信、QQ；
-   OIDC 覆盖 Google、Microsoft、Telegram、Flarum；Steam 单独走 OpenID 2.0。
-   通用 OAuth 2.0、OIDC、OpenID 2.0、LDAP/AD 各测试两个实例，验证自定义端点、字段和隔离。
-   图标出现不代表该平台的协议流程已通过。会员归属、论坛身份与登录绑定分别授权。
-5. 完成审计、健康检查、通知和留存策略，后台任务纳入任务中心。执行真实浏览器登录、移动端与桌面、
-   中英文、暗色模式、全量构建、空库及升级库测试。每个平台记录授权成功、拒绝、过期和重放结果。
+## 运维和验证
 
-## 当前接口
+任务中心每十分钟检查已启用入口的连通性，不自动关闭入口。探测不代表凭据或上游权限仍然有效。
+绑定变更通过站内信通知。故障时优先恢复原主密钥、域名、白名单和客户端设置。
+如所有入口因外部故障不可访问，先确认部署的 GitHub 客户端有效且管理员已绑定该实例，
+备份数据库后在维护窗口由数据库管理员执行以下恢复操作，再用无痕窗口验证。无需删除任何用户绑定。
 
-公开只读 GET /api/ui/social-login。登录用户通过 GET /api/ui/login-bindings 和
-POST /api/ui/login-bindings/{key} 查看与发起绑定。管理员通过 GET /api/admin/social-login、
-GET /api/admin/social-login/candidates 和 POST /api/admin/social-login/{key}/verify 验证部署客户端，
-通过 PUT /api/admin/social-login/{key}/enabled?enabled=true 变更状态，
-通过 PUT /api/admin/social-login/buttons 保存全部已启用按钮的顺序和样式。写入使用浏览器会话及 CSRF。
+```sql
+BEGIN;
+SELECT singleton FROM social_login_policy FOR UPDATE;
+UPDATE social_login_provider SET enabled = true, allow_login = true
+ WHERE instance_key = 'github' AND archived_at IS NULL AND active_version IS NOT NULL;
+UPDATE social_login_policy SET protected_provider =
+ (SELECT id FROM social_login_provider WHERE instance_key = 'github' AND usable)
+ WHERE singleton;
+COMMIT;
+```
+
+公开入口为 `GET /api/ui/social-login`。管理 API 位于 `/api/admin/social-login` 和其 `configs` 子路径。
+本人绑定与注册接口位于 `/api/ui/login-bindings` 和 `/api/ui/social-registration`。写操作使用浏览器会话和 CSRF。
+回调只消费一次，在途请求不能用于其他会话、实例或回调路径。
+
+浏览器回归使用独立测试数据库、Redis 和 `runAdminBrowserTest`，禁止在生产环境启用测试应用。
+使用本地 TLS 测试时，`SPARKLE_ADMIN_TEST_KEYSTORE` 指向含 127.0.0.1 SAN 私钥和受信证书条目的
+PKCS12 文件，密码与临时测试数据库密码一致。设置测试来源 `https://127.0.0.1:17799`，
+额外允许 `https://127.0.0.1:17800,ldaps://127.0.0.1:17801`。在 frontend 目录执行
+`node scripts/test-social-flow.mjs` 和 `node scripts/test-social-browser.mjs`。
+如需同时测试邮箱注册，先在隔离环境将 SMTP 配为 127.0.0.1 端口 17802，关闭 SMTP 加密和认证，
+发件地址使用 test@example.org。设置 `SPARKLE_TEST_LOCAL_SMTP=true` 后运行流程脚本，邮件仅在本机内存中接收。
+这些用例会写入测试实例与绑定。上线前仍需使用各平台实际应用测试同意、拒绝、过期、撤销和回调地址。
