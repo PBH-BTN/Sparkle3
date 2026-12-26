@@ -567,6 +567,7 @@ export default {
     loginAgain: 'Sign in again',
     backHome: 'Back to home',
   },
+  social: { name: 'Button name', icon: 'Icon URL (HTTPS)', bg: 'Background', fg: 'Text color', up: 'Move up', down: 'Move down', saved: 'Login buttons saved', empty: 'No sign-in options available', login: 'Continue with {name}' },
   auth: {
     badge: 'BTN threat intelligence network',
     title: 'Welcome to Sparkle',
@@ -1444,6 +1445,7 @@ export default {
         'ban-ranking': 'Ban ranking',
         'geoip-permissive': 'GeoIP permissive',
         'modules': 'Automatic analysis',
+        'social-login': 'Social login',
         'github-sync': 'GitHub rule sync',
         'reporting-risk': 'Reporting risk settings',
         'ban-submissions': 'Repeated ban records',

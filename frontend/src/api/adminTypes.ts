@@ -1535,3 +1535,11 @@ export interface ReadOnlyIpTagProviderInfo {
   entryCount: number
   updatedAt?: string | null
 }
+
+export interface LoginButton {
+  key: string
+  name: string
+  iconUrl: string | null
+  backgroundColor: string | null
+  textColor: string | null
+}

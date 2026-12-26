@@ -906,3 +906,7 @@ export const adminApi = {
   pendingBadges: () =>
     request<AdminPendingBadgesResponse>('/api/admin/pending-badges', {}, { notifyOnError: false }),
 }
+
+export const loginButtons = () => request<import('./adminTypes').LoginButton[]>('/api/ui/social-login')
+export const saveLoginButtons = (buttons: import('./adminTypes').LoginButton[]) =>
+  request<void>('/api/admin/social-login/buttons', { method: 'PUT', body: JSON.stringify(buttons) })

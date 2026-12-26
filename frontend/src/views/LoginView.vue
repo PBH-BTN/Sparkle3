@@ -1,5 +1,7 @@
 <script setup lang="ts">
-import { ref } from 'vue'
+import { loginButtons } from '@/api/admin'
+import type { LoginButton } from '@/api/adminTypes'
+import { ref, onMounted } from 'vue'
 import { IconFire, IconGithub, IconLock } from '@arco-design/web-vue/es/icon'
 import { useI18n } from 'vue-i18n'
 import AppFooter from '@/components/AppFooter.vue'
@@ -9,11 +11,23 @@ import LanguageSwitcher from '@/components/LanguageSwitcher.vue'
 const { t } = useI18n()
 const redirecting = ref(false)
 
-function loginWithGitHub() {
+const buttons = ref<LoginButton[]>([])
+const loading = ref(false)
+async function load() {
+  loading.value = true
+  try {
+    buttons.value = await loginButtons()
+  } finally {
+    loading.value = false
+  }
+}
+onMounted(load)
+
+function login(key: string) {
   if (redirecting.value) return
   redirecting.value = true
   try {
-    window.location.assign('/oauth2/authorization/github')
+    window.location.assign('/oauth2/authorization/' + encodeURIComponent(key))
   } catch {
     redirecting.value = false
   }
@@ -40,19 +54,25 @@ function loginWithGitHub() {
       </div>
 
       <a-button
+        v-for="button in buttons"
+        :key="button.key"
         class="github-login"
+        :style="{ backgroundColor: button.backgroundColor ?? undefined, color: button.textColor ?? undefined }"
         size="large"
         long
         :loading="redirecting"
         :disabled="redirecting"
-        aria-label="GitHub OAuth"
-        @click="loginWithGitHub"
+
+        @click="login(button.key)"
       >
-        <IconGithub />
-        {{ t('auth.signIn') }}
+        <img v-if="button.iconUrl" :src="button.iconUrl" referrerpolicy="no-referrer" alt="" width="20" height="20" />
+        <IconGithub v-else-if="button.key === 'github'" />
+        {{ t('social.login', { name: button.name }) }}
       </a-button>
 
-      <p class="security-note">
+      <a-spin v-if="loading" />
+      <a-button v-else-if="!buttons.length" @click="load">{{ t('common.retry') }}</a-button>
+      <p v-if="buttons.length === 1 && buttons[0]?.key === 'github'" class="security-note">
         <IconLock />
         {{ t('auth.securityNote') }}
       </p>
@@ -139,7 +159,10 @@ function loginWithGitHub() {
   align-items: center;
   justify-content: center;
   gap: 10px;
-  height: 44px;
+  margin-bottom: 10px;
+  min-height: 44px;
+  white-space: normal;
+  overflow-wrap: anywhere;
   color: var(--color-bg-2);
   font-weight: 600;
   background: var(--color-text-1);

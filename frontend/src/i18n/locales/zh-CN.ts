@@ -556,6 +556,7 @@ export default {
     loginAgain: '重新登录',
     backHome: '返回首页',
   },
+  social: { name: '按钮名称', icon: '图标网址（HTTPS）', bg: '背景色', fg: '文字颜色', up: '上移', down: '下移', saved: '已保存登录按钮', empty: '暂无可用登录方式', login: '使用 {name} 登录' },
   auth: {
     badge: 'BTN 威胁情报网络',
     title: '欢迎使用 Sparkle',
@@ -1420,6 +1421,7 @@ export default {
         'ban-ranking': '封禁排行榜',
         'geoip-permissive': 'Geo IP 宽容',
         'modules': '自动分析',
+        'social-login': '社交登录',
         'github-sync': 'GitHub 规则同步',
         'reporting-risk': '上报风控设置',
         'ban-submissions': '重复封禁记录',
