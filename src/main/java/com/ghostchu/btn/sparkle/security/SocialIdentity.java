@@ -7,7 +7,7 @@ import java.math.BigInteger;
 import java.util.Map;
 
 /** Extract a stable identifier only after the corresponding protocol has authenticated the response. */
-public record SocialIdentity(String instance, String issuer, String subject) {
+public record SocialIdentity(String instance, String issuer, String subject) implements java.io.Serializable {
     public enum Provider {
         GITHUB, MICROSOFT, GOOGLE, DISCORD, STEAM, WECHAT, QQ, AFDIAN, FLARUM,
         X, FACEBOOK, TELEGRAM, OAUTH2, OIDC, OPENID2, LDAP

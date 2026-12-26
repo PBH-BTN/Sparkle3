@@ -23,6 +23,7 @@ public class SocialBindingController {
     public static final String INTENT = "sparkle.social.binding";
     public static final String RECENT = "sparkle.social.recent";
     private final SocialBindingService service;
+    private final UserAccountDeletionService deletion;
 
     public record Intent(long userId, String key, long expiry, boolean verify) implements Serializable {}
 
@@ -31,6 +32,19 @@ public class SocialBindingController {
     public List<SocialBindingService.Option> options(@AuthenticationPrincipal SparkleUserDetails principal) {
         if (principal == null) throw new ResponseStatusException(HttpStatus.UNAUTHORIZED);
         return service.options(principal.getUserId(), false);
+    }
+
+    @org.springframework.web.bind.annotation.DeleteMapping("/{key}")
+    @Operation(summary = "Unlink an identity after signing in through another active method")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void unlink(@AuthenticationPrincipal SparkleUserDetails principal, @PathVariable String key,
+                       HttpSession session) {
+        if (principal == null || session.getAttribute(SessionImpersonationService.ORIGINAL_USER_ID_ATTR) != null
+                || !(session.getAttribute(RECENT) instanceof Intent recent)
+                || recent.userId() != principal.getUserId() || recent.expiry() < Instant.now().getEpochSecond()
+                || recent.key().isBlank()) throw new ResponseStatusException(HttpStatus.FORBIDDEN);
+        deletion.revokeSessions(service.unlink(principal.getUserId(), key, recent.key()));
+        session.invalidate();
     }
 
     @PostMapping("/{key}")
@@ -48,7 +62,7 @@ public class SocialBindingController {
                 || session.getAttribute(UserAccountDeletionService.REAUTH_SESSION_ATTRIBUTE) != null
                 || !(session.getAttribute(RECENT) instanceof Intent recent)
                 || recent.userId() != principal.getUserId() || recent.expiry() < now
-                || key.equals("github") || service.options(principal.getUserId(), verify).stream().noneMatch(o -> o.key().equals(key) && !o.bound())) {
+                || service.options(principal.getUserId(), verify).stream().noneMatch(o -> o.key().equals(key) && !o.bound())) {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN);
         }
         session.setAttribute(INTENT, new Intent(principal.getUserId(), key, now + 300, verify));

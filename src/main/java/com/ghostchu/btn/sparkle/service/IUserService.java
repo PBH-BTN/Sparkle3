@@ -24,6 +24,9 @@ public interface IUserService extends IService<User> {
 
     @Nullable UserRel getUserRelByBindUserId(long btnUserId);
 
+    User registerIdentity(com.ghostchu.btn.sparkle.security.SocialIdentity identity,
+                          String login, String avatar, String nickname, String email);
+
     boolean isGithubAccountRegistered(long githubUid);
 
     @Transactional

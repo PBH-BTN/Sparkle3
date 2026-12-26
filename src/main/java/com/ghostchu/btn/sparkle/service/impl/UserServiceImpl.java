@@ -121,6 +121,15 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, User> implements IU
             }
             return user;
         }
+        return registerIdentity(new com.ghostchu.btn.sparkle.security.SocialIdentity("github", null,
+                githubUid.toString()), githubLogin, githubAvatarUrl, githubName, githubEmail);
+    }
+
+    @Override
+    @Transactional
+    public User registerIdentity(com.ghostchu.btn.sparkle.security.SocialIdentity identity,
+                                 String githubLogin, String githubAvatarUrl, String githubName, String githubEmail) {
+        boolean nicknameRejected = contentModeration.snapshot().matches(githubName);
         User newUser = new User()
                 .setEmail(githubEmail)
                 .setNickname(githubName)
@@ -139,10 +148,11 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, User> implements IU
         }
         userPrivacyService.ensure(newUser.getId());
         UserRel newUserRel = new UserRel()
-                .setPlatform("github")
+                .setPlatform(identity.instance())
+                .setIssuer(identity.issuer())
                 .setBindUserId(newUser.getId())
                 .setBindAt(OffsetDateTime.now())
-                .setPlatformUserId(String.valueOf(githubUid))
+                .setPlatformUserId(identity.subject())
                 .setPlatformUserLogin(githubLogin)
                 .setPlatformUserEmail(githubEmail);
         success = userRelMapper.insert(newUserRel) != 0;

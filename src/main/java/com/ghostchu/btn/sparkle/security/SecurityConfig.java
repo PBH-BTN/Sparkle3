@@ -60,7 +60,7 @@ public class SecurityConfig {
                                 .requestMatchers("/proxy/**").permitAll()
                                 .requestMatchers("/actuator/**").permitAll()
                                 .requestMatchers("/v3/api-docs", "/v3/api-docs.yaml").permitAll()
-                                .requestMatchers("/api/ui/session").permitAll()
+                                .requestMatchers("/api/ui/session", "/api/ui/social-registration/**").permitAll()
                                 .requestMatchers("/api/ui/footer", "/api/ui/social-login").permitAll()
                                 .requestMatchers("/mail-unsubscribe", "/api/ui/mail-unsubscribe").permitAll()
                                 .requestMatchers("/api/ui/notices").permitAll()

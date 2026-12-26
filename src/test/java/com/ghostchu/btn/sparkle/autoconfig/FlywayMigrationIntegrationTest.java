@@ -194,6 +194,8 @@ class FlywayMigrationIntegrationTest {
                 () -> service.authenticate("backup", principal, 42L, false));
         assertThrows(org.springframework.web.server.ResponseStatusException.class,
                 () -> service.toggle(42L, "backup", false));
+        assertThrows(org.springframework.web.server.ResponseStatusException.class, () -> service.unlink(42L, "backup", "backup"));
+        assertThrows(org.springframework.web.server.ResponseStatusException.class, () -> service.unlink(42L, "backup", "github"));
         service.toggle(42L, "github", false);
         assertThrows(org.springframework.web.server.ResponseStatusException.class,
                 () -> service.requireEnabled("github"));

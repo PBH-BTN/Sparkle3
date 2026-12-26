@@ -104,14 +104,11 @@ public class SocialBindingService {
     @Transactional
     public User authenticate(String key, OAuth2User principal, Long bindUser, boolean verify) {
         if (verify && bindUser == null) throw new ResponseStatusException(HttpStatus.FORBIDDEN);
-        var client = Objects.requireNonNull(clients.findByRegistrationId(key));
+        var identity = identify(key, principal);
+        var client = clients.findByRegistrationId(key);
         var details = client.getProviderDetails();
         boolean oidc = client.getScopes().contains("openid");
         String field = details.getUserInfoEndpoint().getUserNameAttributeName();
-        var identity = SocialIdentity.authenticated(oidc ? Provider.OIDC : Provider.OAUTH2, key, principal, field);
-        if (oidc && !Objects.equals(identity.issuer(), details.getIssuerUri())) {
-            throw new ResponseStatusException(HttpStatus.FORBIDDEN);
-        }
         if (bindUser != null) {
             jdbc.queryForObject("SELECT singleton FROM social_login_policy FOR UPDATE", Boolean.class);
             User owner = active(bindUser);
@@ -136,13 +133,14 @@ public class SocialBindingService {
                 return owner;
             }
         }
-        boolean allowed = Boolean.TRUE.equals(jdbc.queryForObject("""
+        boolean allowed = "github".equals(key) || Boolean.TRUE.equals(jdbc.queryForObject("""
                 SELECT EXISTS (SELECT 1 FROM social_login_provider p JOIN social_login_provider_config c
                     ON p.id = c.provider_id AND c.version = p.active_version
                     WHERE p.instance_key = ? AND p.usable AND (? OR p.allow_binding)
                       AND c.settings->>'client' = ? AND c.settings->>'authorization' = ?
                       AND (c.settings->>'subject') IS NOT DISTINCT FROM ?::text)
                 """, Boolean.class, key, bindUser == null, client.getClientId(), details.getAuthorizationUri(), field));
+        requireEnabled(key);
         if (!allowed) throw new ResponseStatusException(HttpStatus.FORBIDDEN);
         if (bindUser != null) {
             int count = jdbc.update("""
@@ -161,6 +159,41 @@ public class SocialBindingService {
         User user = active(Objects.requireNonNull(uid));
         jdbc.update("UPDATE \"user\" SET last_login_at = now() WHERE id = ?", uid);
         return user;
+    }
+
+    public boolean needsRegistration(SocialIdentity identity) {
+        return Boolean.TRUE.equals(jdbc.queryForObject("""
+                SELECT EXISTS (SELECT 1 FROM social_login_provider p WHERE p.instance_key = ?
+                  AND p.usable AND p.allow_registration AND NOT EXISTS (
+                    SELECT 1 FROM user_rel WHERE platform = p.instance_key AND platform_user_id = ?))
+                """, Boolean.class, identity.instance(), identity.subject()));
+    }
+
+    public SocialIdentity identify(String key, OAuth2User principal) {
+        var client = Objects.requireNonNull(clients.findByRegistrationId(key));
+        var details = client.getProviderDetails();
+        boolean oidc = client.getScopes().contains("openid");
+        var id = SocialIdentity.authenticated(oidc ? Provider.OIDC : Provider.OAUTH2, key, principal,
+                details.getUserInfoEndpoint().getUserNameAttributeName());
+        if (oidc && !Objects.equals(id.issuer(), details.getIssuerUri())) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN);
+        }
+        return id;
+    }
+
+    @Transactional
+    public String unlink(long uid, String key, String recent) {
+        jdbc.queryForObject("SELECT singleton FROM social_login_policy FOR UPDATE", Boolean.class);
+        User owner = active(uid);
+        if (key.equals(recent) || clients.findByRegistrationId(recent) == null
+                || !Boolean.TRUE.equals(jdbc.queryForObject("""
+                    SELECT EXISTS (SELECT 1 FROM user_rel r JOIN social_login_provider p ON p.instance_key = r.platform
+                     WHERE r.bind_user_id = ? AND p.usable AND r.platform = ? AND r.platform_user_id <> '0')
+                    """, Boolean.class, uid, recent))) throw new ResponseStatusException(HttpStatus.CONFLICT);
+        if (jdbc.update("DELETE FROM user_rel WHERE bind_user_id = ? AND platform = ? AND platform_user_id <> '0'",
+                uid, key) != 1) throw new ResponseStatusException(HttpStatus.CONFLICT);
+        log.info("Unlinked login instance {} for user {}", key, uid);
+        return owner.getId().toString();
     }
 
     private User active(long uid) {

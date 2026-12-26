@@ -40,6 +40,16 @@ public class SmtpMailService {
 
     public String send(SenderIdentity senderIdentity, String recipient, String subject, String text,
                        UUID replyToken, String unsubscribeUrl) throws MailDeliveryException {
+        return deliver(senderIdentity, recipient, subject, text, replyToken, unsubscribeUrl, false);
+    }
+
+    public void sendVerification(String email, String code) throws MailDeliveryException {
+        deliver(null, email, "Sparkle · 邮箱验证 / Verify your email",
+                "验证码 / Verification code: " + code + "\n10 分钟内有效。Valid for 10 minutes.", null, null, true);
+    }
+
+    private String deliver(SenderIdentity senderIdentity, String recipient, String subject, String text,
+                           UUID replyToken, String unsubscribeUrl, boolean confidential) throws MailDeliveryException {
         MailRuntimeSettings settings = settingsService.get();
         if (!settingsService.smtpConfigured(settings)) {
             throw new MailDeliveryException("SMTP is disabled or not fully configured");
@@ -75,7 +85,7 @@ public class SmtpMailService {
             helper.setFrom(senderAddress);
             helper.setTo(recipientAddress);
             boolean blindCopied = false;
-            if (!auditSettings.bccAddress().isBlank()) {
+            if (!confidential && !auditSettings.bccAddress().isBlank()) {
                 MailAuditService.validateBccAddress(auditSettings.bccAddress());
                 var bcc = new InternetAddress(auditSettings.bccAddress(), true);
                 if (!bcc.equals(recipientAddress)) {

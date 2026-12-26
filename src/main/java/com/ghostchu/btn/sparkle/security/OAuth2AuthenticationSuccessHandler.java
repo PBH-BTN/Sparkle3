@@ -62,72 +62,23 @@ public class OAuth2AuthenticationSuccessHandler implements AuthenticationSuccess
             var token = (OAuth2AuthenticationToken) authentication;
             String key = token.getAuthorizedClientRegistrationId();
             HttpSession session = request.getSession();
+            request.setAttribute("sparkle.social.instance", key);
+            session.removeAttribute(SocialRegistration.PENDING);
             Object pending = session.getAttribute(SocialBindingController.INTENT);
             session.removeAttribute(SocialBindingController.INTENT);
-            if (!"github".equals(key)) {
-                Long bindUser = null;
-                boolean verify = false;
-                if (accountDeletionService.reauthenticationIntent(session) != null
-                        || !request.getRequestURI().equals("/login/oauth2/code/" + key)) {
-                    throw new IllegalArgumentException();
-                }
-                if (pending instanceof SocialBindingController.Intent intent) {
-                    if (!intent.key().equals(key) || intent.expiry() < Instant.now().getEpochSecond()
-                            || !Long.valueOf(intent.userId()).equals(request.getAttribute("sparkle.social.previous"))) {
-                        throw new IllegalArgumentException();
-                    }
-                    bindUser = intent.userId();
-                    verify = intent.verify();
-                }
-                User user = bindings.authenticate(key, oAuth2User, bindUser, verify);
-                session.removeAttribute(PendingGithubRegistration.SESSION_ATTRIBUTE);
-                var principal = new SparkleUserDetails(user, null);
-                saveAuthentication(request, UsernamePasswordAuthenticationToken.authenticated(
-                        principal, null, principal.getAuthorities()));
-                response.sendRedirect(verify ? "/admin/social-login" : bindUser == null ? "/" : "/user/settings/login-methods");
-                return;
-            }
-            bindings.requireEnabled("github");
-            Long githubId = Long.valueOf(SocialIdentity.authenticated(
-                    SocialIdentity.Provider.GITHUB, "github", oAuth2User, null).subject());
-            String login = oAuth2User.getAttribute("login");
-            String email = oAuth2User.getAttribute("email");
-            String avatarUrl = oAuth2User.getAttribute("avatar_url");
-            String name = oAuth2User.getAttribute("name");
-
-            if (login == null || login.isBlank())
-                throw new IllegalArgumentException("GitHub OAuth 登录失败，无法获取用户名");
-
-            HttpSession oauthSession = request.getSession(false);
-            var deletionIntent = accountDeletionService.reauthenticationIntent(oauthSession);
+            SocialIdentity identity = bindings.identify(key, oAuth2User);
+            var deletionIntent = accountDeletionService.reauthenticationIntent(session);
             if (deletionIntent != null) {
-                oauthSession.removeAttribute(
-                        UserAccountDeletionService.REAUTH_SESSION_ATTRIBUTE
-                );
-                if (!accountDeletionService.githubAccountMatches(
-                        deletionIntent.userId(),
-                        githubId.longValue()
-                )) {
-                    throw new IllegalArgumentException(
-                            "再次授权的 GitHub 账户与当前登录账户不一致，注销申请未开始"
-                    );
-                }
+                session.removeAttribute(UserAccountDeletionService.REAUTH_SESSION_ATTRIBUTE);
+                if (pending != null || !key.equals(deletionIntent.instance())) throw new IllegalArgumentException();
                 User user = userService.getById(deletionIntent.userId());
-                if (user == null) {
-                    throw new IllegalArgumentException("当前账户不存在，注销申请未开始");
-                }
-                accountDeletionService.startAfterReauthentication(
-                        user.getId(),
-                        githubId.longValue()
-                );
-                accountDeletionService.revokeSessions(user.getNickname());
+                accountDeletionService.startAfterReauthentication(user.getId(), identity);
+                accountDeletionService.revokeSessions(user.getId().toString());
                 logoutAndInvalidate(request, response, authentication);
                 response.sendRedirect("/account-deletion?state=started");
                 return;
             }
-
-            Long pendingDeletionUserId =
-                    accountDeletionService.pendingUserIdForGithubAccount(githubId.longValue());
+            Long pendingDeletionUserId = pending == null ? accountDeletionService.pendingUserId(identity) : null;
             if (pendingDeletionUserId != null) {
                 boolean cancelled = accountDeletionService.cancelPendingDeletion(
                         pendingDeletionUserId,
@@ -153,6 +104,47 @@ public class OAuth2AuthenticationSuccessHandler implements AuthenticationSuccess
                 }
                 return;
             }
+
+            if (!"github".equals(key) || pending != null) {
+                Long bindUser = null;
+                boolean verify = false;
+                if (!request.getRequestURI().equals("/login/oauth2/code/" + key)) throw new IllegalArgumentException();
+                if (pending instanceof SocialBindingController.Intent intent) {
+                    if (!intent.key().equals(key) || intent.expiry() < Instant.now().getEpochSecond()
+                            || !Long.valueOf(intent.userId()).equals(request.getAttribute("sparkle.social.previous"))) {
+                        throw new IllegalArgumentException();
+                    }
+                    bindUser = intent.userId();
+                    verify = intent.verify();
+                }
+                if (bindUser != null) request.setAttribute("sparkle.social.instance", "");
+                if (bindUser == null && bindings.needsRegistration(identity)) {
+                    session.removeAttribute(PendingGithubRegistration.SESSION_ATTRIBUTE);
+                    session.setAttribute(SocialRegistration.PENDING, new SocialRegistration.Pending(
+                            identity, java.util.UUID.randomUUID().toString(), Instant.now().getEpochSecond() + 900));
+                    SecurityContextHolder.clearContext();
+                    session.removeAttribute(HttpSessionSecurityContextRepository.SPRING_SECURITY_CONTEXT_KEY);
+                    response.sendRedirect("/register?social=1");
+                    return;
+                }
+                User user = bindings.authenticate(key, oAuth2User, bindUser, verify);
+                session.removeAttribute(PendingGithubRegistration.SESSION_ATTRIBUTE);
+                var principal = new SparkleUserDetails(user, null);
+                saveAuthentication(request, UsernamePasswordAuthenticationToken.authenticated(
+                        principal, null, principal.getAuthorities()));
+                response.sendRedirect(verify ? "/admin/social-login" : bindUser == null ? "/" : "/user/settings/login-methods");
+                return;
+            }
+            bindings.requireEnabled("github");
+            Long githubId = Long.valueOf(SocialIdentity.authenticated(
+                    SocialIdentity.Provider.GITHUB, "github", oAuth2User, null).subject());
+            String login = oAuth2User.getAttribute("login");
+            String email = oAuth2User.getAttribute("email");
+            String avatarUrl = oAuth2User.getAttribute("avatar_url");
+            String name = oAuth2User.getAttribute("name");
+
+            if (login == null || login.isBlank())
+                throw new IllegalArgumentException("GitHub OAuth 登录失败，无法获取用户名");
 
             // 如果 email 为 null，尝试从 GitHub API 获取
             if (email == null || email.isBlank()) {
@@ -211,7 +203,7 @@ public class OAuth2AuthenticationSuccessHandler implements AuthenticationSuccess
             // 重定向到首页
             response.sendRedirect(OAuthOriginFilter.successTarget(request, "/"));
         } catch (Exception e) {
-            log.error("GitHub OAuth 登录处理失败，注销用户会话", e);
+            log.warn("Social sign-in failed ({})", e.getClass().getSimpleName());
             // 清除 SecurityContext
             SecurityContextHolder.clearContext();
             // 使注销处理器清理会话
@@ -247,7 +239,7 @@ public class OAuth2AuthenticationSuccessHandler implements AuthenticationSuccess
     ) {
         if (authentication.getPrincipal() instanceof SparkleUserDetails principal) {
             request.getSession().setAttribute(SocialBindingController.RECENT, new SocialBindingController.Intent(
-                    principal.getUserId(), "", Instant.now().getEpochSecond() + 300, false));
+                    principal.getUserId(), (String) request.getAttribute("sparkle.social.instance"), Instant.now().getEpochSecond() + 300, false));
         }
         SecurityContext context = SecurityContextHolder.createEmptyContext();
         context.setAuthentication(authentication);
