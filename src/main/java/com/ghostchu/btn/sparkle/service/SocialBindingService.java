@@ -30,6 +30,47 @@ public class SocialBindingService {
     private final UserMapper users;
     private final UserAccountDeletionService deletion;
 
+    public record State(String key, String name, boolean enabled) {}
+
+    public List<State> states() {
+        return jdbc.query("""
+                SELECT instance_key, display_name, usable FROM social_login_provider
+                WHERE archived_at IS NULL AND active_version IS NOT NULL ORDER BY sort_order, instance_key
+                """, (rs, row) -> new State(rs.getString(1), rs.getString(2), rs.getBoolean(3)));
+    }
+
+    public void requireEnabled(String key) {
+        if (!Boolean.TRUE.equals(jdbc.queryForObject(
+                "SELECT EXISTS (SELECT 1 FROM social_login_provider WHERE instance_key = ? AND usable)",
+                Boolean.class, key))) throw new ResponseStatusException(HttpStatus.FORBIDDEN);
+    }
+
+    @Transactional
+    public void toggle(long uid, String key, boolean enabled) {
+        jdbc.queryForObject("SELECT singleton FROM social_login_policy FOR UPDATE", Boolean.class);
+        if (!AdminPolicy.isAdmin(active(uid))) throw new ResponseStatusException(HttpStatus.FORBIDDEN);
+        if (!enabled) {
+            var choices = jdbc.queryForList("""
+                    SELECT p.instance_key FROM social_login_provider p JOIN user_rel r ON r.platform = p.instance_key
+                    WHERE p.usable AND p.instance_key <> ? AND r.bind_user_id = ? AND r.platform_user_id <> '0'
+                    ORDER BY p.instance_key
+                    """, String.class, key, uid);
+            String replacement = choices.stream().filter(k -> clients.findByRegistrationId(k) != null)
+                    .findFirst().orElseThrow(() -> new ResponseStatusException(HttpStatus.CONFLICT));
+            jdbc.update("""
+                    UPDATE social_login_policy SET protected_provider =
+                    (SELECT id FROM social_login_provider WHERE instance_key = ?) WHERE singleton
+                    """, replacement);
+        } else if (clients.findByRegistrationId(key) == null) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT);
+        }
+        if (jdbc.update("""
+                UPDATE social_login_provider SET enabled = ? WHERE instance_key = ?
+                AND active_version IS NOT NULL AND archived_at IS NULL AND allow_login
+                """, enabled, key) != 1) throw new ResponseStatusException(HttpStatus.CONFLICT);
+        log.info("Administrator {} set login instance {} enabled={}", uid, key, enabled);
+    }
+
     public record Option(String key, String name, boolean bound, boolean enabled) {}
 
     public List<Option> options(long uid) {

@@ -85,6 +85,7 @@ public class OAuth2AuthenticationSuccessHandler implements AuthenticationSuccess
                 response.sendRedirect(bindUser == null ? "/" : "/user/settings/account");
                 return;
             }
+            bindings.requireEnabled("github");
             Long githubId = Long.valueOf(SocialIdentity.authenticated(
                     SocialIdentity.Provider.GITHUB, "github", oAuth2User, null).subject());
             String login = oAuth2User.getAttribute("login");

@@ -40,6 +40,8 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, User> implements IU
     @Autowired
     private UserRelMapper userRelMapper;
     @Autowired
+    private org.springframework.jdbc.core.JdbcTemplate loginJdbc;
+    @Autowired
     private UserPrivacyService userPrivacyService;
     @Autowired
     private ApplicationEventPublisher eventPublisher;
@@ -72,6 +74,10 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, User> implements IU
     @Override
     public User userGithubOAuthLogin(@NotNull Authentication authentication, @NotNull InetAddress loginIp, @NotNull Long githubUid,
                                      @NotNull String githubLogin, @NotNull String githubAvatarUrl, @NotNull String githubName, @NotNull String githubEmail) {
+        if (!Boolean.TRUE.equals(loginJdbc.queryForObject(
+                "SELECT usable FROM social_login_provider WHERE instance_key = 'github' FOR SHARE", Boolean.class))) {
+            throw new org.springframework.web.server.ResponseStatusException(org.springframework.http.HttpStatus.FORBIDDEN);
+        }
         boolean nicknameRejected = contentModeration.snapshot().matches(githubName);
         UserRel userRel = userRelMapper.findUserRelByPlatformUserId("github", String.valueOf(githubUid));
         if (userRel != null) {

@@ -31,6 +31,10 @@ class UserServiceImplTest {
 
     @BeforeEach
     void setUp() {
+        var jdbc = mock(org.springframework.jdbc.core.JdbcTemplate.class);
+        when(jdbc.queryForObject(org.mockito.ArgumentMatchers.anyString(),
+                org.mockito.ArgumentMatchers.eq(Boolean.class))).thenReturn(true);
+        ReflectionTestUtils.setField(service, "loginJdbc", jdbc);
         ReflectionTestUtils.setField(service, "baseMapper", users);
         ReflectionTestUtils.setField(service, "userRelMapper", relations);
         ReflectionTestUtils.setField(service, "userPrivacyService", mock(UserPrivacyService.class));

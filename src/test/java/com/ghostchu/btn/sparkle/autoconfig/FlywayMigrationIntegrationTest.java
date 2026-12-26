@@ -186,6 +186,15 @@ class FlywayMigrationIntegrationTest {
         assertEquals(42L, service.authenticate("backup", principal, null).getId());
         assertThrows(org.springframework.web.server.ResponseStatusException.class,
                 () -> service.authenticate("backup", principal, 42L));
+        assertThrows(org.springframework.web.server.ResponseStatusException.class,
+                () -> service.toggle(42L, "backup", false));
+        service.toggle(42L, "github", false);
+        assertThrows(org.springframework.web.server.ResponseStatusException.class,
+                () -> service.requireEnabled("github"));
+        assertThrows(org.springframework.web.server.ResponseStatusException.class,
+                () -> service.toggle(42L, "backup", false));
+        jdbc.update("UPDATE social_login_provider SET enabled = true WHERE instance_key = 'github'");
+        jdbc.update("UPDATE social_login_policy SET protected_provider = (SELECT id FROM social_login_provider WHERE instance_key = 'github')");
         jdbc.update("UPDATE social_login_provider SET enabled = false WHERE instance_key = 'backup'");
         assertThrows(org.springframework.web.server.ResponseStatusException.class,
                 () -> service.authenticate("backup", principal, null));
