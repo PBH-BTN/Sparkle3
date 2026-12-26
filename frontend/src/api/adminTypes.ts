@@ -1551,3 +1551,17 @@ export interface LoginState {
   name: string
   enabled: boolean
 }
+
+export interface LoginConfig {
+  key: string
+  name: string
+  type: string
+  callback: string
+  settings: Record<string, string>
+}
+export interface LoginVersion extends LoginConfig {
+  version: number
+  verified: boolean
+  active: boolean
+  configured: boolean
+}

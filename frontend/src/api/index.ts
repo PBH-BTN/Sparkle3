@@ -336,3 +336,6 @@ export const registerIdentity = (email: string, nickname: string, code: string) 
   request<void>('/api/ui/social-registration/complete', {
     method: 'POST', body: JSON.stringify({ email, nickname, code }),
   }, { notifyOnError: false })
+
+export const directoryLogin = (state: string, username: string, password: string) =>
+  request<{ url: string }>('/login/directory', { method: 'POST', body: JSON.stringify({ state, username, password }) })

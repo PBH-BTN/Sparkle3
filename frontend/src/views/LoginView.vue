@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { directoryLogin } from '@/api'
 import { loginButtons } from '@/api/admin'
 import type { LoginButton } from '@/api/adminTypes'
 import { ref, onMounted } from 'vue'
@@ -21,13 +22,27 @@ async function load() {
     loading.value = false
   }
 }
-onMounted(load)
+const directory = new URLSearchParams(location.search).get('directory')
+const username = ref('')
+const password = ref('')
+async function submitDirectory() {
+  if (!directory || redirecting.value) return
+  redirecting.value = 'directory'
+  try {
+    const { url } = await directoryLogin(directory, username.value, password.value)
+    window.location.assign(url)
+  } finally {
+    password.value = ''
+    redirecting.value = ''
+  }
+}
+onMounted(() => { if (!directory) void load() })
 
 function login(key: string) {
   if (redirecting.value) return
   redirecting.value = key
   try {
-    window.location.assign('/oauth2/authorization/' + encodeURIComponent(key))
+    window.location.assign('/login/social/' + encodeURIComponent(key))
   } catch {
     redirecting.value = ''
   }
@@ -51,7 +66,14 @@ function login(key: string) {
         <p>{{ t('auth.description') }}</p>
       </div>
 
-      <div class="providers">
+      <a-form v-if="directory" :model="{ username, password }" layout="vertical" @submit-success="submitDirectory">
+        <a-form-item :label="t('social.username')"><a-input v-model="username" autocomplete="username" /></a-form-item>
+        <a-form-item :label="t('social.password')"><a-input-password v-model="password" autocomplete="current-password" /></a-form-item>
+        <a-button type="primary" long html-type="submit" :loading="!!redirecting" :disabled="!username || !password">
+          {{ t('social.signIn') }}
+        </a-button>
+      </a-form>
+      <div v-else class="providers">
         <SocialLoginButton
           v-for="button in buttons"
           :key="button.key"
@@ -63,7 +85,7 @@ function login(key: string) {
       </div>
 
       <a-spin v-if="loading" />
-      <a-button v-else-if="!buttons.length" @click="load">{{ t('common.retry') }}</a-button>
+      <a-button v-else-if="!directory && !buttons.length" @click="load">{{ t('common.retry') }}</a-button>
       <p v-if="buttons.length === 1 && buttons[0]?.key === 'github'" class="security-note">
         <IconLock />
         {{ t('auth.securityNote') }}

@@ -42,7 +42,7 @@ async function bind(key: string) {
   redirecting.value = true
   try {
     await beginLoginBinding(key)
-    window.location.assign('/oauth2/authorization/' + encodeURIComponent(key))
+    window.location.assign('/login/social/' + encodeURIComponent(key))
   } catch {
     Message.error(t('social.relogin'))
     redirecting.value = false

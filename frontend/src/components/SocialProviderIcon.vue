@@ -12,7 +12,7 @@ watch(() => props.url, () => { failed.value = false })
 const brands: Record<string, typeof faGithub> = {
   github: faGithub, discord: faDiscord, google: faGoogle, microsoft: faMicrosoft,
   facebook: faFacebook, telegram: faTelegram, x: faXTwitter, qq: faQq,
-  wechat: faWeixin, steam: faSteam, oidc: faOpenid, openid: faOpenid,
+  wechat: faWeixin, steam: faSteam, oidc: faOpenid, openid: faOpenid, openid2: faOpenid,
 }
 const aliases: Record<string, string> = {
   ms: 'microsoft', azure: 'microsoft', entra: 'microsoft', tg: 'telegram',

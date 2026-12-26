@@ -1,6 +1,9 @@
 <script setup lang="ts">
 import { onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
+import SocialCatalogEditor from './SocialCatalogEditor.vue'
+import { loginCatalog } from '@/api/admin'
+import type { LoginVersion } from '@/api/adminTypes'
 import PageHeader from '@/components/PageHeader.vue'
 import SocialLoginButton from '@/components/SocialLoginButton.vue'
 import SocialProviderIcon from '@/components/SocialProviderIcon.vue'
@@ -13,6 +16,16 @@ const { t } = useI18n()
 const buttons = ref<LoginButton[]>([])
 const busy = ref(false)
 const states = ref<LoginState[]>([])
+const versions = ref<LoginVersion[]>([])
+const health = ref<Record<string, boolean>>({})
+const impact = ref('')
+async function countImpact(key: string, enabled: boolean) {
+  impact.value = ''
+  if (enabled) {
+    const totals = await loginCatalog.impact(key)
+    impact.value = t('catalog.impact', totals)
+  }
+}
 const candidates = ref<LoginState[]>([])
 
 async function verify(key: string) {
@@ -41,7 +54,9 @@ async function toggle(item: LoginState) {
 async function load() {
   busy.value = true
   try {
-    const [options, current, pending] = await Promise.all([loginButtons(), loginStates(), loginCandidates()])
+    const [options, current, pending, configs, checks] = await Promise.all([loginButtons(), loginStates(), loginCandidates(), loginCatalog.list(), loginCatalog.health()])
+    health.value = checks
+    versions.value = configs
     candidates.value = pending
     buttons.value = options
     states.value = current
@@ -110,6 +125,7 @@ onMounted(load)
         <div class="identity">
           <SocialProviderIcon :instance="item.key" :brand="item.brand" :name="item.name" :url="buttons[i]?.iconUrl" />
           <span>{{ item.name }}</span>
+          <a-tag v-if="health[item.key] === false" color="red">{{ t('catalog.unreachable') }}</a-tag>
         </div>
         <a-space v-if="buttons[i]" class="actions" :size="4">
           <a-button-group>
@@ -122,7 +138,8 @@ onMounted(load)
           </a-button-group>
           <a-button type="text" :disabled="busy" @click="edit(buttons[i]!)">{{ t('common.edit') }}</a-button>
         </a-space>
-        <a-popconfirm :content="t(buttons[i] ? 'social.disable' : 'social.enable')"
+        <a-popconfirm :content="buttons[i] ? impact || t('social.disable') : t('social.enable')"
+                      @popup-visible-change="open => open && countImpact(item.key, !!buttons[i])"
                       @ok="toggle({ key: item.key, name: item.name, enabled: !!buttons[i] })">
           <a-switch class="switch" :model-value="!!buttons[i]" :disabled="busy" :aria-label="item.name" />
         </a-popconfirm>
@@ -133,10 +150,12 @@ onMounted(load)
         <div class="identity">
           <SocialProviderIcon :instance="item.key" :brand="item.brand" :name="item.name" />
           <span>{{ item.name }}</span>
+          <a-tag v-if="health[item.key] === false" color="red">{{ t('catalog.unreachable') }}</a-tag>
         </div>
         <a-button class="switch" :disabled="busy" @click="verify(item.key)">{{ t('social.verify') }}</a-button>
       </div>
     </a-card>
+    <SocialCatalogEditor :versions="versions" @reload="load" />
     <a-modal v-model:visible="editing" :title="t('social.appearance')" :on-before-ok="apply"
              :ok-text="t('common.save')" width="min(480px, 94vw)">
       <a-form :model="draft" layout="vertical">

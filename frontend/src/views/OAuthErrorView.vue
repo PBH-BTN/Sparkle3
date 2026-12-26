@@ -2,12 +2,12 @@
 import { computed } from 'vue'
 import { useRoute } from 'vue-router'
 import { useI18n } from 'vue-i18n'
-import { IconGithub, IconHome } from '@arco-design/web-vue/es/icon'
+import { IconLink, IconHome } from '@arco-design/web-vue/es/icon'
 import LanguageSwitcher from '@/components/LanguageSwitcher.vue'
 
 const route = useRoute()
 const { t } = useI18n()
-const message = computed(() => String(route.query.message || t('common.requestFailed')))
+const message = computed(() => t('common.requestFailed'))
 const retryable = computed(() => route.query.retryable !== 'false')
 </script>
 
@@ -18,8 +18,8 @@ const retryable = computed(() => route.query.retryable !== 'false')
       <a-result status="error" :title="t('oauth.title')" :subtitle="t('oauth.description')">
         <template #extra>
           <div class="error-actions">
-            <a-button href="/oauth2/authorization/github" type="primary">
-              <template #icon><IconGithub /></template>
+            <a-button href="/login" type="primary">
+              <template #icon><IconLink /></template>
               {{ t('oauth.retry') }}
             </a-button>
             <a-button href="/">
