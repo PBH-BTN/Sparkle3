@@ -15,6 +15,7 @@ import org.springframework.security.authentication.UsernamePasswordAuthenticatio
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContext;
 import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.security.oauth2.client.authentication.OAuth2AuthenticationToken;
 import org.springframework.security.oauth2.client.OAuth2AuthorizedClient;
 import org.springframework.security.oauth2.client.OAuth2AuthorizedClientService;
 import org.springframework.security.oauth2.core.user.OAuth2User;
@@ -54,13 +55,17 @@ public class OAuth2AuthenticationSuccessHandler implements AuthenticationSuccess
         try {
             assert authentication.getPrincipal() != null;
             OAuth2User oAuth2User = (OAuth2User) authentication.getPrincipal();
-            Integer githubId = oAuth2User.getAttribute("id");
+            if (!(authentication instanceof OAuth2AuthenticationToken token)
+                    || !"github".equals(token.getAuthorizedClientRegistrationId())) {
+                throw new IllegalArgumentException("Unknown login provider");
+            }
+            Long githubId = Long.valueOf(SocialIdentity.authenticated(
+                    SocialIdentity.Provider.GITHUB, "github", oAuth2User, null).subject());
             String login = oAuth2User.getAttribute("login");
             String email = oAuth2User.getAttribute("email");
             String avatarUrl = oAuth2User.getAttribute("avatar_url");
             String name = oAuth2User.getAttribute("name");
 
-            if (githubId == null) throw new IllegalArgumentException("GitHub OAuth 登录失败，无法获取用户 ID");
             if (login == null || login.isBlank())
                 throw new IllegalArgumentException("GitHub OAuth 登录失败，无法获取用户名");
 
@@ -135,7 +140,6 @@ public class OAuth2AuthenticationSuccessHandler implements AuthenticationSuccess
             if (avatarUrl == null || avatarUrl.isBlank())
                 avatarUrl = "https://github.githubassets.com/images/modules/logos_page/GitHub-Mark.png";
             if (name == null || name.isBlank()) name = login;
-            log.info("GitHub OAuth 鉴权成功: login={}, githubId={}, email={}", login, githubId, email);
             if (!userService.isGithubAccountRegistered(githubId.longValue())) {
                 HttpSession registrationSession = request.getSession();
                 registrationSession.setAttribute(
@@ -155,7 +159,6 @@ public class OAuth2AuthenticationSuccessHandler implements AuthenticationSuccess
 
             User user = userService.userGithubOAuthLogin(authentication, InetAddress.ofLiteral(request.getRemoteAddr()), githubId.longValue(), login, avatarUrl, name, email);
             blurredAvatarDiskCache.refreshOnLogin(user.getId());
-            log.info("GitHub OAuth 登录成功: login={}, githubId={}, email={}", login, githubId, email);
             try {
                 pointsService.awardDailyLogin(user.getId());
             } catch (Exception exception) {
@@ -189,7 +192,7 @@ public class OAuth2AuthenticationSuccessHandler implements AuthenticationSuccess
             if (session != null) {
                 session.invalidate();
             }
-            String message = e.getMessage() == null ? "GitHub OAuth login failed" : e.getMessage();
+            String message = "Login failed";
             response.sendRedirect("/oauth/error?message="
                     + URLEncoder.encode(message, StandardCharsets.UTF_8)
                     + "&retryable=true");
@@ -257,7 +260,6 @@ public class OAuth2AuthenticationSuccessHandler implements AuthenticationSuccess
                     Boolean verified = (Boolean) emailInfo.get("verified");
                     if (Boolean.TRUE.equals(primary) && Boolean.TRUE.equals(verified)) {
                         String email = (String) emailInfo.get("email");
-                        log.info("从 GitHub API 获取到主要邮箱: {}", email);
                         return email;
                     }
                 }
@@ -267,7 +269,6 @@ public class OAuth2AuthenticationSuccessHandler implements AuthenticationSuccess
                     Boolean verified = (Boolean) emailInfo.get("verified");
                     if (Boolean.TRUE.equals(verified)) {
                         String email = (String) emailInfo.get("email");
-                        log.info("从 GitHub API 获取到已验证邮箱: {}", email);
                         return email;
                     }
                 }
