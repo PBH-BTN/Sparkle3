@@ -17,6 +17,7 @@ jobs:
     uses: ./.github/workflows/build-gradle.yml
     secrets: inherit
   Build_Docker:
+    if: github.ref == 'refs/heads/master'
     needs: CI
     runs-on: ubuntu-latest
     steps:
