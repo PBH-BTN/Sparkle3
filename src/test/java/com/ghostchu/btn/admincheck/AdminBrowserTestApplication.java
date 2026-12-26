@@ -55,6 +55,15 @@ public class AdminBrowserTestApplication {
         defaults.put("sparkle.ping.sync-swarm.cleanup-cron", "-");
         defaults.put("server.address", "127.0.0.1");
         defaults.put("server.port", "17799");
+        String tlsStore = System.getenv("SPARKLE_ADMIN_TEST_KEYSTORE");
+        if (tlsStore != null) {
+            defaults.put("server.ssl.enabled", "true");
+            defaults.put("server.ssl.key-store", Path.of(tlsStore).toUri().toString());
+            defaults.put("server.ssl.key-store-password", password);
+            defaults.put("server.ssl.key-store-type", "PKCS12");
+            System.setProperty("javax.net.ssl.trustStore", tlsStore);
+            System.setProperty("javax.net.ssl.trustStorePassword", password);
+        }
         defaults.put("spring.datasource.url", url);
         defaults.put("spring.datasource.username", "postgres");
         defaults.put("spring.datasource.password", password);
@@ -148,6 +157,12 @@ public class AdminBrowserTestApplication {
                             }
                             Cookie cookie = new Cookie("sparkle-admin-test-role", role);
                             cookie.setPath("/"); cookie.setHttpOnly(true); cookie.setAttribute("SameSite", "Lax");
+                            if ("admin".equals(role) && System.getenv("SPARKLE_ADMIN_TEST_KEYSTORE") != null) {
+                                http.getSession().setAttribute(
+                                        com.ghostchu.btn.sparkle.controller.ui.SocialBindingController.RECENT,
+                                        new com.ghostchu.btn.sparkle.controller.ui.SocialBindingController.Intent(
+                                                90001L, "github", java.time.Instant.now().getEpochSecond() + 300, false));
+                            }
                             reply.addCookie(cookie); reply.sendRedirect("/admin"); return;
                         }
                         String role = "anonymous";

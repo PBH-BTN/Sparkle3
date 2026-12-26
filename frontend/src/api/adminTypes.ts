@@ -1535,3 +1535,33 @@ export interface ReadOnlyIpTagProviderInfo {
   entryCount: number
   updatedAt?: string | null
 }
+
+export interface LoginButton {
+  brand?: string | null
+  key: string
+  name: string
+  iconUrl: string | null
+  backgroundColor: string | null
+  textColor: string | null
+}
+
+export interface LoginState {
+  brand?: string | null
+  key: string
+  name: string
+  enabled: boolean
+}
+
+export interface LoginConfig {
+  key: string
+  name: string
+  type: string
+  callback: string
+  settings: Record<string, string>
+}
+export interface LoginVersion extends LoginConfig {
+  version: number
+  verified: boolean
+  active: boolean
+  configured: boolean
+}

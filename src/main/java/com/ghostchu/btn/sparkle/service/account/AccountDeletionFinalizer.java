@@ -129,7 +129,6 @@ public class AccountDeletionFinalizer {
         userRelMapper.selectList(
                 new QueryWrapper<UserRel>()
                         .eq("bind_user_id", userId)
-                        .eq("platform", "github")
                         .orderByAsc("id")
         ).forEach(relation -> {
             relation.setPlatformUserId("0")

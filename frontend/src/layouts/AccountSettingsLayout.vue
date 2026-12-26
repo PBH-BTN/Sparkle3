@@ -5,6 +5,7 @@ import { useI18n } from 'vue-i18n'
 import {
   IconArrowLeft,
   IconCode,
+  IconLink,
   IconPalette,
   IconHeart,
   IconLock,
@@ -26,6 +27,7 @@ const features = ref<FeatureAvailability>({
 })
 
 const items = computed(() => [
+  { key: '/user/settings/login-methods', label: t('accountSettings.loginMethod'), icon: IconLink },
   { key: '/user/settings/personalization', label: t('settings.menu.personalization'), icon: IconPalette },
   {
     key: '/user/settings/privacy',

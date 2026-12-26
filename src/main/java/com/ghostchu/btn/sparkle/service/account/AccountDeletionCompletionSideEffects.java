@@ -42,7 +42,7 @@ public class AccountDeletionCompletionSideEffects {
                     event.userId(), exception.getMessage());
         }
         try {
-            var sessions = sessionRepository.findByPrincipalName(event.nickname());
+            var sessions = sessionRepository.findByPrincipalName(String.valueOf(event.userId()));
             sessions.keySet().forEach(sessionRepository::deleteById);
         } catch (Exception exception) {
             MonitoredTaskOutcome.failure("One or more operations failed; see server logs");

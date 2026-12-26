@@ -43,25 +43,30 @@ public class AccountDeletionApiController {
 
     @AuditWrite(module = ACCOUNT, operation = UPDATE, target = Target.USER)
     @PostMapping("/reauthorize")
-    @Operation(summary = "Start GitHub reauthorization for account deletion",
-        description = "Saves a deletion intent in the browser session and returns the GitHub authorization URL. A caller using a bearer token must retain the session cookie from this response and carry it through GitHub reauthorization. Deletion takes place only after the same GitHub account authorizes the request.")
+    @Operation(summary = "Reauthorize a bound identity for account deletion",
+            description = "Retain the browser session through reauthorization with the same bound account.")
     @ApiResponse(responseCode = "200", description = "OK",
         headers = @Header(name = "Set-Cookie", description = "Sparkle session cookie, when this request starts a new session.", schema = @Schema(type = "string")),
         useReturnTypeSchema = true)
     @ApiResponse(responseCode = "403", description = "System accounts cannot be deleted, or the browser CSRF token is invalid.",
             content = @Content(mediaType = "application/json", schema = @Schema(ref = "#/components/schemas/ApiError")))
-    @ApiResponse(responseCode = "409", description = "No verified GitHub binding exists, or deletion is already pending or completed.",
+    @ApiResponse(responseCode = "409", description = "No verified binding exists, or deletion is already pending or completed.",
             content = @Content(mediaType = "application/json", schema = @Schema(ref = "#/components/schemas/ApiError")))
     public ReauthenticationResponse reauthorize(
             @AuthenticationPrincipal SparkleUserDetails principal,
+            @org.springframework.web.bind.annotation.RequestParam(defaultValue = "github") String instance,
             HttpSession session
     ) throws BusinessException {
-        var intent = deletionService.createReauthenticationIntent(requireUserId(principal));
+        if (session.getAttribute(com.ghostchu.btn.sparkle.service.SessionImpersonationService.ORIGINAL_USER_ID_ATTR) != null
+                || session.getAttribute(SocialBindingController.INTENT) != null) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN);
+        }
+        var intent = deletionService.createReauthenticationIntent(requireUserId(principal), instance);
         session.setAttribute(
                 UserAccountDeletionService.REAUTH_SESSION_ATTRIBUTE,
                 intent
         );
-        return new ReauthenticationResponse("/oauth2/authorization/github");
+        return new ReauthenticationResponse("/login/social/" + instance);
     }
 
     private long requireUserId(SparkleUserDetails principal) {

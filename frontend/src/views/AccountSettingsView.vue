@@ -6,11 +6,11 @@ import {
   IconClockCircle,
   IconDelete,
   IconExclamationCircle,
-  IconGithub,
+  IconLink,
   IconSafe,
 } from '@arco-design/web-vue/es/icon'
 import PageHeader from '@/components/PageHeader.vue'
-import { uiApi } from '@/api'
+import { uiApi, getLoginBindings } from '@/api'
 import type { AccountDeletionStatus } from '@/api/types'
 import { useSessionStore } from '@/stores/session'
 import { errorMessage, useFormatters } from '@/utils/format'
@@ -21,13 +21,22 @@ const session = useSessionStore()
 const status = ref<AccountDeletionStatus | null>(null)
 const loading = ref(true)
 const modalVisible = ref(false)
+const methods = ref<{ label: string; value: string }[]>([])
+const instance = ref('')
 const confirmed = ref(false)
 const redirecting = ref(false)
 
 const pending = computed(() => status.value?.state === 'PENDING')
 const completed = computed(() => status.value?.state === 'COMPLETED')
 
-function openWarning() {
+async function openWarning() {
+  methods.value = (await getLoginBindings()).filter(item => item.bound && item.enabled)
+    .map(item => ({ label: item.name, value: item.key }))
+  instance.value = methods.value[0]?.value ?? ''
+  if (!instance.value) {
+    Message.error(t('social.empty'))
+    return
+  }
   confirmed.value = false
   modalVisible.value = true
 }
@@ -36,7 +45,7 @@ async function requestReauthentication() {
   if (!confirmed.value || redirecting.value) return
   redirecting.value = true
   try {
-    const response = await uiApi.beginAccountDeletionReauthentication()
+    const response = await uiApi.beginAccountDeletionReauthentication(instance.value)
     window.location.assign(response.redirectUrl)
   } catch (error) {
     Message.error(errorMessage(error, t('common.requestFailed')))
@@ -76,12 +85,6 @@ onMounted(async () => {
           </a-descriptions-item>
           <a-descriptions-item :label="t('accountSettings.uid')">
             {{ session.user?.id }}
-          </a-descriptions-item>
-          <a-descriptions-item :label="t('accountSettings.loginMethod')">
-            <span class="login-method">
-              <IconGithub />
-              GitHub OAuth
-            </span>
           </a-descriptions-item>
         </a-descriptions>
       </a-card>
@@ -153,11 +156,12 @@ onMounted(async () => {
             <span>{{ t('accountSettings.warningAnonymize') }}</span>
           </li>
           <li>
-            <IconGithub />
+            <IconLink />
             <span>{{ t('accountSettings.warningReauth') }}</span>
           </li>
         </ul>
 
+        <a-select v-model="instance" :options="methods" :aria-label="t('accountSettings.loginMethod')" />
         <a-checkbox v-model="confirmed" class="confirm-checkbox">
           {{ t('accountSettings.confirmCheckbox') }}
         </a-checkbox>
@@ -174,7 +178,7 @@ onMounted(async () => {
           :disabled="!confirmed || redirecting"
           @click="requestReauthentication"
         >
-          <template #icon><IconGithub /></template>
+          <template #icon><IconLink /></template>
           {{ t('accountSettings.reauthAction') }}
         </a-button>
       </div>

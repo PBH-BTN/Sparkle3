@@ -1,21 +1,50 @@
 <script setup lang="ts">
-import { ref } from 'vue'
-import { IconFire, IconGithub, IconLock } from '@arco-design/web-vue/es/icon'
+import { directoryLogin } from '@/api'
+import { loginButtons } from '@/api/admin'
+import type { LoginButton } from '@/api/adminTypes'
+import { ref, onMounted } from 'vue'
+import { IconFire, IconLock } from '@arco-design/web-vue/es/icon'
 import { useI18n } from 'vue-i18n'
-import AppFooter from '@/components/AppFooter.vue'
+import SocialLoginButton from '@/components/SocialLoginButton.vue'
 import ThemeSwitcher from '@/components/ThemeSwitcher.vue'
 import LanguageSwitcher from '@/components/LanguageSwitcher.vue'
 
 const { t } = useI18n()
-const redirecting = ref(false)
+const redirecting = ref('')
 
-function loginWithGitHub() {
-  if (redirecting.value) return
-  redirecting.value = true
+const buttons = ref<LoginButton[]>([])
+const loading = ref(false)
+async function load() {
+  loading.value = true
   try {
-    window.location.assign('/oauth2/authorization/github')
+    buttons.value = await loginButtons()
+  } finally {
+    loading.value = false
+  }
+}
+const directory = new URLSearchParams(location.search).get('directory')
+const username = ref('')
+const password = ref('')
+async function submitDirectory() {
+  if (!directory || redirecting.value) return
+  redirecting.value = 'directory'
+  try {
+    const { url } = await directoryLogin(directory, username.value, password.value)
+    window.location.assign(url)
+  } finally {
+    password.value = ''
+    redirecting.value = ''
+  }
+}
+onMounted(() => { if (!directory) void load() })
+
+function login(key: string) {
+  if (redirecting.value) return
+  redirecting.value = key
+  try {
+    window.location.assign('/login/social/' + encodeURIComponent(key))
   } catch {
-    redirecting.value = false
+    redirecting.value = ''
   }
 }
 </script>
@@ -33,26 +62,31 @@ function loginWithGitHub() {
       </div>
 
       <div class="login-heading">
-        <a-tag color="arcoblue" size="small">{{ t('auth.badge') }}</a-tag>
         <h1>{{ t('auth.title') }}</h1>
-        <h2>{{ t('auth.subtitle') }}</h2>
         <p>{{ t('auth.description') }}</p>
       </div>
 
-      <a-button
-        class="github-login"
-        size="large"
-        long
-        :loading="redirecting"
-        :disabled="redirecting"
-        aria-label="GitHub OAuth"
-        @click="loginWithGitHub"
-      >
-        <IconGithub />
-        {{ t('auth.signIn') }}
-      </a-button>
+      <a-form v-if="directory" :model="{ username, password }" layout="vertical" @submit-success="submitDirectory">
+        <a-form-item :label="t('social.username')"><a-input v-model="username" autocomplete="username" /></a-form-item>
+        <a-form-item :label="t('social.password')"><a-input-password v-model="password" autocomplete="current-password" /></a-form-item>
+        <a-button type="primary" long html-type="submit" :loading="!!redirecting" :disabled="!username || !password">
+          {{ t('social.signIn') }}
+        </a-button>
+      </a-form>
+      <div v-else class="providers">
+        <SocialLoginButton
+          v-for="button in buttons"
+          :key="button.key"
+          :button="button"
+          :loading="redirecting === button.key"
+          :disabled="!!redirecting"
+          @click="login(button.key)"
+        />
+      </div>
 
-      <p class="security-note">
+      <a-spin v-if="loading" />
+      <a-button v-else-if="!directory && !buttons.length" @click="load">{{ t('common.retry') }}</a-button>
+      <p v-if="buttons.length === 1 && buttons[0]?.key === 'github'" class="security-note">
         <IconLock />
         {{ t('auth.securityNote') }}
       </p>
@@ -68,7 +102,7 @@ function loginWithGitHub() {
   align-items: center;
   justify-content: center;
   min-height: 100vh;
-  padding: 32px 20px;
+  padding: 68px 20px 32px;
   overflow: hidden;
   background:
     radial-gradient(circle at 10% 10%, var(--color-primary-light-1) 0, transparent 32%),
@@ -95,7 +129,7 @@ function loginWithGitHub() {
   display: flex;
   align-items: center;
   gap: 10px;
-  margin-bottom: 44px;
+  margin-bottom: 24px;
   color: var(--color-text-2);
   font-size: 14px;
   font-weight: 600;
@@ -114,19 +148,14 @@ function loginWithGitHub() {
 }
 
 .login-heading h1 {
-  margin: 18px 0 4px;
+  margin: 0 0 8px;
   color: var(--color-text-1);
-  font-size: 30px;
-  font-weight: 650;
+  font-size: 26px;
+  font-weight: 600;
   line-height: 1.3;
 }
 
-.login-heading h2 {
-  margin: 0 0 16px;
-  color: rgb(var(--primary-6));
-  font-size: 16px;
-  font-weight: 500;
-}
+
 
 .login-heading p {
   margin: 0 0 28px;
@@ -134,28 +163,7 @@ function loginWithGitHub() {
   line-height: 1.7;
 }
 
-.github-login.arco-btn {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 10px;
-  height: 44px;
-  color: var(--color-bg-2);
-  font-weight: 600;
-  background: var(--color-text-1);
-  border-radius: var(--app-radius);
-  transition:
-    transform 0.15s,
-    opacity 0.15s;
-}
-
-.github-login.arco-btn:hover,
-.github-login.arco-btn:not(.arco-btn-disabled):active {
-  color: var(--color-bg-2);
-  background: var(--color-text-1);
-  opacity: 0.9;
-  transform: translateY(-1px);
-}
+.providers { display: grid; gap: 12px; grid-template-columns: minmax(0, 1fr); }
 
 .security-note {
   display: flex;

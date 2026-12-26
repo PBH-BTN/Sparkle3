@@ -139,6 +139,103 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @EnabledIfEnvironmentVariable(named = "SPARKLE_FLYWAY_TEST_URL", matches = ".+")
 @EnabledIfEnvironmentVariable(named = "SPARKLE_FLYWAY_TEST_ALLOW_DESTRUCTIVE", matches = "true")
 class FlywayMigrationIntegrationTest {
+    @Test
+    void socialLoginProtectsLastInstanceAndKeepsLegacyIdentity() {
+        configureFlyway().dataSource(url, username, password).target("118").load().migrate();
+        var jdbc = new JdbcTemplate(new DriverManagerDataSource(url, username, password));
+        jdbc.update("""
+                INSERT INTO user_rel(platform, platform_user_id, platform_user_login, platform_user_email, bind_user_id)
+                VALUES ('github','123','legacy','legacy@example.test',42)
+                """);
+        configureFlyway().dataSource(url, username, password).load().migrate();
+        assertEquals(42L, jdbc.queryForObject("""
+                SELECT bind_user_id FROM user_rel r JOIN social_login_provider p ON p.instance_key = r.platform
+                WHERE p.usable AND r.platform_user_id = '123'
+                """, Long.class));
+        assertThrows(org.springframework.dao.DataIntegrityViolationException.class,
+                () -> jdbc.update("UPDATE social_login_provider SET enabled = false WHERE instance_key = 'github'"));
+        jdbc.update("""
+                INSERT INTO social_login_provider(instance_key, provider_type, display_name, callback_path)
+                VALUES ('github2','GITHUB','Backup','/auth/callback/github2')
+                """);
+        assertThrows(org.springframework.dao.DataIntegrityViolationException.class,
+                () -> jdbc.update("UPDATE social_login_policy SET protected_provider = (SELECT id FROM social_login_provider WHERE instance_key = 'github2')"));
+        jdbc.update("INSERT INTO user_rel(platform, platform_user_id, bind_user_id) VALUES ('github2','123',43)");
+    }
+
+    @Test
+    void socialLoginDraftRequiresVerificationAndProtectsCredentials() throws Exception {
+        org.junit.jupiter.api.Assumptions.assumeTrue("https://localhost:17799".equals(System.getenv("SPARKLE_SOCIAL_ORIGIN"))
+                && System.getenv("SPARKLE_SOCIAL_MASTER_KEY") != null);
+        configureFlyway().dataSource(url, username, password).load().migrate();
+        var jdbc = new JdbcTemplate(new DriverManagerDataSource(url, username, password));
+        var catalog = new com.ghostchu.btn.sparkle.service.SocialCatalog(jdbc, mock(), JacksonConfig.objectMapper);
+        var secret = UUID.randomUUID().toString();
+        var config = java.util.Map.of("authorization","https://github.com/login/oauth/authorize",
+                "token","https://github.com/login/oauth/access_token","client","test","subject","id",
+                "userinfo","https://api.github.com/user");
+        var draft = new com.ghostchu.btn.sparkle.service.SocialCatalog.Draft("first",
+                com.ghostchu.btn.sparkle.security.SocialIdentity.Provider.GITHUB, "One","/auth/callback/one",config,secret);
+        assertEquals(1,catalog.save(draft));
+        var version = catalog.version("first",1);
+        assertEquals(secret,catalog.secret(version));
+        assertFalse(JacksonConfig.objectMapper.writeValueAsString(version).contains(secret));
+        assertThrows(org.springframework.web.server.ResponseStatusException.class, () -> catalog.publish("first",1));
+        catalog.verified(version);
+        catalog.publish("first",1);
+        assertTrue(catalog.version("first",0).active());
+        assertEquals(2,catalog.save(draft));
+        assertEquals(1,catalog.version("first",0).version());
+        assertEquals(0,catalog.impact("first").bound());
+        catalog.archive("first");
+        assertTrue(catalog.versions("first").isEmpty());
+    }
+
+    @Test
+    void socialLoginRequiresExplicitBindingAndKeepsIdenticalIdsSeparate() {
+        configureFlyway().dataSource(url, username, password).load().migrate();
+        var jdbc = new JdbcTemplate(new DriverManagerDataSource(url, username, password));
+        var users = mock(com.ghostchu.btn.sparkle.mapper.UserMapper.class);
+        var admin = new com.ghostchu.btn.sparkle.entity.User().setId(42L).setRoles(new String[]{"admin"});
+        when(users.selectForUpdate(42L)).thenReturn(admin);
+        var deletion = mock(com.ghostchu.btn.sparkle.service.account.UserAccountDeletionService.class);
+        when(deletion.status(42L)).thenReturn(
+                com.ghostchu.btn.sparkle.service.account.UserAccountDeletionService.AccountDeletionStatus.none());
+        var client = org.springframework.security.config.oauth2.client.CommonOAuth2Provider.GITHUB
+                .getBuilder("backup").clientId("test").clientSecret("test").build();
+        var clients = new org.springframework.security.oauth2.client.registration.InMemoryClientRegistrationRepository(client);
+        var service = new com.ghostchu.btn.sparkle.service.SocialBindingService(jdbc, clients, users, deletion);
+        var principal = mock(org.springframework.security.oauth2.core.user.OAuth2User.class);
+        when(principal.getAttributes()).thenReturn(java.util.Map.of("id", "123"));
+        jdbc.update("INSERT INTO user_rel(platform, platform_user_id, bind_user_id) VALUES ('github','123',51)");
+        assertThrows(org.springframework.web.server.ResponseStatusException.class,
+                () -> service.authenticate("backup", principal, null, false));
+        assertThrows(org.springframework.web.server.ResponseStatusException.class,
+                () -> service.authenticate("backup", principal, 42L, false));
+        service.authenticate("backup", principal, 42L, true);
+        assertEquals(0, jdbc.queryForObject("SELECT count(*) FROM user_rel WHERE platform = 'backup'", Integer.class));
+        assertThrows(org.springframework.web.server.ResponseStatusException.class, () -> service.requireEnabled("backup"));
+        service.toggle(42L, "backup", true);
+        assertEquals(42L, service.authenticate("backup", principal, 42L, false).getId());
+        assertEquals(42L, service.authenticate("backup", principal, null, false).getId());
+        assertThrows(org.springframework.web.server.ResponseStatusException.class,
+                () -> service.authenticate("backup", principal, 42L, false));
+        assertThrows(org.springframework.web.server.ResponseStatusException.class,
+                () -> service.toggle(42L, "backup", false));
+        assertThrows(org.springframework.web.server.ResponseStatusException.class, () -> service.unlink(42L, "backup", "backup"));
+        assertThrows(org.springframework.web.server.ResponseStatusException.class, () -> service.unlink(42L, "backup", "github"));
+        service.toggle(42L, "github", false);
+        assertThrows(org.springframework.web.server.ResponseStatusException.class,
+                () -> service.requireEnabled("github"));
+        assertThrows(org.springframework.web.server.ResponseStatusException.class,
+                () -> service.toggle(42L, "backup", false));
+        jdbc.update("UPDATE social_login_provider SET enabled = true WHERE instance_key = 'github'");
+        jdbc.update("UPDATE social_login_policy SET protected_provider = (SELECT id FROM social_login_provider WHERE instance_key = 'github')");
+        jdbc.update("UPDATE social_login_provider SET enabled = false WHERE instance_key = 'backup'");
+        assertThrows(org.springframework.web.server.ResponseStatusException.class,
+                () -> service.authenticate("backup", principal, null, false));
+    }
+
     private void verifyClientFeatures(String url) throws Exception {
         var configuration = new Configuration(new Environment("client-features", new JdbcTransactionFactory(),
                 new DriverManagerDataSource(url, username, password)));
@@ -2129,7 +2226,7 @@ class FlywayMigrationIntegrationTest {
         Flyway latest = configureFlyway().dataSource(url, username, password).validateOnMigrate(true).load();
         latest.migrate();
         latest.validate();
-        assertEquals("109", latest.info().current().getVersion().getVersion());
+        assertEquals("119", latest.info().current().getVersion().getVersion());
         verifyClientFeatures(url);
         try (var connection = connect(url, username, password);
              var statement = connection.createStatement();
@@ -2165,7 +2262,7 @@ class FlywayMigrationIntegrationTest {
                 .locations("classpath:db/migration").validateOnMigrate(true).load();
         latest.migrate();
         latest.validate();
-        assertEquals("109", latest.info().current().getVersion().getVersion());
+        assertEquals("119", latest.info().current().getVersion().getVersion());
         verifyClientFeatures(url);
         try (var connection = connect(url, username, password);
              var statement = connection.createStatement()) {

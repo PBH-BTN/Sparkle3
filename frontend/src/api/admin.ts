@@ -906,3 +906,32 @@ export const adminApi = {
   pendingBadges: () =>
     request<AdminPendingBadgesResponse>('/api/admin/pending-badges', {}, { notifyOnError: false }),
 }
+
+export const loginButtons = () => request<import('./adminTypes').LoginButton[]>('/api/ui/social-login')
+export const saveLoginButtons = (buttons: import('./adminTypes').LoginButton[]) =>
+  request<void>('/api/admin/social-login/buttons', { method: 'PUT', body: JSON.stringify(buttons) })
+
+export const loginStates = () => request<import('./adminTypes').LoginState[]>('/api/admin/social-login')
+export const toggleLogin = (key: string, enabled: boolean) =>
+  request<void>('/api/admin/social-login/' + encodeURIComponent(key) + '/enabled?enabled=' + enabled,
+    { method: 'PUT' }, { notifyOnError: false })
+
+export const loginCandidates = () => request<import('./types').LoginBinding[]>('/api/admin/social-login/candidates')
+export const verifyLogin = (key: string) =>
+  request<void>('/api/admin/social-login/' + encodeURIComponent(key) + '/verify', { method: 'POST' }, { notifyOnError: false })
+
+const socialConfigs = '/api/admin/social-login/configs'
+export const loginCatalog = {
+  health: () => request<Record<string, boolean>>(socialConfigs + '/health'),
+  discover: (issuer: string) => request<Record<string, string>>(socialConfigs + '/discover',
+    { method: 'POST', body: JSON.stringify({ issuer }) }, { notifyOnError: false }),
+  base: () => request<{ origin: string }>(socialConfigs + '/callback-base'),
+  list: () => request<import('./adminTypes').LoginVersion[]>(socialConfigs),
+  save: (draft: import('./adminTypes').LoginConfig & { secret: string }) =>
+    request<number>(socialConfigs, { method: 'POST', body: JSON.stringify(draft) }, { notifyOnError: false }),
+  impact: (key: string) => request<{ bound: number; stranded: number }>(socialConfigs + '/' + encodeURIComponent(key) + '/impact'),
+  archive: (key: string) => request<void>(socialConfigs + '/' + encodeURIComponent(key), { method: 'DELETE' }, { notifyOnError: false }),
+  action: (key: string, version: number, action: 'verify' | 'publish') =>
+    request<void>(socialConfigs + '/' + encodeURIComponent(key) + '/' + version + '/' + action,
+      { method: action === 'verify' ? 'POST' : 'PUT' }, { notifyOnError: false }),
+}

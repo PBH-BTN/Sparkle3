@@ -76,8 +76,7 @@ public class SparkleUserDetails implements UserDetails, OAuth2User {
 
     @Override
     public String getName() {
-        // OAuth2User 接口要求的方法，返回用户的显示名称
-        return user.getNickname();
+        return getUsername();
     }
 
     /**

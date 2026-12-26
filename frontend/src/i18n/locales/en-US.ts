@@ -518,7 +518,7 @@ export default {
   },
   accountSettings: {
     title: 'Delete account',
-    description: 'Review your sign-in method and manage high-risk account actions.',
+    description: 'Review your account information and manage account deletion.',
     profileTitle: 'Account information',
     uid: 'User UID',
     loginMethod: 'Sign-in method',
@@ -531,7 +531,7 @@ export default {
     warningTitle: 'Warning: delete account',
     warningHeading: 'This permanently removes your account identity',
     warningIntro:
-      'Deletion requires another GitHub authorization. Your current session will be signed out after confirmation.',
+      'Deletion requires another authorization. Your current session will be signed out after confirmation.',
     warningCooling:
       'There is a seven-day cooling-off period. You cannot sign in, and user applications must not be active.',
     warningCancellation:
@@ -539,7 +539,7 @@ export default {
     warningAnonymize:
       'After the cooling-off period, all user applications are disabled with the reason and comment “用户已注销”, and your profile is anonymized.',
     warningReauth:
-      'The second GitHub authorization only verifies identity and does not bypass the cooling-off period.',
+      'The second authorization only verifies identity and does not bypass the cooling-off period.',
     confirmCheckbox:
       'I have read and understand these consequences and still want to request account deletion.',
     reauthAction: 'Authorize and request deletion',
@@ -551,7 +551,7 @@ export default {
   accountDeletionResult: {
     startedTitle: 'Deletion request started',
     startedDescription:
-      'GitHub reauthorization succeeded. Your account is now in the seven-day cooling-off period, and all signed-in sessions have been revoked.',
+      'Reauthorization succeeded. Your account is now in the seven-day cooling-off period, and all signed-in sessions have been revoked.',
     startedWarning:
       'Do not sign in or use any user application during the cooling-off period, or the request will be cancelled. Start, cancellation, and completion notices are sent to the original account email.',
     completedTitle: 'Account deletion completed',
@@ -567,6 +567,58 @@ export default {
     loginAgain: 'Sign in again',
     backHome: 'Back to home',
   },
+  catalog: {
+    unreachable: 'Unreachable',
+    discover: 'Discover', discoveryFailed: 'Check the issuer or enter the endpoints manually.',
+    missing: 'Configure the public HTTPS callback origin first.',
+    title: 'Provider configurations',
+    add: 'Add provider',
+    edit: 'Edit configuration',
+    empty: 'No custom providers',
+    archive: 'Archive',
+    archiveConfirm: 'Archive this disabled provider? Linked accounts must be removed first.',
+    active: 'Published',
+    verified: 'Verified',
+    draft: 'Draft',
+    publish: 'Publish version',
+    save: 'Save draft',
+    type: 'Provider type',
+    key: 'Instance key',
+    keyHint: 'Use lowercase letters, digits, underscores and hyphens. Start with a letter. This cannot be changed later.',
+    callback: 'Callback path',
+    bindPassword: 'Directory bind password',
+    keep: 'Leave blank to keep the current value',
+    auth: 'Client authentication',
+    registration: 'Allow registration',
+    invalid: 'Enter a name and an unused instance key.',
+    saved: 'Draft saved. Verify before publishing.',
+    failed: 'Could not save. Check endpoints, callback and server settings.',
+    changeFailed: 'Check that the provider is disabled and the version is verified or no accounts are linked.',
+    WECHAT: 'WeChat',
+    AFDIAN: 'Afdian',
+    authorization: 'Authorization or directory URL',
+    token: 'Token endpoint',
+    userinfo: 'User info endpoint',
+    issuer: 'Issuer URL',
+    jwks: 'JWKS URL',
+    scope: 'Scopes',
+    subject: 'Unique identity field',
+    prefix: 'Claimed identifier prefix',
+    base: 'Search base DN',
+    filter: 'User search filter',
+    bind: 'Bind DN',
+    group: 'Required group DN',
+    impact: '{bound} linked accounts. {stranded} would lose access. Disable?',
+  },
+  social: {
+    username: 'Username', password: 'Password', signIn: 'Sign in',
+    nickname: 'Nickname', code: 'Email verification code', send: 'Send code', sent: 'Code sent. It expires in ten minutes.', sendFailed: 'Check the email address and try again later.', registrationFailed: 'Registration failed. Request another code or sign in again.',
+    unlink: 'Unlink', unlinkConfirm: 'Unlink this identity and sign out all sessions?', unlinkDenied: 'Sign in using another linked identity and retry within five minutes.',
+    personal: 'Manage the external accounts you can use to sign in.', pending: 'Awaiting verification', verify: 'Verify sign-in',
+    description: 'Manage sign-in options and change the order and appearance of buttons on the login page.', appearance: 'Edit sign-in button', auto: 'Default', invalid: 'Enter a name, an HTTPS icon URL and six-digit hex colors, or clear optional fields.',
+    disable: 'Users with no other sign-in method will lose access. Disable this option?', enable: 'Enable this sign-in method?', toggleFailed: 'Could not change this option. Sign in with another active method and retry within five minutes.',
+    bind: 'Link', bound: 'Linked', confirm: 'Allow this identity to sign in to your account?', relogin: 'Unable to link this account. Sign in again and retry within five minutes.',
+    name: 'Button name', icon: 'Icon URL (HTTPS)', bg: 'Background', fg: 'Text color', up: 'Move up', down: 'Move down', saved: 'Login buttons saved', empty: 'No sign-in options available', login: 'Continue with {name}' },
   auth: {
     badge: 'BTN threat intelligence network',
     title: 'Welcome to Sparkle',
@@ -1191,8 +1243,8 @@ export default {
     },
   },
   oauth: {
-    title: 'GitHub OAuth sign-in failed',
-    description: 'Sparkle encountered an error while verifying your identity with GitHub.',
+    title: 'Sign-in failed',
+    description: 'We could not verify your identity. Return to the sign-in page and try again.',
     error: 'Error',
     retryHint: 'This is usually temporary. You can sign in again.',
     retry: 'Sign in again',
@@ -1444,6 +1496,7 @@ export default {
         'ban-ranking': 'Ban ranking',
         'geoip-permissive': 'GeoIP permissive',
         'modules': 'Automatic analysis',
+        'social-login': 'Social login',
         'github-sync': 'GitHub rule sync',
         'reporting-risk': 'Reporting risk settings',
         'ban-submissions': 'Repeated ban records',
@@ -1854,6 +1907,14 @@ export default {
           name: 'Account deletion finalization',
           description:
             'Finalizes due deletion requests, disables applications, and anonymizes account data.',
+        },
+        'social-binding-notice': {
+          name: 'Sign-in method notifications',
+          description: 'Notify account owners when a sign-in method is linked or removed.',
+        },
+        'social-provider-health': {
+          name: 'Sign-in service checks',
+          description: 'Check active provider configuration and endpoint availability.',
         },
         'admin-metrics-sample': {
           name: 'Host metrics sampling',

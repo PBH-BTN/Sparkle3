@@ -61,7 +61,7 @@ watch(
     loaded,
     statisticsEnabled,
   ]) => {
-    if (authenticated && routeName === 'login') {
+    if (authenticated && routeName === 'login' && !route.query.directory) {
       router.replace('/')
     }
     if (authenticated && requiresAdmin && !admin && !moderator) {

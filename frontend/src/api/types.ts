@@ -1125,3 +1125,11 @@ export interface MailUnsubscribeOption {
   category: string
   emailEnabled: boolean
 }
+
+export interface LoginBinding {
+  brand?: string | null
+  key: string
+  name: string
+  enabled: boolean
+  bound: boolean
+}

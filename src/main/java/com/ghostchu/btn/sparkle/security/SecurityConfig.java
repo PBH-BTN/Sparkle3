@@ -34,8 +34,8 @@ public class SecurityConfig {
             org.springframework.core.env.Environment environment,
             @org.springframework.beans.factory.annotation.Qualifier("stringStringRedisTemplate") org.springframework.data.redis.core.RedisTemplate<String, String> redis,
             org.springframework.session.FindByIndexNameSessionRepository<? extends org.springframework.session.Session> sessions,
-            UserApiTokenService apiTokens) {
-        http.addFilterBefore(new OAuthOriginFilter(redis, clients, environment, sessions),
+            UserApiTokenService apiTokens, com.ghostchu.btn.sparkle.service.SocialBindingService bindings) {
+        http.addFilterBefore(new OAuthOriginFilter(redis, clients, environment, sessions, bindings),
                 org.springframework.security.oauth2.client.web.OAuth2AuthorizationRequestRedirectFilter.class);
         http.addFilterBefore(new UserApiTokenAuthenticationFilter(apiTokens), CsrfFilter.class);
         http.csrf(csrf -> csrf
@@ -53,15 +53,15 @@ public class SecurityConfig {
                                 .requestMatchers("/assets/**").permitAll()
                                 .requestMatchers("/favicon.ico").permitAll()
                                 .requestMatchers("/ping/**").permitAll()
-                                .requestMatchers("/login/**").permitAll()
+                                .requestMatchers("/login/**", "/auth/callback/*").permitAll()
                                 .requestMatchers("/oauth2/**").permitAll()
                                 .requestMatchers("/oauth/error").permitAll()
                                 .requestMatchers("/account-deletion", "/account-deletion/**").permitAll()
                                 .requestMatchers("/proxy/**").permitAll()
                                 .requestMatchers("/actuator/**").permitAll()
                                 .requestMatchers("/v3/api-docs", "/v3/api-docs.yaml").permitAll()
-                                .requestMatchers("/api/ui/session").permitAll()
-                                .requestMatchers("/api/ui/footer").permitAll()
+                                .requestMatchers("/api/ui/session", "/api/ui/social-registration/**").permitAll()
+                                .requestMatchers("/api/ui/footer", "/api/ui/social-login").permitAll()
                                 .requestMatchers("/mail-unsubscribe", "/api/ui/mail-unsubscribe").permitAll()
                                 .requestMatchers("/api/ui/notices").permitAll()
                                 .requestMatchers("/api/integrations/flarum/**").permitAll()
@@ -94,6 +94,7 @@ public class SecurityConfig {
                         .invalidateHttpSession(true)
                         .clearAuthentication(true))
                 .oauth2Login(oauth2 -> oauth2
+                        .authorizationEndpoint(endpoint -> endpoint.authorizationRequestRepository(new SocialAuthorizationRequests(redis)))
                         .successHandler(oAuth2AuthenticationSuccessHandler))
                 .oauth2Client(Customizer.withDefaults())
                 .sessionManagement(httpSecuritySessionManagementConfigurer ->

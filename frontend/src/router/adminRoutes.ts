@@ -3,6 +3,7 @@ import { adminPages, adminLegacyRedirects } from './adminNavigation'
 
 const views: Record<string, NonNullable<RouteRecordRaw['component']>> = {
   AdminAiModerationView: () => import('@/views/admin/AdminAiModerationView.vue'),
+  AdminSocialLoginView: () => import('@/views/admin/AdminSocialLoginView.vue'),
   AdminAnnouncementsView: () => import('@/views/admin/AdminAnnouncementsView.vue'),
   AdminBanSubmissionsView: () => import('@/views/admin/AdminBanSubmissionsView.vue'),
   AdminBtnConfigView: () => import('@/views/admin/AdminBtnConfigView.vue'),

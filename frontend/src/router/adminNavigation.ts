@@ -489,6 +489,16 @@ export const adminPages: AdminPage[] = [
     }
   },
   {
+    'id': 'social-login',
+    'category': 'operations',
+    'path': '/admin/social-login',
+    'name': 'admin-social-login',
+    'label': 'admin.organization.pages.social-login',
+    'view': 'AdminSocialLoginView',
+    'moderator': false,
+    'props': {}
+  },
+  {
     'id': 'announcements',
     'category': 'operations',
     'path': '/admin/announcements',

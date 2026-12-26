@@ -5,7 +5,7 @@ import com.ghostchu.btn.sparkle.service.audit.OperationAuditTrail;
 
 import io.swagger.v3.oas.annotations.media.Schema;
 import com.ghostchu.btn.sparkle.entity.User;
-import com.ghostchu.btn.sparkle.entity.UserRel;
+import com.ghostchu.btn.sparkle.security.SocialIdentity;
 import com.ghostchu.btn.sparkle.entity.UserAccountDeletionRequest;
 import com.ghostchu.btn.sparkle.exception.BusinessException;
 import com.ghostchu.btn.sparkle.mapper.UserAccountDeletionRequestMapper;
@@ -61,16 +61,12 @@ public class UserAccountDeletionService {
     private final FindByIndexNameSessionRepository<? extends Session> sessionRepository;
     private final OperationAuditTrail audit;
 
-    public ReauthenticationIntent createReauthenticationIntent(long userId)
+    public ReauthenticationIntent createReauthenticationIntent(long userId, String instance)
             throws BusinessException {
         User user = requireUser(userId);
         ensureDeletableUser(user);
-        UserRel relation = userService.getUserRelByBindUserId(userId);
-        if (relation == null || !"github".equalsIgnoreCase(relation.getPlatform())) {
-            throw new BusinessException(
-                    HttpStatus.CONFLICT,
-                    "A verified GitHub binding is required before account deletion"
-            );
+        if (!requestMapper.hasActiveBinding(userId, instance)) {
+            throw new BusinessException(HttpStatus.CONFLICT, "No active sign-in method");
         }
         AccountDeletionStatus status = status(userId);
         if (PENDING.equals(status.state())) {
@@ -82,7 +78,7 @@ public class UserAccountDeletionService {
                     "This account has already been deleted");
         }
         return new ReauthenticationIntent(
-                userId,
+                userId, instance,
                 OffsetDateTime.now().plus(REAUTHENTICATION_LIFETIME).toEpochSecond()
         );
     }
@@ -102,23 +98,13 @@ public class UserAccountDeletionService {
         return intent;
     }
 
-    public boolean githubAccountMatches(long userId, long githubUid) {
-        UserRel relation = userService.getUserRelByBindUserId(userId);
-        return relation != null
-                && "github".equalsIgnoreCase(relation.getPlatform())
-                && String.valueOf(githubUid).equals(relation.getPlatformUserId());
-    }
-
     @Transactional
-    public AccountDeletionStatus startAfterReauthentication(long userId, long githubUid)
+    public AccountDeletionStatus startAfterReauthentication(long userId, SocialIdentity identity)
             throws BusinessException {
         User user = requireUser(userId);
         ensureDeletableUser(user);
-        if (!githubAccountMatches(userId, githubUid)) {
-            throw new BusinessException(
-                    HttpStatus.FORBIDDEN,
-                    "The reauthorized GitHub account does not match the signed-in account"
-            );
+        if (!Long.valueOf(userId).equals(requestMapper.lockIdentity(identity))) {
+            throw new BusinessException(HttpStatus.FORBIDDEN, "Sign-in account mismatch");
         }
 
         RequestRow existing = lockedRequest(userId);
@@ -216,8 +202,8 @@ public class UserAccountDeletionService {
         return ApplicationActivityDecision.DELETION_CANCELLED;
     }
 
-    public Long pendingUserIdForGithubAccount(long githubUid) {
-        return requestMapper.findPendingUserIdByGithub(String.valueOf(githubUid));
+    public Long pendingUserId(SocialIdentity identity) {
+        return requestMapper.findPendingUserId(identity);
     }
 
     public AccountDeletionStatus status(long userId) {
@@ -234,13 +220,16 @@ public class UserAccountDeletionService {
         );
     }
 
+    public void revokeSessionsStrict(String principalName) {
+        sessionRepository.findByPrincipalName(principalName).keySet().forEach(sessionRepository::deleteById);
+    }
+
     public void revokeSessions(String principalName) {
         if (principalName == null || principalName.isBlank()) {
             return;
         }
         try {
-            var sessions = sessionRepository.findByPrincipalName(principalName);
-            sessions.keySet().forEach(sessionRepository::deleteById);
+            revokeSessionsStrict(principalName);
         } catch (Exception exception) {
             log.warn("Unable to revoke all sessions for account deletion principal {}: {}",
                     principalName, exception.getMessage());
@@ -430,7 +419,7 @@ public class UserAccountDeletionService {
     }
 
     public record ReauthenticationIntent(
-            long userId,
+            long userId, String instance,
             long expiresAtEpochSecond
     ) implements Serializable {
         @Serial

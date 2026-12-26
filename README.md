@@ -18,8 +18,8 @@ curl --fail-with-body \
 经 Bearer 鉴权的写请求无需 CSRF 头。使用浏览器会话发起写请求时，继续遵循 `XSRF-TOKEN` Cookie 和
 `X-XSRF-TOKEN` 请求头约定。
 
-GitHub 注册和浏览器退出仍使用会话。账户注销可通过令牌发起，仍须保留服务器发出的会话 Cookie，并在浏览器中
-完成同一 GitHub 账户的再授权。BTN 客户端协议、Flarum 集成和会员平台 webhook 继续使用各自的凭据。
+注册和浏览器退出仍使用会话。账户注销可通过令牌发起，仍须保留服务器发出的会话 Cookie，并在浏览器中
+通过所选的已绑定登录方式完成本人再授权。BTN 客户端协议、Flarum 集成和会员平台 webhook 继续使用各自的凭据。
 Flyway 启动时自动应用 `V92`，已有账户可直接在设置中创建令牌。
 
 ## OpenAPI 文档
@@ -909,3 +909,9 @@ Peer ID 区分大小写，报告名称按子串匹配且忽略大小写。协议
 `PUT` 同一路径提交完整规则和当前版本，版本冲突返回 409。每条规则按 `client` 和 `group` 分组，
 同组的 `matchAll` 必须一致，组合为 true，单一为 false。每个客户端的 `requiredPeer` 和 `requiredName` 必须一致。
 `POST /api/clientdiscovery/query` 每条记录新增布尔字段 `suspicious`。
+
+### 社交登录
+
+管理员可在「运营 → 社交登录」管理 GitHub 和其他登录实例，用户在「设置 → 登录方式」绑定账户。
+V119 保留原有 GitHub 关联，增加登录配置版本和绑定索引。大库升级请预留维护窗口。
+新增托管实例前，请按[社交登录部署指南](docs/social-login.md)设置 HTTPS 回调来源、凭据加密密钥和出站白名单。
