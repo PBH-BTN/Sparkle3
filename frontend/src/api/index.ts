@@ -215,8 +215,8 @@ export const uiApi = {
     }),
   accountDeletionStatus: () =>
     request<AccountDeletionStatus>('/api/ui/account-deletion'),
-  beginAccountDeletionReauthentication: () =>
-    request<AccountDeletionReauthenticationResponse>('/api/ui/account-deletion/reauthorize', {
+  beginAccountDeletionReauthentication: (instance: string) =>
+    request<AccountDeletionReauthenticationResponse>('/api/ui/account-deletion/reauthorize?instance=' + encodeURIComponent(instance), {
       method: 'POST',
     }),
   pendingGithubRegistration: () =>
@@ -326,3 +326,13 @@ export const ipTagApi = {
 export const getLoginBindings = () => request<import('./types').LoginBinding[]>('/api/ui/login-bindings')
 export const beginLoginBinding = (key: string) =>
   request<void>('/api/ui/login-bindings/' + encodeURIComponent(key), { method: 'POST' }, { notifyOnError: false })
+
+export const unlinkLogin = (key: string) =>
+  request<void>('/api/ui/login-bindings/' + encodeURIComponent(key), { method: 'DELETE' }, { notifyOnError: false })
+
+export const verifyRegistrationEmail = (email: string) =>
+  request<void>('/api/ui/social-registration/verify', { method: 'POST', body: JSON.stringify({ email }) }, { notifyOnError: false })
+export const registerIdentity = (email: string, nickname: string, code: string) =>
+  request<void>('/api/ui/social-registration/complete', {
+    method: 'POST', body: JSON.stringify({ email, nickname, code }),
+  }, { notifyOnError: false })

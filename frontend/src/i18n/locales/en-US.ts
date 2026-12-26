@@ -531,7 +531,7 @@ export default {
     warningTitle: 'Warning: delete account',
     warningHeading: 'This permanently removes your account identity',
     warningIntro:
-      'Deletion requires another GitHub authorization. Your current session will be signed out after confirmation.',
+      'Deletion requires another authorization. Your current session will be signed out after confirmation.',
     warningCooling:
       'There is a seven-day cooling-off period. You cannot sign in, and user applications must not be active.',
     warningCancellation:
@@ -539,7 +539,7 @@ export default {
     warningAnonymize:
       'After the cooling-off period, all user applications are disabled with the reason and comment “用户已注销”, and your profile is anonymized.',
     warningReauth:
-      'The second GitHub authorization only verifies identity and does not bypass the cooling-off period.',
+      'The second authorization only verifies identity and does not bypass the cooling-off period.',
     confirmCheckbox:
       'I have read and understand these consequences and still want to request account deletion.',
     reauthAction: 'Authorize and request deletion',
@@ -551,7 +551,7 @@ export default {
   accountDeletionResult: {
     startedTitle: 'Deletion request started',
     startedDescription:
-      'GitHub reauthorization succeeded. Your account is now in the seven-day cooling-off period, and all signed-in sessions have been revoked.',
+      'Reauthorization succeeded. Your account is now in the seven-day cooling-off period, and all signed-in sessions have been revoked.',
     startedWarning:
       'Do not sign in or use any user application during the cooling-off period, or the request will be cancelled. Start, cancellation, and completion notices are sent to the original account email.',
     completedTitle: 'Account deletion completed',
@@ -568,6 +568,8 @@ export default {
     backHome: 'Back to home',
   },
   social: {
+    nickname: 'Nickname', code: 'Email verification code', send: 'Send code', sent: 'Code sent. It expires in ten minutes.', sendFailed: 'Check the email address and try again later.', registrationFailed: 'Registration failed. Request another code or sign in again.',
+    unlink: 'Unlink', unlinkConfirm: 'Unlink this identity and sign out all sessions?', unlinkDenied: 'Sign in using another linked identity and retry within five minutes.',
     personal: 'Manage the external accounts you can use to sign in.', pending: 'Awaiting verification', verify: 'Verify sign-in',
     description: 'Manage sign-in options and change the order and appearance of buttons on the login page.', appearance: 'Edit sign-in button', auto: 'Default', invalid: 'Enter a name, an HTTPS icon URL and six-digit hex colors, or clear optional fields.',
     disable: 'Users with no other sign-in method will lose access. Disable this option?', enable: 'Enable this sign-in method?', toggleFailed: 'Could not change this option. Check that another sign-in method is linked and available, then refresh and retry.',

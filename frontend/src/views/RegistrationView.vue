@@ -9,11 +9,28 @@ import {
   IconUser,
 } from '@arco-design/web-vue/es/icon'
 import LanguageSwitcher from '@/components/LanguageSwitcher.vue'
-import { uiApi } from '@/api'
+import { uiApi, verifyRegistrationEmail, registerIdentity } from '@/api'
 import type { PendingGithubRegistration } from '@/api/types'
 import { errorMessage } from '@/utils/format'
 
 const { t } = useI18n()
+const social = new URLSearchParams(window.location.search).get('social') === '1'
+const nickname = ref('')
+const email = ref('')
+const code = ref('')
+const sending = ref(false)
+
+async function sendCode() {
+  sending.value = true
+  try {
+    await verifyRegistrationEmail(email.value)
+    Message.success(t('social.sent'))
+  } catch {
+    Message.error(t('social.sendFailed'))
+  } finally {
+    sending.value = false
+  }
+}
 const loading = ref(true)
 const registering = ref(false)
 const loggingOut = ref(false)
@@ -24,10 +41,11 @@ async function register() {
   if (registering.value || loggingOut.value) return
   registering.value = true
   try {
-    await uiApi.completeGithubRegistration()
+    if (social) await registerIdentity(email.value, nickname.value, code.value)
+    else await uiApi.completeGithubRegistration()
     window.location.assign('/')
   } catch (error) {
-    Message.error(errorMessage(error, t('registration.failed')))
+    Message.error(social ? t('social.registrationFailed') : errorMessage(error, t('registration.failed')))
     registering.value = false
   }
 }
@@ -48,7 +66,7 @@ onMounted(async () => {
   try {
     // Materializes the CSRF cookie needed by the registration action.
     await uiApi.session()
-    profile.value = await uiApi.pendingGithubRegistration()
+    if (!social) profile.value = await uiApi.pendingGithubRegistration()
   } catch (error) {
     loadError.value = errorMessage(error, t('registration.pendingExpired'))
   } finally {
@@ -63,15 +81,34 @@ onMounted(async () => {
 
     <a-card class="registration-card">
       <div class="registration-brand">
-        <span class="registration-logo"><IconGithub /></span>
+        <span class="registration-logo"><IconUser v-if="social" /><IconGithub v-else /></span>
         <div>
           <strong>{{ t('app.shortName') }}</strong>
-          <small>{{ t('registration.badge') }}</small>
+          <small>{{ t(social ? 'registration.title' : 'registration.badge') }}</small>
         </div>
       </div>
 
       <a-spin :loading="loading" class="registration-spin">
-        <template v-if="profile">
+        <a-form v-if="social" :model="{ nickname, email, code }" layout="vertical" @submit-success="register">
+          <a-form-item :label="t('social.nickname')">
+            <a-input v-model="nickname" :max-length="64" />
+          </a-form-item>
+          <a-form-item :label="t('profile.email')">
+            <a-input v-model="email" :max-length="254" />
+          </a-form-item>
+          <a-form-item :label="t('social.code')">
+            <a-input-group>
+              <a-input v-model="code" :max-length="6" />
+              <a-button :loading="sending" :disabled="!email" @click="sendCode">{{ t('social.send') }}</a-button>
+            </a-input-group>
+          </a-form-item>
+          <a-space direction="vertical" fill>
+            <a-button type="primary" html-type="submit" long :loading="registering"
+                      :disabled="!nickname.trim() || !email || code.length !== 6">{{ t('registration.registerAction') }}</a-button>
+            <a-button long @click="logout">{{ t('registration.backToLogin') }}</a-button>
+          </a-space>
+        </a-form>
+        <template v-else-if="profile">
           <div class="verification-state">
             <IconCheckCircle />
             {{ t('registration.githubVerified') }}

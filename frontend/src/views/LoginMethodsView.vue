@@ -3,7 +3,7 @@ import { onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { Message } from '@arco-design/web-vue'
 import { loginButtons } from '@/api/admin'
-import { getLoginBindings, beginLoginBinding } from '@/api'
+import { getLoginBindings, beginLoginBinding, unlinkLogin } from '@/api'
 import type { LoginBinding } from '@/api/types'
 import SocialProviderIcon from '@/components/SocialProviderIcon.vue'
 import PageHeader from '@/components/PageHeader.vue'
@@ -25,6 +25,17 @@ async function load() {
   }
 }
 onMounted(load)
+
+async function unlink(key: string) {
+  redirecting.value = true
+  try {
+    await unlinkLogin(key)
+    window.location.assign('/login')
+  } catch {
+    Message.error(t('social.unlinkDenied'))
+    redirecting.value = false
+  }
+}
 
 async function bind(key: string) {
   if (redirecting.value) return
@@ -49,7 +60,12 @@ async function bind(key: string) {
         <div v-for="item in bindings" :key="item.key" class="binding-row">
           <SocialProviderIcon :instance="item.key" :brand="item.brand" :name="item.name" :url="icons[item.key]" />
           <span>{{ item.name }}</span>
-          <a-tag v-if="item.bound" color="green">{{ t('social.bound') }}</a-tag>
+          <a-space v-if="item.bound">
+            <a-tag color="green">{{ t('social.bound') }}</a-tag>
+            <a-popconfirm v-if="bindings.filter(method => method.bound).length > 1" :content="t('social.unlinkConfirm')" @ok="unlink(item.key)">
+              <a-button size="small" type="text" status="danger" :disabled="redirecting">{{ t('social.unlink') }}</a-button>
+            </a-popconfirm>
+          </a-space>
           <a-popconfirm v-else :content="t('social.confirm')" @ok="bind(item.key)">
             <a-button :disabled="redirecting">{{ t('social.bind') }}</a-button>
           </a-popconfirm>

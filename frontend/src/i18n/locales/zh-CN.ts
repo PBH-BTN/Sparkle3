@@ -526,12 +526,12 @@ export default {
     warningTitle: '警告：注销账号',
     warningHeading: '此操作将永久移除你的账户身份',
     warningIntro:
-      '注销申请需要再次通过 GitHub 登录授权验证。确认后你的当前会话会立即退出。',
+      '注销申请需要再次验证已绑定的登录方式。确认后你的当前会话会立即退出。',
     warningCooling: '注销有 7 天冷静期，期间不能登录，也不能有任何用户应用活动。',
     warningCancellation: '冷静期内发生登录尝试或用户应用活动，申请会自动取消。',
     warningAnonymize:
       '冷静期结束后，所有用户应用将停用，原因和备注均改为“用户已注销”，个人资料将匿名化。',
-    warningReauth: '再次 GitHub 授权仅用于验证身份，不会绕过冷静期。',
+    warningReauth: '再次授权仅用于验证身份，不会绕过冷静期。',
     confirmCheckbox: '我已阅读并理解上述后果，仍要申请注销账号。',
     reauthAction: '再次授权并申请注销',
     pendingTitle: '注销申请正在冷静期',
@@ -541,7 +541,7 @@ export default {
   accountDeletionResult: {
     startedTitle: '注销申请已开始',
     startedDescription:
-      '你已通过 GitHub 再次授权验证。账户已进入 7 天冷静期，并已退出所有登录会话。',
+      '你已完成身份验证。账户已进入 7 天冷静期，并已退出所有登录会话。',
     startedWarning:
       '冷静期内请勿登录账号或使用任何用户应用，否则本次注销将被取消。开始、取消和完成状态都会发送到原账户邮箱。',
     completedTitle: '账号注销已完成',
@@ -557,6 +557,8 @@ export default {
     backHome: '返回首页',
   },
   social: {
+    nickname: '昵称', code: '邮箱验证码', send: '发送验证码', sent: '验证码已发送，十分钟内有效。', sendFailed: '验证码发送失败，请检查邮箱地址并稍后重试。', registrationFailed: '注册失败。请重新获取验证码，或返回登录页重新授权。',
+    unlink: '解绑', unlinkConfirm: '解绑后将退出所有会话。确认解绑？', unlinkDenied: '请先用另一种已绑定的登录方式重新登录，再在五分钟内解绑。',
     personal: '管理可用于登录当前账户的第三方账号。', pending: '待验证的登录方式', verify: '验证登录',
     description: '调整登录页的按钮顺序和外观，或启用、停用登录方式。', appearance: '编辑登录按钮', auto: '默认', invalid: '请填写按钮名称，使用 HTTPS 图标地址和六位十六进制颜色。',
     disable: '停用后，仅绑定此方式的用户将无法登录。确认停用？', enable: '确认启用此登录方式？', toggleFailed: '无法切换登录方式。请确认已绑定另一种可用登录方式，再刷新重试。',
