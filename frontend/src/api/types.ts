@@ -674,6 +674,7 @@ export interface IpTag {
   name: string
   color: string
   icon?: string | null
+  partial?: boolean
 }
 
 export interface UserIpTagCategory {
