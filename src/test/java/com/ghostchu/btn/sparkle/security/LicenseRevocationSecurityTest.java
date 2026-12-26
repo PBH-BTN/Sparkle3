@@ -5,6 +5,8 @@ import com.ghostchu.btn.sparkle.controller.admin.AdminLicenseRevocationControlle
 import com.ghostchu.btn.sparkle.entity.User;
 import com.ghostchu.btn.sparkle.service.IUserService;
 import com.ghostchu.btn.sparkle.service.PbhLicenseRevocationService;
+import com.ghostchu.btn.sparkle.service.SocialBindingService;
+import com.ghostchu.btn.sparkle.service.SocialCatalog;
 import com.ghostchu.btn.sparkle.service.UserApiTokenService;
 import org.junit.jupiter.api.Test;
 import org.springframework.context.annotation.*;
@@ -34,6 +36,8 @@ class LicenseRevocationSecurityTest {
             registry.addInterceptor(new AdminAccessInterceptor(users())).addPathPatterns("/api/admin/**");
         }
         @Bean PbhLicenseRevocationService unsubscribeService() { return mock(PbhLicenseRevocationService.class); }
+        @Bean SocialCatalog socialCatalog() { return mock(SocialCatalog.class); }
+        @Bean SocialBindingService socialBindings() { return mock(SocialBindingService.class); }
         @Bean OAuth2AuthenticationSuccessHandler successHandler() { return mock(OAuth2AuthenticationSuccessHandler.class); }
         @Bean(name = "stringStringRedisTemplate") RedisTemplate<String, String> redis() { return mock(RedisTemplate.class); }
         @Bean FindByIndexNameSessionRepository<?> sessions() { return mock(FindByIndexNameSessionRepository.class); }

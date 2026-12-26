@@ -2,6 +2,8 @@ package com.ghostchu.btn.sparkle.security;
 
 import com.ghostchu.btn.sparkle.controller.ui.MailUnsubscribeController;
 import com.ghostchu.btn.sparkle.service.MailUnsubscribeService;
+import com.ghostchu.btn.sparkle.service.SocialBindingService;
+import com.ghostchu.btn.sparkle.service.SocialCatalog;
 import com.ghostchu.btn.sparkle.service.UserApiTokenService;
 import org.junit.jupiter.api.Test;
 import org.springframework.context.annotation.*;
@@ -26,6 +28,8 @@ class MailUnsubscribeSecurityTest {
     static class Config {
         @Bean MailUnsubscribeService unsubscribeService() { return mock(MailUnsubscribeService.class); }
         @Bean UserApiTokenService apiTokens() { return mock(UserApiTokenService.class); }
+        @Bean SocialCatalog socialCatalog() { return mock(SocialCatalog.class); }
+        @Bean SocialBindingService socialBindings() { return mock(SocialBindingService.class); }
         @Bean OAuth2AuthenticationSuccessHandler successHandler() { return mock(OAuth2AuthenticationSuccessHandler.class); }
         @Bean(name = "stringStringRedisTemplate") RedisTemplate<String, String> redis() { return mock(RedisTemplate.class); }
         @Bean FindByIndexNameSessionRepository<?> sessions() { return mock(FindByIndexNameSessionRepository.class); }
