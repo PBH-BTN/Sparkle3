@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
+import TorrentIdCell from '@/components/TorrentIdCell.vue'
 import { useI18n } from 'vue-i18n'
 import { Message } from '@arco-design/web-vue'
 import type { TableColumnData } from '@arco-design/web-vue'
@@ -666,7 +667,7 @@ onMounted(() => {
               >
                 <template #time="{ record }">{{ formatDate(record.populate_time) }}</template>
                 <template #torrent="{ record }">
-                  <span class="truncate" :title="record.torrent">{{ record.torrent }}</span>
+                  <TorrentIdCell :id="record.torrent" :details="record.torrent_details" />
                 </template>
                 <template #progress="{ record }">{{ formatProgress(record.peer_progress) }}</template>
                 <template #traffic="{ record }">
@@ -695,7 +696,7 @@ onMounted(() => {
                 stripe
               >
                 <template #torrent="{ record }">
-                  <span class="truncate" :title="record.torrent">{{ record.torrent }}</span>
+                  <TorrentIdCell :id="record.torrent" :details="record.torrent_details" />
                 </template>
                 <template #peerProgress="{ record }">{{ formatProgress(record.peer_progress) }}</template>
                 <template #traffic="{ record }">

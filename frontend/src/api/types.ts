@@ -708,6 +708,11 @@ export interface UserIpTagSubmitResult {
   autoApproved: number
 }
 
+export interface TorrentDetails {
+  identifier: string
+  size: string | null
+}
+
 export interface BanHistoryRecord {
   ipTags: IpTag[]
   id: number
@@ -715,6 +720,7 @@ export interface BanHistoryRecord {
   userappId: number | null
   userappSuspended?: boolean | null
   torrentId: string | null
+  torrentDetails?: TorrentDetails | null
   peerIp: string | null
   peerPort: number | null
   peerId: string | null
@@ -840,6 +846,7 @@ export interface SwarmTrackerRecord {
   userappId?: number | null
   userappSuspended?: boolean | null
   torrentId: string
+  torrentDetails?: TorrentDetails | null
   peerIp: string | null
   peerGeoip: BanHistoryRecord['peerGeoip']
   peerPort: number | null
@@ -919,7 +926,8 @@ export interface PointsRankingResponse {
 export interface IpQueryRecord {
   id: number
   populate_time: number
-  torrent: string
+  torrent: string | null
+  torrent_details?: TorrentDetails | null
   peer_ip: string
   peer_port: number
   peer_id: string
@@ -937,7 +945,8 @@ export interface IpQueryRecord {
 
 export interface IpSwarmRecord {
   id: number
-  torrent: string
+  torrent: string | null
+  torrent_details?: TorrentDetails | null
   peer_ip: string
   peer_port: number
   peer_id: string
@@ -1117,6 +1126,7 @@ export interface SubmissionRecord {
   clientType: string | null
   clientVersion: string | null
   torrentId: string | null
+  torrentDetails?: TorrentDetails | null
   uploaded: string | null
   downloaded: string | null
 }

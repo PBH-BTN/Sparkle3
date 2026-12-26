@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
+import TorrentIdCell from '@/components/TorrentIdCell.vue'
 import { useI18n } from 'vue-i18n'
 import type { TableColumnData } from '@arco-design/web-vue'
 import {
@@ -156,9 +157,7 @@ onMounted(load)
                 {{ formatDate(record.populate_time) }}
               </template>
               <template #torrent="{ record }">
-                <span class="text-truncate" :title="record.torrent">
-                  {{ record.torrent }}
-                </span>
+                <TorrentIdCell :id="record.torrent" :details="record.torrent_details" />
               </template>
               <template #port="{ record }">{{ record.peer_port }}</template>
               <template #client="{ record }">{{ record.peer_client_name || 'N/A' }}</template>
@@ -225,9 +224,7 @@ onMounted(load)
               stripe
             >
               <template #torrent="{ record }">
-                <span class="text-truncate" :title="record.torrent">
-                  {{ record.torrent }}
-                </span>
+                <TorrentIdCell :id="record.torrent" :details="record.torrent_details" />
               </template>
               <template #port="{ record }">{{ record.peer_port }}</template>
               <template #peerId="{ record }">

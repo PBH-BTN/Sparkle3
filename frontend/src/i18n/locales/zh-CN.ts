@@ -997,6 +997,10 @@ export default {
     peer_filter_geo_invalid: '请检查 GeoIP 筛选条件，确认精确匹配的地区代码、数字或 IP 地址格式正确。',
     peer_filter_invalid: '请检查筛选条件后重试。',
   },
+  torrentDetails: {
+    identifier: '种子匿名识别符',
+    size: '种子大小',
+  },
   banHistory: {
     ban_history_range_too_long: '封禁记录最多可查询 3 个月。请缩短时间范围后重试。',
     ban_history_range_reversed: '开始时间不能晚于结束时间。',

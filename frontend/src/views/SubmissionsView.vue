@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from 'vue'
+import TorrentIdCell from '@/components/TorrentIdCell.vue'
 import { useI18n } from 'vue-i18n'
 import type { TableColumnData } from '@arco-design/web-vue'
 import { uiApi } from '@/api'
@@ -38,7 +39,7 @@ const columns = computed<TableColumnData[]>(() => {
       column('clientType', 'clientDiscovery.clientType'), column('clientVersion', 'clientDiscovery.clientSemver')]
   }
   const prefix = type.value === 'bans' ? 'banHistory.' : 'swarmTracker.'
-  const common = [column('torrentId', prefix + 'torrentId', 120), column('peerIp', prefix + 'peerIp'),
+  const common = [{ ...column('torrentId', prefix + 'torrentId', 120), tooltip: false }, column('peerIp', prefix + 'peerIp'),
     column('peerPort', prefix + 'peerPort', 100), column('peerId', prefix + 'peerId'),
     column('clientName', prefix + 'peerClientName')]
   if (type.value === 'bans') {
@@ -127,6 +128,9 @@ onMounted(load)
       <a-table v-else :columns="columns" :data="records" :loading="loading" :pagination="false" :scroll="{ x: tableWidth }" row-key="id" stripe>
         <template v-for="field in ['submittedAt', 'insertTime', 'populateTime', 'firstTimeSeen', 'lastTimeSeen']" :key="field" #[field]="{ record }">
           {{ formatDate(record[field]) }}
+        </template>
+        <template #torrentId="{ record }">
+          <TorrentIdCell :id="record.torrentId" :details="record.torrentDetails" />
         </template>
         <template v-for="field in ['peerProgress', 'reporterProgress', 'userProgress']" :key="field" #[field]="{ record }">
           {{ formatProgress(record[field]) }}

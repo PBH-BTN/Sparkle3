@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, reactive, ref } from 'vue'
+import TorrentIdCell from '@/components/TorrentIdCell.vue'
 import { useI18n } from 'vue-i18n'
 import { useRoute, useRouter } from 'vue-router'
 import type { EChartsCoreOption } from 'echarts/core'
@@ -473,7 +474,9 @@ onMounted(async () => {
             </a-tooltip>
           </div>
         </template>
-        <template #torrentId="{ record }">{{ record.torrentId ?? 'N/A' }}</template>
+        <template #torrentId="{ record }">
+          <TorrentIdCell :id="record.torrentId" :details="record.torrentDetails" />
+        </template>
         <template #peerIp="{ record }">
           <div class="peer-ip-cell">
             <code class="mono table-cell-ellipsis" :title="record.peerIp || ''">

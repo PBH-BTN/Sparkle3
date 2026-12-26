@@ -1016,6 +1016,10 @@ export default {
     peer_filter_geo_invalid: 'Check the GeoIP filters. Use a valid country code, number or IP address for exact matches.',
     peer_filter_invalid: 'Check your filters and try again.',
   },
+  torrentDetails: {
+    identifier: 'Anonymous torrent identifier',
+    size: 'Torrent size',
+  },
   banHistory: {
     ban_history_range_too_long: 'Ban history queries can cover up to 3 months. Shorten the date range and try again.',
     ban_history_range_reversed: 'The start time must be on or before the end time.',

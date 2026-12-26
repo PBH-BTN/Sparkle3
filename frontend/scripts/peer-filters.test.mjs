@@ -6,6 +6,7 @@ import { preview } from 'vite'
 let server, browser, origin
 const dates = { populateTimeStart: '2026-06-01T00:00:00Z', populateTimeEnd: '2026-06-08T00:00:00Z' }
 const large = '9007199254740993'
+const torrentDetails = { identifier: 'a1b2'.repeat(16), size: '1610612736' }
 
 before(async () => {
   server = await preview({ preview: { host: '127.0.0.1', port: 0 } })
@@ -42,7 +43,7 @@ async function open(t, path, locale = 'en-US') {
       }
       return route.fulfill({ json: {
         current, size, total: 200, pages: Math.ceil(200 / size),
-        records: [{ id: 1, hash: 1, peerId: '-qB5070-', torrentId: large, peerGeoip: {
+        records: [{ id: 1, hash: 1, peerId: '-qB5070-', torrentId: large, torrentDetails, peerGeoip: {
           country: { iso: 'US' }, as: { number: 64512, network: { prefixLength: 24 } },
         } }],
         appliedFilters: path === '/banhistory' ? dates : undefined,
@@ -69,6 +70,56 @@ async function open(t, path, locale = 'en-US') {
   }
   return { page, table, card, field, input, submit, fail: (message) => { failure = message } }
 }
+
+for (const path of ['/banhistory', '/swarm-tracker']) {
+  test(path + ' displays precise torrent metadata on hover and focus', async (t) => {
+    const { page, table } = await open(t, path)
+    const id = table.getByText(large, { exact: true })
+    await id.hover()
+    const popup = page.locator('.torrent-details:visible')
+    await expect(popup.locator('dd')).toHaveText([large, torrentDetails.identifier, '1.5 GiB'])
+    await page.mouse.move(0, 0)
+    await expect(popup).toHaveCount(0)
+    await page.setViewportSize({ width: 375, height: 812 })
+    await id.focus()
+    await expect(popup).toBeVisible()
+    expect(await popup.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true)
+  })
+}
+
+test('torrent metadata in submissions and both IP lookup views', async (t) => {
+  const { page } = await open(t, '/swarm-tracker', 'zh-CN')
+  const records = [{ id: 1, torrent: large, torrent_details: torrentDetails }]
+  const section = { total: 1, duration: 3600000, records }
+  const activity = { bans: section, swarms: section, labels: [] }
+  await page.route('**/api/ui/submissions?*', route => route.fulfill({ json: {
+    records: [{ id: '1', torrentId: large, torrentDetails }], current: 1, total: 1, size: 20,
+  } }))
+  await page.route('**/ping/queryIp/widget/data?*', route => route.fulfill({ json: activity }))
+  await page.route('**/api/ui/ip-query/lookup?*', route => route.fulfill({ json: {
+    canonicalCidr: '192.0.2.1/32', ipVersion: 4, totalAddresses: '1', flags: [],
+    commentScopes: [], commentAccess: { visible: false }, activity,
+  } }))
+  for (const path of ['/user/submissions', '/ping/queryIp/widget?ip=192.0.2.1', '/ip-query?q=192.0.2.1']) {
+    await page.goto(origin + path)
+    if (path.startsWith('/ip-query')) {
+      await page.addStyleTag({ content: '.activity-card * { transition: none !important }' })
+      const headers = page.locator('.activity-card .arco-collapse-item-header')
+      await headers.first().click()
+      await headers.nth(1).click()
+    }
+    const cells = page.locator('.torrent-id')
+    await expect(cells).toHaveCount(path.startsWith('/user') ? 1 : 2)
+    for (const cell of await cells.all()) {
+      await cell.evaluate(el => el.scrollIntoView({ block: 'center', inline: 'center' }))
+      await cell.hover()
+      const popup = page.locator('.torrent-details:visible')
+      await expect(popup.locator('dd'), path).toHaveText([large, torrentDetails.identifier, '1.5 GiB'])
+      await page.mouse.move(0, 0)
+      await expect(popup).toHaveCount(0)
+    }
+  }
+})
 
 test('swarm table scrollbar stays behind the sticky navigation', async (t) => {
   const { page, table } = await open(t, '/swarm-tracker')

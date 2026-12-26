@@ -115,6 +115,7 @@ declare module 'vue' {
     SuspensionModal: typeof import('./components/admin/SuspensionModal.vue')['default']
     TablePager: typeof import('./components/TablePager.vue')['default']
     ThemeSwitcher: typeof import('./components/ThemeSwitcher.vue')['default']
+    TorrentIdCell: typeof import('./components/TorrentIdCell.vue')['default']
     UserIpTagDialog: typeof import('./components/UserIpTagDialog.vue')['default']
   }
 }
