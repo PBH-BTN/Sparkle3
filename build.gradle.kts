@@ -74,7 +74,7 @@ dependencies {
 	implementation("com.baomidou:lock4j-redis-template-spring-boot-starter:2.2.7")
 	implementation("de.siegmar:fastcsv:4.4.0")
 	implementation("com.maxmind.geoip2:geoip2:5.3.0")
-	implementation("org.tukaani:xz:1.12")
+	implementation("org.tukaani:xz:1.13")
 	implementation("com.squareup.okhttp3:okhttp:5.5.1")
 	implementation("org.apache.commons:commons-collections4:4.5.0")
 	//implementation("com.baomidou:mybatis-plus-generator:3.5.14")
