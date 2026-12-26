@@ -115,7 +115,7 @@ dependencies {
     implementation("com.maxmind.geoip2:geoip2:5.3.0")
     implementation("org.kohsuke:github-api:1.330")
     implementation("com.baomidou:mybatis-plus-jsqlparser")
-    implementation("com.github.haifengl:smile-core:7.2.0")
+    implementation("com.github.haifengl:smile-core:7.4.0")
     implementation("com.clickhouse:clickhouse-jdbc:0.11.2")
     implementation("org.springframework.boot:spring-boot-starter-mail") // mailing
 
