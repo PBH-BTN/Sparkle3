@@ -172,6 +172,9 @@ importers:
       '@faststats/web':
         specifier: 0.16.0
         version: 0.16.0(@rrweb/types@2.2.2)(@rrweb/utils@2.2.2)(rrweb@2.2.2)
+      '@fortawesome/free-brands-svg-icons':
+        specifier: 6.7.2
+        version: 6.7.2
       dayjs:
         specifier: 1.11.23
         version: 1.11.23
@@ -404,6 +407,14 @@ packages:
 
   '@faststats/web@0.16.0':
     resolution: {integrity: sha512-kGSu6NHiTLIa1YTRurO1uVrCkPUkcGlr8Vu9+xyuPI4RM5etl+XMF6nv0OYP1V2twqrtP1fubrGl67YN3jy2xg==}
+
+  '@fortawesome/fontawesome-common-types@6.7.2':
+    resolution: {integrity: sha512-Zs+YeHUC5fkt7Mg1l6XTniei3k4bwG/yo3iFUtZWd/pMx9g3fdvkSK9E0FOC+++phXOka78uJcYb8JaFkW52Xg==}
+    engines: {node: '>=6'}
+
+  '@fortawesome/free-brands-svg-icons@6.7.2':
+    resolution: {integrity: sha512-zu0evbcRTgjKfrr77/2XX+bU+kuGfjm0LbajJHVIgBWNIDzrhpRxiCPNT8DW5AdmSsq7Mcf9D1bH0aSeSUSM+Q==}
+    engines: {node: '>=6'}
 
   '@intlify/core-base@11.4.18':
     resolution: {integrity: sha512-uryU7clROKIJsCLM8I8J6GA4pw9EVI5BCptnFQslpUXGPj/dCrlrixOaV/6gL1jLXZe3Hl8YY3yNi24bgfhvBw==}
@@ -1200,6 +1211,12 @@ snapshots:
       - '@rrweb/types'
       - '@rrweb/utils'
       - rrweb
+
+  '@fortawesome/fontawesome-common-types@6.7.2': {}
+
+  '@fortawesome/free-brands-svg-icons@6.7.2':
+    dependencies:
+      '@fortawesome/fontawesome-common-types': 6.7.2
 
   '@intlify/core-base@11.4.18':
     dependencies:

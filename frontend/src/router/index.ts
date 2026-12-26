@@ -89,8 +89,13 @@ const router = createRouter({
     {
       path: '/user/settings',
       component: () => import('@/layouts/AccountSettingsLayout.vue'),
-      redirect: '/user/settings/account',
+      redirect: '/user/settings/login-methods',
       children: [
+        {
+          path: 'login-methods',
+          name: 'login-methods',
+          component: () => import('@/views/LoginMethodsView.vue'),
+        },
         {
           path: 'personalization',
           name: 'personalization-settings',

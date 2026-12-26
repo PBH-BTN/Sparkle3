@@ -910,3 +910,12 @@ export const adminApi = {
 export const loginButtons = () => request<import('./adminTypes').LoginButton[]>('/api/ui/social-login')
 export const saveLoginButtons = (buttons: import('./adminTypes').LoginButton[]) =>
   request<void>('/api/admin/social-login/buttons', { method: 'PUT', body: JSON.stringify(buttons) })
+
+export const loginStates = () => request<import('./adminTypes').LoginState[]>('/api/admin/social-login')
+export const toggleLogin = (key: string, enabled: boolean) =>
+  request<void>('/api/admin/social-login/' + encodeURIComponent(key) + '/enabled?enabled=' + enabled,
+    { method: 'PUT' }, { notifyOnError: false })
+
+export const loginCandidates = () => request<import('./types').LoginBinding[]>('/api/admin/social-login/candidates')
+export const verifyLogin = (key: string) =>
+  request<void>('/api/admin/social-login/' + encodeURIComponent(key) + '/verify', { method: 'POST' }, { notifyOnError: false })

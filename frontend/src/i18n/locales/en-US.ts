@@ -518,7 +518,7 @@ export default {
   },
   accountSettings: {
     title: 'Delete account',
-    description: 'Review your sign-in method and manage high-risk account actions.',
+    description: 'Review your account information and manage account deletion.',
     profileTitle: 'Account information',
     uid: 'User UID',
     loginMethod: 'Sign-in method',
@@ -568,7 +568,10 @@ export default {
     backHome: 'Back to home',
   },
   social: {
-    bind: 'Link', bound: 'Linked', activate: 'Link and enable', confirm: 'Allow this identity to sign in to your account?', publish: 'Link this identity to your administrator account and enable this sign-in option for everyone?', relogin: 'Unable to link this account. Sign in again and retry within five minutes.',
+    personal: 'Manage the external accounts you can use to sign in.', pending: 'Awaiting verification', verify: 'Verify sign-in',
+    description: 'Manage sign-in options and change the order and appearance of buttons on the login page.', appearance: 'Edit sign-in button', auto: 'Default', invalid: 'Enter a name, an HTTPS icon URL and six-digit hex colors, or clear optional fields.',
+    disable: 'Users with no other sign-in method will lose access. Disable this option?', enable: 'Enable this sign-in method?', toggleFailed: 'Could not change this option. Check that another sign-in method is linked and available, then refresh and retry.',
+    bind: 'Link', bound: 'Linked', confirm: 'Allow this identity to sign in to your account?', relogin: 'Unable to link this account. Sign in again and retry within five minutes.',
     name: 'Button name', icon: 'Icon URL (HTTPS)', bg: 'Background', fg: 'Text color', up: 'Move up', down: 'Move down', saved: 'Login buttons saved', empty: 'No sign-in options available', login: 'Continue with {name}' },
   auth: {
     badge: 'BTN threat intelligence network',

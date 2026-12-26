@@ -513,7 +513,7 @@ export default {
   },
   accountSettings: {
     title: '账户注销',
-    description: '查看当前登录方式并管理高风险账户操作。',
+    description: '查看账户信息并管理注销申请。',
     profileTitle: '账户信息',
     uid: '用户 UID',
     loginMethod: '登录方式',
@@ -557,7 +557,10 @@ export default {
     backHome: '返回首页',
   },
   social: {
-    bind: '绑定', bound: '已绑定', activate: '绑定并启用', confirm: '授权后，可使用该账号登录当前账户。确认继续？', publish: '授权后将绑定当前管理员账户，并向所有用户开放此登录方式。确认继续？', relogin: '无法开始绑定，请重新登录后在五分钟内重试。',
+    personal: '管理可用于登录当前账户的第三方账号。', pending: '待验证的登录方式', verify: '验证登录',
+    description: '调整登录页的按钮顺序和外观，或启用、停用登录方式。', appearance: '编辑登录按钮', auto: '默认', invalid: '请填写按钮名称，使用 HTTPS 图标地址和六位十六进制颜色。',
+    disable: '停用后，仅绑定此方式的用户将无法登录。确认停用？', enable: '确认启用此登录方式？', toggleFailed: '无法切换登录方式。请确认已绑定另一种可用登录方式，再刷新重试。',
+    bind: '绑定', bound: '已绑定', confirm: '授权后，可使用该账号登录当前账户。确认继续？', relogin: '无法开始绑定，请重新登录后在五分钟内重试。',
     name: '按钮名称', icon: '图标网址（HTTPS）', bg: '背景色', fg: '文字颜色', up: '上移', down: '下移', saved: '已保存登录按钮', empty: '暂无可用登录方式', login: '使用 {name} 登录' },
   auth: {
     badge: 'BTN 威胁情报网络',

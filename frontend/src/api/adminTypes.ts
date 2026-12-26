@@ -1537,9 +1537,17 @@ export interface ReadOnlyIpTagProviderInfo {
 }
 
 export interface LoginButton {
+  brand?: string | null
   key: string
   name: string
   iconUrl: string | null
   backgroundColor: string | null
   textColor: string | null
+}
+
+export interface LoginState {
+  brand?: string | null
+  key: string
+  name: string
+  enabled: boolean
 }
