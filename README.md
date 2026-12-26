@@ -264,6 +264,9 @@ BTN 按已验证应用的所有者鉴权，已封禁应用不能查看私有记�
   种群的 `infoHash` 和 `torrentId` 是独立条件，同时填写时须指向同一种子。
   `fromPeerTraffic`、`toPeerTraffic` 是按字节计算的下限。种子 ID 和流量可用十进制字符串提交，
   设置 `stringifyLongs: true` 可让这几个响应字段也使用十进制字符串，避免浏览器丢失精度。
+- 封禁记录、种群检视和个人上报的记录通过 `torrentDetails` 提供种子详情。IP 查询页与嵌入组件的
+  封禁和种群记录使用 `torrent_details`。其中 `identifier` 为匿名识别符，`size` 为十进制字节数字符串。
+  仅为当前可见的记录批量查询，元数据缺失时仍显示已有 ID。悬停或聚焦种子 ID 可查看详情。
 - 时间范围的两端均包含在内。封禁记录默认查最近 7 天，最长 3 个日历月。
   无筛选条件时封禁和种群跳过总数查询，`total` 和 `pages` 为零时仍可能有记录。
   封禁翻页可携带 `appliedFilters` 返回的时间和 `skipCount: true`，固定默认时间窗口并继续跳过计数。
