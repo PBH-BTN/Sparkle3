@@ -70,6 +70,27 @@ async function open(t, path, locale = 'en-US') {
   return { page, table, card, field, input, submit, fail: (message) => { failure = message } }
 }
 
+test('swarm table scrollbar stays behind the sticky navigation', async (t) => {
+  const { page, table } = await open(t, '/swarm-tracker')
+  await page.addStyleTag({ content: 'body { padding-bottom: 100vh }' })
+  await table.locator('.arco-table').hover()
+  const track = table.locator('.arco-scrollbar-track-direction-horizontal')
+  await expect(track).toBeVisible()
+  const thumb = await track.locator('.arco-scrollbar-thumb').boundingBox()
+  await page.mouse.move(thumb.x + 10, thumb.y + 7)
+  await page.mouse.down()
+  await page.mouse.move(thumb.x + 80, thumb.y + 7)
+  await page.mouse.up()
+  await expect.poll(() => table.locator('.arco-scrollbar-container').first().evaluate(el => el.scrollLeft)).toBeGreaterThan(0)
+
+  const coveredByHeader = await track.evaluate((element) => {
+    const { left, bottom } = element.getBoundingClientRect()
+    window.scrollBy(0, bottom - 40)
+    return document.elementFromPoint(left + 10, 35)?.closest('.app-header') != null
+  })
+  assert.equal(coveredByHeader, true)
+})
+
 test('pagination, retry and export keep the submitted filters and effective date range', async (t) => {
   const { page, card, table, input, submit, fail } = await open(t, '/banhistory')
   await input('Peer ID').fill(' -qB ')

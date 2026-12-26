@@ -129,6 +129,11 @@ a {
   padding: 0;
 }
 
+/* Keep Arco scrollbar tracks below the sticky app header. */
+.table-card .arco-table {
+  isolation: isolate;
+}
+
 .table-card .arco-table-th {
   white-space: nowrap;
 }
