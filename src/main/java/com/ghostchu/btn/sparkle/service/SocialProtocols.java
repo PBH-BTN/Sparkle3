@@ -39,8 +39,8 @@ public class SocialProtocols {
         return v.type() == Provider.STEAM || v.type() == Provider.OPENID2;
     }
 
-    static String callback(Version v, String state) {
-        return SocialCatalog.origin() + v.callback() + (openid(v) ? "?state=" + state : "");
+    private String callback(Version v, String state) {
+        return catalog.origin() + v.callback() + (openid(v) ? "?state=" + state : "");
     }
 
     public String redirect(Version v, String state, String verifier) throws Exception {
@@ -49,7 +49,7 @@ public class SocialProtocols {
         if (openid(v)) {
             String select = "http://specs.openid.net/auth/2.0/identifier_select";
             return target + "?" + form(Map.of("openid.ns", "http://specs.openid.net/auth/2.0",
-                    "openid.mode", "checkid_setup", "openid.realm", SocialCatalog.origin() + "/",
+                    "openid.mode", "checkid_setup", "openid.realm", catalog.origin() + "/",
                     "openid.return_to", callback(v,state), "openid.identity", select, "openid.claimed_id", select));
         }
         var params = new HashMap<>(Map.of("response_type","code","state",state,

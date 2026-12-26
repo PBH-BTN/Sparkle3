@@ -53,11 +53,24 @@ public class SocialCatalogController {
     public record CallbackBase(
             @Schema(description = "Fixed public HTTPS origin or empty if unset") String origin) {}
 
+    @AuditWrite(module = Module.CONFIGURATION, operation = OperationAuditModels.Operation.UPDATE, target = Target.SETTINGS)
+    @PutMapping("/callback-base")
+    @Operation(summary = "Set the public HTTPS callback origin",
+            description = "Applies to all managed sign-in instances immediately. Paths and credentials are rejected.")
+    public CallbackBase saveCallbackBase(
+            @io.swagger.v3.oas.annotations.parameters.RequestBody(required = true,
+                    content = @io.swagger.v3.oas.annotations.media.Content(mediaType = "application/json",
+                            examples = @io.swagger.v3.oas.annotations.media.ExampleObject(name = "origin",
+                                    value = "{\"origin\":\"https://btn.example.org\"}")))
+            @RequestBody CallbackBase input) {
+        return new CallbackBase(catalog.saveOrigin(input.origin()));
+    }
+
     @GetMapping("/callback-base")
     @Operation(summary = "Read the configured public callback origin",
             description = "An empty value means managed callback URLs are unavailable.")
     public CallbackBase callbackBase() {
-        try { return new CallbackBase(SocialCatalog.origin()); }
+        try { return new CallbackBase(catalog.origin()); }
         catch (ResponseStatusException missing) { return new CallbackBase(""); }
     }
 

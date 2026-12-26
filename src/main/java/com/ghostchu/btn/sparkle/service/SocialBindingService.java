@@ -43,7 +43,7 @@ public class SocialBindingService {
         try {
             var version = catalog.version(key, 0);
             if (!version.verified()) return false;
-            SocialCatalog.origin();
+            catalog.origin();
             catalog.secret(version);
             return true;
         } catch (RuntimeException unavailable) { return false; }

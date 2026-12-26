@@ -165,11 +165,15 @@ class FlywayMigrationIntegrationTest {
 
     @Test
     void socialLoginDraftRequiresVerificationAndProtectsCredentials() throws Exception {
-        org.junit.jupiter.api.Assumptions.assumeTrue("https://localhost:17799".equals(System.getenv("SPARKLE_SOCIAL_ORIGIN"))
-                && System.getenv("SPARKLE_SOCIAL_MASTER_KEY") != null);
         configureFlyway().dataSource(url, username, password).load().migrate();
         var jdbc = new JdbcTemplate(new DriverManagerDataSource(url, username, password));
         var catalog = new com.ghostchu.btn.sparkle.service.SocialCatalog(jdbc, mock(), JacksonConfig.objectMapper);
+        for (String invalid : List.of("http://site.test", "https://site.test/path", "https://user@site.test",
+                "https://site.test?x", "https://site.test:65536", "https://site.test#fragment")) {
+            assertThrows(org.springframework.web.server.ResponseStatusException.class, () -> catalog.saveOrigin(invalid));
+        }
+        catalog.saveOrigin("https://SITE.test:8443/");
+        assertEquals("https://site.test:8443", catalog.origin());
         var secret = UUID.randomUUID().toString();
         var config = java.util.Map.of("authorization","https://github.com/login/oauth/authorize",
                 "token","https://github.com/login/oauth/access_token","client","test","subject","id",
@@ -179,6 +183,7 @@ class FlywayMigrationIntegrationTest {
         assertEquals(1,catalog.save(draft));
         var version = catalog.version("first",1);
         assertEquals(secret,catalog.secret(version));
+        assertEquals(secret, jdbc.queryForObject("SELECT client_secret FROM social_login_provider_config WHERE client_secret IS NOT NULL", String.class));
         assertFalse(JacksonConfig.objectMapper.writeValueAsString(version).contains(secret));
         assertThrows(org.springframework.web.server.ResponseStatusException.class, () -> catalog.publish("first",1));
         catalog.verified(version);
@@ -2226,7 +2231,7 @@ class FlywayMigrationIntegrationTest {
         Flyway latest = configureFlyway().dataSource(url, username, password).validateOnMigrate(true).load();
         latest.migrate();
         latest.validate();
-        assertEquals("119", latest.info().current().getVersion().getVersion());
+        assertEquals("120", latest.info().current().getVersion().getVersion());
         verifyClientFeatures(url);
         try (var connection = connect(url, username, password);
              var statement = connection.createStatement();
@@ -2262,7 +2267,7 @@ class FlywayMigrationIntegrationTest {
                 .locations("classpath:db/migration").validateOnMigrate(true).load();
         latest.migrate();
         latest.validate();
-        assertEquals("119", latest.info().current().getVersion().getVersion());
+        assertEquals("120", latest.info().current().getVersion().getVersion());
         verifyClientFeatures(url);
         try (var connection = connect(url, username, password);
              var statement = connection.createStatement()) {

@@ -17,7 +17,6 @@ import javax.crypto.spec.SecretKeySpec;
 import java.net.URI;
 import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
-import java.security.SecureRandom;
 import java.util.*;
 
 @Service
@@ -55,7 +54,6 @@ public class SocialCatalog {
     private final JdbcTemplate jdbc;
     private final ClientRegistrationRepository clients;
     private final ObjectMapper json;
-    private final SecureRandom random = new SecureRandom();
 
     public SocialCatalog(JdbcTemplate jdbc, ClientRegistrationRepository clients, ObjectMapper json) {
         this.jdbc = jdbc;
@@ -66,10 +64,32 @@ public class SocialCatalog {
     public static ResponseStatusException invalid() { return new ResponseStatusException(HttpStatus.BAD_REQUEST); }
     static ResponseStatusException conflict() { return new ResponseStatusException(HttpStatus.CONFLICT); }
 
-    public static String origin() {
-        String value = System.getenv("SPARKLE_SOCIAL_ORIGIN");
-        if (value == null || !value.matches("https://[A-Za-z0-9.-]+(:[0-9]+)?")) throw conflict();
-        return value;
+    public String origin() {
+        String value = jdbc.queryForObject("SELECT callback_origin FROM social_login_policy WHERE singleton", String.class);
+        if (value == null) value = System.getenv("SPARKLE_SOCIAL_ORIGIN");
+        if (value == null || value.isBlank()) throw conflict();
+        return normalizeOrigin(value);
+    }
+
+    private static String normalizeOrigin(String value) {
+        if (value == null || value.length() > 300) throw invalid();
+        URI uri;
+        try { uri = URI.create(value.strip()); } catch (IllegalArgumentException bad) { throw invalid(); }
+        int port = uri.getPort();
+        if (!"https".equalsIgnoreCase(uri.getScheme()) || uri.getHost() == null || uri.getUserInfo() != null
+                || uri.getRawAuthority().endsWith(":") || port == 0 || port > 65535
+                || uri.getQuery() != null || uri.getFragment() != null
+                || !Set.of("", "/").contains(uri.getRawPath())) throw invalid();
+        return "https://" + uri.getHost().toLowerCase(Locale.ROOT)
+                + (port == -1 || port == 443 ? "" : ":" + port);
+    }
+
+    @Transactional
+    public String saveOrigin(String value) {
+        String origin = normalizeOrigin(value);
+        lock();
+        jdbc.update("UPDATE social_login_policy SET callback_origin = ? WHERE singleton", origin);
+        return origin;
     }
 
     static URI endpoint(String value, boolean ldap) {
@@ -87,30 +107,29 @@ public class SocialCatalog {
         return uri;
     }
 
-    private byte[] crypt(String key, int version, byte[] data, boolean encrypt) {
+    private byte[] decryptLegacy(String key, int version, byte[] data) {
         try {
             byte[] master = Base64.getDecoder().decode(System.getenv("SPARKLE_SOCIAL_MASTER_KEY"));
             if (master.length != 32) throw conflict();
             byte[] nonce = new byte[12];
             var buffer = ByteBuffer.wrap(data);
-            if (encrypt) random.nextBytes(nonce);
-            else buffer.get(nonce);
+            buffer.get(nonce);
             var cipher = Cipher.getInstance("AES/GCM/NoPadding");
-            cipher.init(encrypt ? Cipher.ENCRYPT_MODE : Cipher.DECRYPT_MODE,
+            cipher.init(Cipher.DECRYPT_MODE,
                     new SecretKeySpec(master, "AES"), new GCMParameterSpec(128, nonce));
             cipher.updateAAD((key + ":" + version).getBytes(StandardCharsets.UTF_8));
-            byte[] result = cipher.doFinal(data, buffer.position(), buffer.remaining());
-            return encrypt ? ByteBuffer.allocate(12 + result.length).put(nonce).put(result).array() : result;
+            return cipher.doFinal(data, buffer.position(), buffer.remaining());
         } catch (Exception failure) { throw conflict(); }
     }
 
     public String secret(Version v) {
         if (!v.configured()) return "";
-        byte[] bytes = jdbc.queryForObject("""
-                SELECT c.encrypted_credentials FROM social_login_provider_config c JOIN social_login_provider p
+        return jdbc.queryForObject("""
+                SELECT c.client_secret, c.encrypted_credentials FROM social_login_provider_config c JOIN social_login_provider p
                 ON c.provider_id = p.id WHERE p.instance_key = ? AND c.version = ?
-                """, byte[].class, v.key(), v.version());
-        return new String(crypt(v.key(), v.version(), bytes, false), StandardCharsets.UTF_8);
+                """, (rs, row) -> rs.getString(1) != null ? rs.getString(1)
+                : new String(decryptLegacy(v.key(), v.version(), rs.getBytes(2)), StandardCharsets.UTF_8),
+                v.key(), v.version());
     }
 
     private Map<String,String> read(String value) {
@@ -122,7 +141,7 @@ public class SocialCatalog {
         return jdbc.query("""
                 SELECT p.instance_key, p.provider_type, p.display_name, p.callback_path, c.version,
                        c.version = p.active_version, c.verified_at IS NOT NULL,
-                       c.encrypted_credentials IS NOT NULL, c.settings::text
+                       (c.client_secret IS NOT NULL OR c.encrypted_credentials IS NOT NULL), c.settings::text
                 FROM social_login_provider p JOIN social_login_provider_config c ON p.id = c.provider_id
                 WHERE p.archived_at IS NULL AND c.settings->>'source' = 'managed'
                   AND (?::text IS NULL OR p.instance_key = ?)
@@ -196,8 +215,7 @@ public class SocialCatalog {
         int next = old.isEmpty() ? 1 : old.getFirst().version() + 1;
         String secret = d.secret();
         if ((secret == null || secret.isBlank()) && !old.isEmpty()) secret = secret(old.getFirst());
-        byte[] encrypted = secret == null || secret.isBlank() ? null :
-                crypt(d.key(), next, secret.getBytes(StandardCharsets.UTF_8), true);
+        if (secret != null && secret.isBlank()) secret = null;
         if (old.isEmpty()) jdbc.update("""
                 INSERT INTO social_login_provider(instance_key,provider_type,display_name,callback_path)
                 VALUES (?,?,?,?)
@@ -205,9 +223,9 @@ public class SocialCatalog {
         String encoded;
         try { encoded = json.writeValueAsString(map); } catch (Exception failure) { throw invalid(); }
         jdbc.update("""
-                INSERT INTO social_login_provider_config(provider_id,version,settings,encrypted_credentials)
+                INSERT INTO social_login_provider_config(provider_id,version,settings,client_secret)
                 SELECT id,?,?::jsonb,? FROM social_login_provider WHERE instance_key=? AND archived_at IS NULL
-                """, next, encoded, encrypted, d.key());
+                """, next, encoded, secret, d.key());
         return next;
     }
 

@@ -82,7 +82,7 @@ public class ManagedLoginController {
                     || deletion != null && !key.equals(deletion.instance())) throw invalid();
             var version = catalog.version(key,test == null ? 0 : test.version());
             if (test == null) bindings.requireEnabled(key);
-            if (!request.getRequestURL().toString().equals(SocialCatalog.origin() + request.getRequestURI())) throw invalid();
+            if (!request.getRequestURL().toString().equals(catalog.origin() + request.getRequestURI())) throw invalid();
             String state = random();
             var flow = new Flow(key,version.version(),random(),test,link,deletion);
             session.removeAttribute(Test.class.getName());
@@ -133,7 +133,7 @@ public class ManagedLoginController {
             session.removeAttribute(FLOW);
             var version = catalog.version(flow.key(),flow.version());
             if (ldap != (version.type() == Provider.LDAP)
-                    || !request.getRequestURL().toString().equals(SocialCatalog.origin() + (ldap ? "/login/directory" : version.callback()))) {
+                    || !request.getRequestURL().toString().equals(catalog.origin() + (ldap ? "/login/directory" : version.callback()))) {
                 throw invalid();
             }
             if (ldap) {
