@@ -51,7 +51,8 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, User> implements IU
     @Override
     public @Nullable UserRel getUserRelByBindUserId(long btnUserId) {
         return userRelMapper.selectOne(new QueryWrapper<UserRel>()
-                .eq("bind_user_id", btnUserId));
+                .eq("bind_user_id", btnUserId)
+                .eq("platform", "github"));
     }
 
     @Override

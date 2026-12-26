@@ -139,6 +139,30 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @EnabledIfEnvironmentVariable(named = "SPARKLE_FLYWAY_TEST_URL", matches = ".+")
 @EnabledIfEnvironmentVariable(named = "SPARKLE_FLYWAY_TEST_ALLOW_DESTRUCTIVE", matches = "true")
 class FlywayMigrationIntegrationTest {
+    @Test
+    void socialLoginProtectsLastInstanceAndKeepsLegacyIdentity() {
+        configureFlyway().dataSource(url, username, password).target("118").load().migrate();
+        var jdbc = new JdbcTemplate(new DriverManagerDataSource(url, username, password));
+        jdbc.update("""
+                INSERT INTO user_rel(platform, platform_user_id, platform_user_login, platform_user_email, bind_user_id)
+                VALUES ('github','123','legacy','legacy@example.test',42)
+                """);
+        configureFlyway().dataSource(url, username, password).load().migrate();
+        assertEquals(42L, jdbc.queryForObject("""
+                SELECT bind_user_id FROM user_rel r JOIN social_login_provider p ON p.instance_key = r.platform
+                WHERE p.usable AND r.platform_user_id = '123'
+                """, Long.class));
+        assertThrows(org.springframework.dao.DataIntegrityViolationException.class,
+                () -> jdbc.update("UPDATE social_login_provider SET enabled = false WHERE instance_key = 'github'"));
+        jdbc.update("""
+                INSERT INTO social_login_provider(instance_key, provider_type, display_name, callback_path)
+                VALUES ('github2','GITHUB','Backup','/auth/callback/github2')
+                """);
+        assertThrows(org.springframework.dao.DataIntegrityViolationException.class,
+                () -> jdbc.update("UPDATE social_login_policy SET protected_provider = (SELECT id FROM social_login_provider WHERE instance_key = 'github2')"));
+        jdbc.update("INSERT INTO user_rel(platform, platform_user_id, bind_user_id) VALUES ('github2','123',43)");
+    }
+
     private void verifyClientFeatures(String url) throws Exception {
         var configuration = new Configuration(new Environment("client-features", new JdbcTransactionFactory(),
                 new DriverManagerDataSource(url, username, password)));
@@ -2129,7 +2153,7 @@ class FlywayMigrationIntegrationTest {
         Flyway latest = configureFlyway().dataSource(url, username, password).validateOnMigrate(true).load();
         latest.migrate();
         latest.validate();
-        assertEquals("109", latest.info().current().getVersion().getVersion());
+        assertEquals("119", latest.info().current().getVersion().getVersion());
         verifyClientFeatures(url);
         try (var connection = connect(url, username, password);
              var statement = connection.createStatement();
@@ -2165,7 +2189,7 @@ class FlywayMigrationIntegrationTest {
                 .locations("classpath:db/migration").validateOnMigrate(true).load();
         latest.migrate();
         latest.validate();
-        assertEquals("109", latest.info().current().getVersion().getVersion());
+        assertEquals("119", latest.info().current().getVersion().getVersion());
         verifyClientFeatures(url);
         try (var connection = connect(url, username, password);
              var statement = connection.createStatement()) {

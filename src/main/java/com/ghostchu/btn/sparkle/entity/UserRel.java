@@ -46,6 +46,12 @@ public class UserRel implements Serializable {
     @TableField("platform_user_email")
     private String platformUserEmail;
 
+    private String issuer;
+
+    private OffsetDateTime lastLoginAt;
+
+    private Boolean emailVerified;
+
     @TableField("bind_user_id")
     private long bindUserId;
 
