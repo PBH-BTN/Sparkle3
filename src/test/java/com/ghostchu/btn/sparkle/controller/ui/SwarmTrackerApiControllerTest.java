@@ -4,7 +4,10 @@ import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.ghostchu.btn.sparkle.entity.SwarmTracker;
 import com.ghostchu.btn.sparkle.entity.Userapp;
+import com.ghostchu.btn.sparkle.entity.Torrent;
+import com.ghostchu.btn.sparkle.mapper.TorrentMapper;
 import com.ghostchu.btn.sparkle.service.IpTagService;
+import com.ghostchu.btn.sparkle.service.TorrentDetailsService;
 import com.ghostchu.btn.sparkle.controller.ui.swarmtracker.SwarmTrackerApiController;
 import com.ghostchu.btn.sparkle.service.ISwarmTrackerService;
 import com.ghostchu.btn.sparkle.service.ITorrentService;
@@ -63,6 +66,11 @@ class SwarmTrackerApiControllerTest {
         ));
 
         var controller = new SwarmTrackerApiController();
+        var torrents = mock(TorrentMapper.class);
+        when(torrents.selectList(any())).thenReturn(List.of(new Torrent().setId(10L)
+                .setTorrentIdentifier("anonymous-id").setSize(9007199254740993L)
+                .setInfoHash("hidden").setTorrentName("hidden")));
+        ReflectionTestUtils.setField(controller, "torrentDetails", new TorrentDetailsService(torrents));
         ReflectionTestUtils.setField(controller, "ipTags", mock(IpTagService.class));
         ReflectionTestUtils.setField(controller, "swarmTrackerService", tracker);
         ReflectionTestUtils.setField(controller, "torrentService", mock(ITorrentService.class));
@@ -72,9 +80,15 @@ class SwarmTrackerApiControllerTest {
                 .perform(post("/api/swarmtracker/query").contentType(MediaType.APPLICATION_JSON)
                         .content("{\"page\":1,\"size\":100}"))
                 .andExpect(status().isOk())
+                .andExpect(jsonPath("$.records[0].torrentDetails.identifier").value("anonymous-id"))
+                .andExpect(jsonPath("$.records[0].torrentDetails.size").value("9007199254740993"))
+                .andExpect(jsonPath("$.records[0].torrentDetails.infoHash").doesNotExist())
+                .andExpect(jsonPath("$.records[0].torrentDetails.torrentName").doesNotExist())
+                .andExpect(jsonPath("$.records[1].torrentDetails").doesNotExist())
                 .andExpect(jsonPath("$.records[0].userappId").value(201))
                 .andExpect(jsonPath("$.records[0].userappSuspended").value(true))
                 .andExpect(jsonPath("$.records[1].userappId").value(202))
                 .andExpect(jsonPath("$.records[1].userappSuspended").value(false));
+        org.mockito.Mockito.verify(torrents).selectList(any());
     }
 }

@@ -1,6 +1,7 @@
 package com.ghostchu.btn.sparkle.controller.ui.swarmtracker.dto;
 
 import com.ghostchu.btn.sparkle.controller.admin.dto.IpTagModels.IpTag;
+import com.ghostchu.btn.sparkle.controller.ui.dto.TorrentDetails;
 import io.swagger.v3.oas.annotations.media.Schema;
 import java.io.Serializable;
 import java.time.OffsetDateTime;
@@ -26,6 +27,8 @@ public class SwarmTrackerDto implements Serializable {
     private Boolean userappSuspended;
     @Schema(description = "Torrent Id. A decimal string when stringifyLongs is enabled.", oneOf = {Long.class, String.class})
     private Object torrentId;
+    @Schema(description = "Anonymous torrent metadata for display.", nullable = true)
+    private TorrentDetails torrentDetails;
     @Schema(description = "Peer Ip.")
     private String peerIp;
 

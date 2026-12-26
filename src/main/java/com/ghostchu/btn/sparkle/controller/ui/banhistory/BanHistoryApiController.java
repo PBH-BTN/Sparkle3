@@ -1,6 +1,7 @@
 package com.ghostchu.btn.sparkle.controller.ui.banhistory;
 
 import com.ghostchu.btn.sparkle.service.IpTagService;
+import com.ghostchu.btn.sparkle.service.TorrentDetailsService;
 import com.ghostchu.btn.sparkle.service.audit.AuditWrite;
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.baomidou.mybatisplus.core.metadata.IPage;
@@ -42,6 +43,8 @@ public class BanHistoryApiController {
 
     @Autowired
     private IpTagService ipTags;
+    @Autowired
+    private TorrentDetailsService torrentDetails;
 
     @Autowired
     private IBanHistoryService banHistoryService;
@@ -90,6 +93,7 @@ public class BanHistoryApiController {
                 ))
                 .toList();
         if (!records.isEmpty()) {
+            torrentDetails.populate(records, BanHistoryResponseDto::getTorrentId, BanHistoryResponseDto::setTorrentDetails);
             var tags = ipTags.lookup(records.stream().map(BanHistoryResponseDto::getPeerIp).toList());
             records.forEach(record -> record.setIpTags(tags.getOrDefault(record.getPeerIp(), List.of())));
             if (userappService != null) {

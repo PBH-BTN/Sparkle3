@@ -13,19 +13,11 @@ import java.time.ZoneOffset;
 import java.util.Set;
 
 @Service
+@RequiredArgsConstructor
 public class SubmissionService {
     private final SubmissionMapper mapper;
     private final PeerGeoIpHydrationService geoIpHydrationService;
-
-    public SubmissionService(SubmissionMapper mapper) {
-        this(mapper, null);
-    }
-
-    @org.springframework.beans.factory.annotation.Autowired
-    public SubmissionService(SubmissionMapper mapper, PeerGeoIpHydrationService geoIpHydrationService) {
-        this.mapper = mapper;
-        this.geoIpHydrationService = geoIpHydrationService;
-    }
+    private final TorrentDetailsService torrentDetails;
 
     public IPage<SubmissionRecord> query(long owner, String type, int days, int page, int size) {
         if (!Set.of("bans", "clients", "swarm").contains(type)
@@ -38,7 +30,8 @@ public class SubmissionService {
         }
         OffsetDateTime end = OffsetDateTime.now(ZoneOffset.UTC);
         IPage<SubmissionRecord> result = mapper.query(new Page<>(page, size), owner, applicationIds, type, end.minusDays(days), end);
-        if (geoIpHydrationService != null && result != null && result.getRecords() != null) {
+        if (result != null && result.getRecords() != null) {
+            torrentDetails.populate(result.getRecords(), SubmissionRecord::getTorrentId, SubmissionRecord::setTorrentDetails);
             for (SubmissionRecord record : result.getRecords()) {
                 if (record.getPeerGeoip() == null && record.getStoredPeerGeoip() != null) {
                     record.setPeerGeoip(geoIpHydrationService.hydrate(record.getStoredPeerGeoip(), record.getPeerIp()));

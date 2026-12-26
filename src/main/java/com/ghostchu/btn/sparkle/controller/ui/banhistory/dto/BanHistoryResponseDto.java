@@ -3,6 +3,7 @@ package com.ghostchu.btn.sparkle.controller.ui.banhistory.dto;
 import com.ghostchu.btn.sparkle.controller.admin.dto.IpTagModels.IpTag;
 import com.ghostchu.btn.sparkle.entity.BanHistory;
 import com.ghostchu.btn.sparkle.util.ipdb.IPGeoData;
+import com.ghostchu.btn.sparkle.controller.ui.dto.TorrentDetails;
 import io.swagger.v3.oas.annotations.media.Schema;
 import lombok.AllArgsConstructor;
 import lombok.Data;
@@ -29,6 +30,8 @@ public class BanHistoryResponseDto {
     private Boolean userappSuspended;
     @Schema(description = "Sparkle torrent ID. A decimal string when stringifyLongs is enabled.", oneOf = {Long.class, String.class})
     private Object torrentId;
+    @Schema(description = "Anonymous torrent metadata for display.", nullable = true)
+    private TorrentDetails torrentDetails;
     @Schema(description = "IPv4 or IPv6 address of the banned peer.",
             implementation = String.class, nullable = true, example = "192.0.2.42")
     private String peerIp;

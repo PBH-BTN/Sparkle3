@@ -66,7 +66,7 @@ public class IpQueryLookupService {
                 List.copyOf(commentScopes),
                 geoStart,
                 geoEnd,
-                queryIpService.queryIp(scope.canonicalCidr(), app),
+                queryIpService.queryForDisplay(scope.canonicalCidr(), app),
                 access,
                 OffsetDateTime.now()
         );

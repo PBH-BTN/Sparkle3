@@ -117,7 +117,7 @@ public class PingQueryIpController extends BasePingController {
         if (configService.booleanValue("queryIp", "powCaptcha") && !validatePowCaptcha()) {
             throw new PowCaptchaFailureException();
         }
-        return ResponseEntity.ok(safeQuery(ip, verifyUserApplicationForRead(true)));
+        return ResponseEntity.ok(safeQuery(ip, verifyUserApplicationForRead(true), false));
     }
 
     @Operation(
@@ -185,12 +185,12 @@ public class PingQueryIpController extends BasePingController {
             @RequestParam String ip
     )
             throws AccessDeniedException, UserApplicationNotFoundException {
-        return ResponseEntity.ok(safeQuery(ip, verifyUserApplicationForRead(true)));
+        return ResponseEntity.ok(safeQuery(ip, verifyUserApplicationForRead(true), true));
     }
 
-    private QueryIpServiceImpl.IpQueryResult safeQuery(String ip, Userapp app) {
+    private QueryIpServiceImpl.IpQueryResult safeQuery(String ip, Userapp app, boolean widget) {
         try {
-            return queryIpService.queryIp(ip, app);
+            return widget ? queryIpService.queryForDisplay(ip, app) : queryIpService.queryIp(ip, app);
         } catch (IllegalArgumentException exception) {
             throw new ResponseStatusException(
                     HttpStatus.BAD_REQUEST,

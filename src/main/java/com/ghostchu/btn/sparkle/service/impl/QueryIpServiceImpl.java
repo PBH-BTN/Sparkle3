@@ -40,6 +40,16 @@ public class QueryIpServiceImpl {
     @Autowired
     private BtnRuntimeConfigService btnConfigService;
 
+    @Autowired
+    private TorrentDetailsService torrentDetails;
+
+    public @NotNull IpQueryResult queryForDisplay(String peerIp, Userapp app) {
+        var result = queryIp(peerIp, app);
+        torrentDetails.populate(result.getBans().getRecords(), BanHistoryDto::getTorrent, BanHistoryDto::setTorrentDetails);
+        torrentDetails.populate(result.getSwarms().getRecords(), SwarmTrackerDto::getTorrent, SwarmTrackerDto::setTorrentDetails);
+        return result;
+    }
+
     public @NotNull IpQueryResult queryIp(@NotNull String peerIp, Userapp app) {
         boolean includePrivate = app == null ? visibility.currentViewer() : visibility.applicationViewer(app);
         IpScope scope;

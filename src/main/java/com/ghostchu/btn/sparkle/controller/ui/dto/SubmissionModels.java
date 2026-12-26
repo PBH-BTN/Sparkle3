@@ -46,6 +46,8 @@ public final class SubmissionModels {
         private String clientVersion;
         @Schema(description = "Sparkle torrent identifier as a decimal string, when available.", nullable = true)
         private String torrentId;
+        @Schema(description = "Anonymous torrent metadata for display.", nullable = true)
+        private TorrentDetails torrentDetails;
         @Schema(description = "Bytes reported uploaded, as a decimal string.", nullable = true)
         private String uploaded;
         @Schema(description = "Bytes reported downloaded, as a decimal string.", nullable = true)

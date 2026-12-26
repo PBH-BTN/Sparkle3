@@ -1,6 +1,7 @@
 package com.ghostchu.btn.sparkle.controller.ui.swarmtracker;
 
 import com.ghostchu.btn.sparkle.service.IpTagService;
+import com.ghostchu.btn.sparkle.service.TorrentDetailsService;
 import com.ghostchu.btn.sparkle.service.audit.AuditWrite;
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.baomidou.mybatisplus.core.metadata.IPage;
@@ -45,6 +46,8 @@ public class SwarmTrackerApiController {
 
     @Autowired
     private IpTagService ipTags;
+    @Autowired
+    private TorrentDetailsService torrentDetails;
 
     @Autowired
     private ISwarmTrackerService swarmTrackerService;
@@ -117,6 +120,7 @@ public class SwarmTrackerApiController {
                 ))
                 .toList();
         if (!records.isEmpty()) {
+            torrentDetails.populate(records, SwarmTrackerDto::getTorrentId, SwarmTrackerDto::setTorrentDetails);
             var tags = ipTags.lookup(records.stream().map(SwarmTrackerDto::getPeerIp).toList());
             records.forEach(record -> record.setIpTags(tags.getOrDefault(record.getPeerIp(), List.of())));
             if (userappService != null) {

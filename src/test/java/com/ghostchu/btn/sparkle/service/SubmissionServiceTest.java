@@ -18,7 +18,7 @@ class SubmissionServiceTest {
             for (int days : new int[]{1, 3, 7}) {
                 SubmissionMapper mapper = mock(SubmissionMapper.class);
                 when(mapper.findApplicationIds(42L)).thenReturn(List.of(10L, 20L));
-                new SubmissionService(mapper).query(42L, type, days, 2, 50);
+                new SubmissionService(mapper, mock(PeerGeoIpHydrationService.class), mock(TorrentDetailsService.class)).query(42L, type, days, 2, 50);
                 ArgumentCaptor<OffsetDateTime> start = ArgumentCaptor.forClass(OffsetDateTime.class);
                 ArgumentCaptor<OffsetDateTime> end = ArgumentCaptor.forClass(OffsetDateTime.class);
                 ArgumentCaptor<IPage> page = ArgumentCaptor.forClass(IPage.class);
@@ -34,7 +34,7 @@ class SubmissionServiceTest {
     void skipsRecordQueriesWhenUserHasNoApplications() {
         SubmissionMapper mapper = mock(SubmissionMapper.class);
         when(mapper.findApplicationIds(42L)).thenReturn(List.of());
-        var result = new SubmissionService(mapper).query(42L, "bans", 3, 2, 50);
+        var result = new SubmissionService(mapper, mock(PeerGeoIpHydrationService.class), mock(TorrentDetailsService.class)).query(42L, "bans", 3, 2, 50);
         assertEquals(0, result.getTotal());
         assertTrue(result.getRecords().isEmpty());
         assertEquals(2, result.getCurrent());
@@ -46,7 +46,7 @@ class SubmissionServiceTest {
     @Test
     void rejectsUnsupportedRangesTypesAndPaginationBeforeQuery() {
         SubmissionMapper mapper = mock(SubmissionMapper.class);
-        SubmissionService service = new SubmissionService(mapper);
+        SubmissionService service = new SubmissionService(mapper, mock(PeerGeoIpHydrationService.class), mock(TorrentDetailsService.class));
         assertThrows(ResponseStatusException.class, () -> service.query(1, "other", 3, 1, 20));
         assertThrows(ResponseStatusException.class, () -> service.query(1, "bans", 30, 1, 20));
         assertThrows(ResponseStatusException.class, () -> service.query(1, "bans", 3, 0, 20));

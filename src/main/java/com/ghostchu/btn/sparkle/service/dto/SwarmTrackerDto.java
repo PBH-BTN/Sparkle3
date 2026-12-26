@@ -2,6 +2,7 @@ package com.ghostchu.btn.sparkle.service.dto;
 
 import com.fasterxml.jackson.annotation.JsonProperty;
 import com.ghostchu.btn.sparkle.entity.SwarmTracker;
+import com.ghostchu.btn.sparkle.controller.ui.dto.TorrentDetails;
 import io.swagger.v3.oas.annotations.media.Schema;
 import lombok.AllArgsConstructor;
 import lombok.Data;
@@ -19,6 +20,10 @@ public class SwarmTrackerDto {
     @JsonProperty("torrent")
     @Schema(description = "Sparkle torrent identifier as a decimal string.")
     private String torrent;
+    @JsonProperty("torrent_details")
+    @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
+    @Schema(description = "Anonymous torrent metadata for display.", nullable = true)
+    private TorrentDetails torrentDetails;
     @JsonProperty("peer_ip")
     @Schema(description = "IPv4 or IPv6 address of the observed peer.",
             implementation = String.class, nullable = true, example = "192.0.2.42")
