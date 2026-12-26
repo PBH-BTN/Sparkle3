@@ -567,7 +567,9 @@ export default {
     loginAgain: 'Sign in again',
     backHome: 'Back to home',
   },
-  social: { name: 'Button name', icon: 'Icon URL (HTTPS)', bg: 'Background', fg: 'Text color', up: 'Move up', down: 'Move down', saved: 'Login buttons saved', empty: 'No sign-in options available', login: 'Continue with {name}' },
+  social: {
+    bind: 'Link', bound: 'Linked', activate: 'Link and enable', confirm: 'Allow this identity to sign in to your account?', publish: 'Link this identity to your administrator account and enable this sign-in option for everyone?', relogin: 'Unable to link this account. Sign in again and retry within five minutes.',
+    name: 'Button name', icon: 'Icon URL (HTTPS)', bg: 'Background', fg: 'Text color', up: 'Move up', down: 'Move down', saved: 'Login buttons saved', empty: 'No sign-in options available', login: 'Continue with {name}' },
   auth: {
     badge: 'BTN threat intelligence network',
     title: 'Welcome to Sparkle',

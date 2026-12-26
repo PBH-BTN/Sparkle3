@@ -322,3 +322,7 @@ export const ipTagApi = {
       body: JSON.stringify(data),
     }, { notifyOnError: false }),
 }
+
+export const getLoginBindings = () => request<import('./types').LoginBinding[]>('/api/ui/login-bindings')
+export const beginLoginBinding = (key: string) =>
+  request<void>('/api/ui/login-bindings/' + encodeURIComponent(key), { method: 'POST' }, { notifyOnError: false })

@@ -10,8 +10,8 @@ import {
   IconSafe,
 } from '@arco-design/web-vue/es/icon'
 import PageHeader from '@/components/PageHeader.vue'
-import { uiApi } from '@/api'
-import type { AccountDeletionStatus } from '@/api/types'
+import { uiApi, getLoginBindings, beginLoginBinding } from '@/api'
+import type { AccountDeletionStatus, LoginBinding } from '@/api/types'
 import { useSessionStore } from '@/stores/session'
 import { errorMessage, useFormatters } from '@/utils/format'
 
@@ -23,6 +23,23 @@ const loading = ref(true)
 const modalVisible = ref(false)
 const confirmed = ref(false)
 const redirecting = ref(false)
+
+const bindings = ref<LoginBinding[]>([])
+onMounted(async () => {
+  bindings.value = await getLoginBindings()
+})
+
+async function bind(key: string) {
+  if (redirecting.value) return
+  redirecting.value = true
+  try {
+    await beginLoginBinding(key)
+    window.location.assign('/oauth2/authorization/' + encodeURIComponent(key))
+  } catch {
+    Message.error(t('social.relogin'))
+    redirecting.value = false
+  }
+}
 
 const pending = computed(() => status.value?.state === 'PENDING')
 const completed = computed(() => status.value?.state === 'COMPLETED')
@@ -62,6 +79,17 @@ onMounted(async () => {
       :description="t('accountSettings.description')"
     />
 
+    <a-card v-if="bindings.length" class="surface-card" :title="t('admin.organization.pages.social-login')">
+      <a-space direction="vertical" fill>
+        <a-space v-for="item in bindings" :key="item.key" wrap>
+          <strong>{{ item.name }}</strong>
+          <a-tag v-if="item.bound" color="green">{{ t('social.bound') }}</a-tag>
+          <a-popconfirm v-else :content="t(item.enabled ? 'social.confirm' : 'social.publish')" @ok="bind(item.key)">
+            <a-button :disabled="redirecting">{{ t(item.enabled ? 'social.bind' : 'social.activate') }}</a-button>
+          </a-popconfirm>
+        </a-space>
+      </a-space>
+    </a-card>
     <a-spin :loading="loading">
       <a-card class="surface-card account-card">
         <template #title>

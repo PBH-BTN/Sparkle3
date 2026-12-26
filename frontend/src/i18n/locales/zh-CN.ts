@@ -556,7 +556,9 @@ export default {
     loginAgain: '重新登录',
     backHome: '返回首页',
   },
-  social: { name: '按钮名称', icon: '图标网址（HTTPS）', bg: '背景色', fg: '文字颜色', up: '上移', down: '下移', saved: '已保存登录按钮', empty: '暂无可用登录方式', login: '使用 {name} 登录' },
+  social: {
+    bind: '绑定', bound: '已绑定', activate: '绑定并启用', confirm: '授权后，可使用该账号登录当前账户。确认继续？', publish: '授权后将绑定当前管理员账户，并向所有用户开放此登录方式。确认继续？', relogin: '无法开始绑定，请重新登录后在五分钟内重试。',
+    name: '按钮名称', icon: '图标网址（HTTPS）', bg: '背景色', fg: '文字颜色', up: '上移', down: '下移', saved: '已保存登录按钮', empty: '暂无可用登录方式', login: '使用 {name} 登录' },
   auth: {
     badge: 'BTN 威胁情报网络',
     title: '欢迎使用 Sparkle',
