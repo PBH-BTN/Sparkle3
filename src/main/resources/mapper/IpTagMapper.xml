@@ -17,6 +17,24 @@
         ORDER BY q.address, t.name, t.color
     </select>
 
+    <select id="lookupOverlapping" resultType="com.ghostchu.btn.sparkle.mapper.IpTagMapper$OverlapMatch">
+        SELECT q.address, t.name, t.color, COALESCE(NULLIF(t.icon, ''), c.icon) AS icon,
+               BOOL_AND(NOT (m.subnet &gt;&gt;= q.address::inet)) AS partial
+        FROM unnest(string_to_array(#{addresses}, ',')) AS q(address)
+        CROSS JOIN LATERAL (
+            SELECT tag_id, subnet FROM ip_tag_members
+            WHERE subnet &amp;&amp; q.address::inet AND (expires_at IS NULL OR expires_at &gt; clock_timestamp())
+            UNION ALL
+            SELECT s.tag_id, m.subnet FROM ip_tag_subscription_members m
+            JOIN ip_tag_subscriptions s ON s.id = m.subscription_id
+            WHERE m.subnet &amp;&amp; q.address::inet
+        ) m
+        JOIN ip_tags t ON t.id = m.tag_id AND t.approved = true
+        LEFT JOIN ip_tag_categories c ON c.id = t.category_id
+        GROUP BY q.address, t.name, t.color, COALESCE(NULLIF(t.icon, ''), c.icon)
+        ORDER BY q.address, BOOL_AND(NOT (m.subnet &gt;&gt;= q.address::inet)) ASC, t.name, t.color
+    </select>
+
     <select id="list" resultType="com.ghostchu.btn.sparkle.controller.admin.dto.IpTagModels$TagInfo">
         SELECT t.id, t.name, t.color, t.revision,
                EXISTS (SELECT 1 FROM ip_tag_subscriptions WHERE tag_id = t.id) AS subscribed,

@@ -9,9 +9,14 @@ public final class IpTagModels {
 
     public record IpTag(@Schema(description = "Public tag name") String name,
                         @Schema(description = "RGB hex color") String color,
-                        @Schema(description = "Effective icon name", nullable = true) String icon) {
+                        @Schema(description = "Effective icon name", nullable = true) String icon,
+                        @Schema(description = "Whether this tag only partially covers the queried CIDR network") boolean partial) {
         public IpTag(String name, String color) {
-            this(name, color, null);
+            this(name, color, null, false);
+        }
+
+        public IpTag(String name, String color, String icon) {
+            this(name, color, icon, false);
         }
     }
 

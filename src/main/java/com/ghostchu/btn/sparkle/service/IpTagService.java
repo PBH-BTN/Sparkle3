@@ -91,6 +91,36 @@ public class IpTagService {
         return result;
     }
 
+    /**
+     * Looks up both full-coverage tags ({@code partial = false}) and partial-coverage tags
+     * ({@code partial = true}, where tagged IPs/sub-CIDRs are strictly inside the queried CIDR).
+     * Full-coverage tags are always ordered before partial-coverage tags.
+     */
+    public Map<String, List<IpTag>> lookupOverlapping(Collection<String> addresses) {
+        var result = new LinkedHashMap<String, List<IpTag>>();
+        var distinct = addresses.stream().filter(Objects::nonNull).distinct().toList();
+        if (distinct.isEmpty()) return result;
+        for (var match : mapper.lookupOverlapping(String.join(",", distinct))) {
+            result.computeIfAbsent(match.address(), ignored -> new ArrayList<>())
+                    .add(new IpTag(match.name(), match.color(), match.icon(), match.partial()));
+        }
+        if (readOnlyIpTagRegistry != null) {
+            var readOnlyMatches = readOnlyIpTagRegistry.lookup(distinct);
+            readOnlyMatches.forEach((address, readOnlyTags) -> {
+                if (readOnlyTags == null || readOnlyTags.isEmpty()) return;
+                List<IpTag> bucket = result.computeIfAbsent(address, ignored -> new ArrayList<>());
+                for (var rt : readOnlyTags) {
+                    boolean duplicate = bucket.stream().anyMatch(existing -> Objects.equals(existing.name(), rt.name()));
+                    if (!duplicate) {
+                        bucket.add(new IpTag(rt.name(), rt.color(), rt.icon(), false));
+                    }
+                }
+            });
+        }
+        result.values().forEach(tags -> tags.sort(Comparator.comparing(IpTag::partial)));
+        return result;
+    }
+
     public List<ReadOnlyTagProviderInfo> listReadOnlyProviders() {
         if (readOnlyIpTagRegistry == null) {
             return List.of();

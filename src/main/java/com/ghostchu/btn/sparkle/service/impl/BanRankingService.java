@@ -175,7 +175,7 @@ public class BanRankingService {
         if (leaders == null) throw new ResponseStatusException(HttpStatus.GONE);
         var top = Arrays.asList(decode(leaders, Row[].class));
         var records = rows(snapshot, (page - 1L) * size, size);
-        var tags = ipTags.lookup(java.util.stream.Stream.concat(top.stream(), records.stream()).map(Row::network).toList());
+        var tags = ipTags.lookupOverlapping(java.util.stream.Stream.concat(top.stream(), records.stream()).map(Row::network).toList());
         return new Page(snapshot, cached, top, records, tags, page, size, total, Math.ceilDiv(total, size));
     }
 

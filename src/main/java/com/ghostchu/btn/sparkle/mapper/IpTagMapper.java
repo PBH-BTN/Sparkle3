@@ -17,6 +17,8 @@ public interface IpTagMapper {
         }
     }
 
+    record OverlapMatch(String address, String name, String color, String icon, boolean partial) {}
+
     record Source(long id, long tagId, String tagName, String url) {}
 
     @Select("SELECT EXISTS (SELECT 1 FROM ip_tag_subscriptions WHERE tag_id = #{id})")
@@ -74,6 +76,8 @@ public interface IpTagMapper {
     int importMembers(@Param("id") long id, @Param("addresses") String addresses);
 
     List<Match> lookup(@Param("addresses") String addresses);
+
+    List<OverlapMatch> lookupOverlapping(@Param("addresses") String addresses);
 
     default List<TagInfo> list(long offset) {
         return list(offset, null);
