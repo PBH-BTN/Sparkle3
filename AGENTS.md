@@ -88,6 +88,7 @@ pnpm --dir frontend dev
 
 - Gradle `processResources` 依赖前端构建，因此 `test`、`build` 等常见任务可能触发 pnpm
   `install --frozen-lockfile` 和 Vite 构建。
+- `.github/workflows/jvm-ci.yml` 在推送和手动触发时运行 Gradle CI，仅在 `master` 分支通过 CI 后构建并推送 Docker 镜像。
 - Vite 开发服务器默认监听 `5173`，把 `/api`、OAuth、头像和 `/ping` 请求代理到
   `http://localhost:7799`。
 - `Dockerfile` 不会构建源码，只复制 `build/libs/sparkle-0.0.1-SNAPSHOT.jar`。部署镜像前先完成
