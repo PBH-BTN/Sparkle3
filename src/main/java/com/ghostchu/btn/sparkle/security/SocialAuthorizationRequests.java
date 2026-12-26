@@ -36,6 +36,8 @@ final class SocialAuthorizationRequests implements AuthorizationRequestRepositor
         }
         var session = request.getSession();
         var link = session.getAttribute(SocialBindingController.INTENT);
+        Object proof = session.getAttribute(OAuthOriginFilter.PROOF);
+        session.removeAttribute(OAuthOriginFilter.PROOF);
         var deletion = session.getAttribute(REAUTH_SESSION_ATTRIBUTE);
         session.removeAttribute(SocialBindingController.INTENT);
         session.removeAttribute(REAUTH_SESSION_ATTRIBUTE);
@@ -43,6 +45,7 @@ final class SocialAuthorizationRequests implements AuthorizationRequestRepositor
         redis.opsForValue().set(PREFIX + once, "1", Duration.ofMinutes(10));
         var bound = OAuth2AuthorizationRequest.from(auth).attributes(attrs -> {
             attrs.put(PREFIX,once);
+            if (proof != null) attrs.put(OAuthOriginFilter.PROOF, proof);
             if (link != null) attrs.put(SocialBindingController.INTENT,link);
             if (deletion != null) attrs.put(REAUTH_SESSION_ATTRIBUTE,deletion);
         }).build();
@@ -59,7 +62,13 @@ final class SocialAuthorizationRequests implements AuthorizationRequestRepositor
         if (session.getAttribute(SocialBindingController.INTENT) != null
                 || session.getAttribute(REAUTH_SESSION_ATTRIBUTE) != null) return null;
         if (request.getParameter("error") == null) {
-            request.setAttribute(SocialBindingController.INTENT, auth.getAttribute(SocialBindingController.INTENT));
+            Object pending = auth.getAttribute(SocialBindingController.INTENT);
+            if (auth.getAttribute(OAuthOriginFilter.PROOF) instanceof OAuthOriginFilter.Proof proof) {
+                if (!proof.intent().equals(pending)) return null;
+                request.setAttribute("sparkle.social.previous", proof.intent().userId());
+                request.setAttribute(OAuthOriginFilter.FLOW, proof);
+            }
+            request.setAttribute(SocialBindingController.INTENT, pending);
             request.setAttribute(REAUTH_SESSION_ATTRIBUTE, auth.getAttribute(REAUTH_SESSION_ATTRIBUTE));
         }
         return auth;

@@ -14,6 +14,33 @@ import static org.mockito.Mockito.*;
 class SocialAuthorizationRequestsTest {
     @Test
     @SuppressWarnings("unchecked")
+    void relayProofFollowsAuthorizationAndSuppliesTheInitiatingOwner() {
+        RedisTemplate<String,String> redis = mock();
+        ValueOperations<String,String> ops = mock();
+        when(redis.opsForValue()).thenReturn(ops);
+        when(ops.getAndDelete(anyString())).thenReturn("1");
+        var repository = new SocialAuthorizationRequests(redis);
+        var start = new MockHttpServletRequest();
+        var response = new MockHttpServletResponse();
+        var intent = new SocialBindingController.Intent(42, "github", Long.MAX_VALUE, false);
+        var proof = new OAuthOriginFilter.Proof("https://alternate.example/", "nonce", intent);
+        start.getSession().setAttribute(SocialBindingController.INTENT, intent);
+        start.getSession().setAttribute(OAuthOriginFilter.PROOF, proof);
+        var auth = OAuth2AuthorizationRequest.authorizationCode().state("correct")
+                .clientId("github").authorizationUri("https://github.com/login/oauth/authorize").build();
+        repository.saveAuthorizationRequest(auth, start, response);
+        assertNull(start.getSession().getAttribute(OAuthOriginFilter.PROOF));
+        var callback = new MockHttpServletRequest();
+        callback.setSession(start.getSession());
+        callback.setParameter("state", "correct");
+        assertNotNull(repository.removeAuthorizationRequest(callback, response));
+        assertEquals(42L, callback.getAttribute("sparkle.social.previous"));
+        assertEquals(proof, callback.getAttribute(OAuthOriginFilter.FLOW));
+        assertEquals(intent, callback.getAttribute(SocialBindingController.INTENT));
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
     void callbackConsumesOnlyItsOwnPurposeOnce() {
         RedisTemplate<String,String> redis = mock();
         ValueOperations<String,String> ops = mock();

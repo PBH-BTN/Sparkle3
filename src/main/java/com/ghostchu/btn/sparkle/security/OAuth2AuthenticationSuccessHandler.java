@@ -85,6 +85,13 @@ public class OAuth2AuthenticationSuccessHandler implements AuthenticationSuccess
                             || !Long.valueOf(intent.userId()).equals(request.getAttribute("sparkle.social.previous"))) {
                         throw new IllegalArgumentException();
                     }
+                    if (request.getAttribute(OAuthOriginFilter.FLOW) instanceof OAuthOriginFilter.Proof proof) {
+                        var relay = (OAuthOriginFilter) request.getAttribute(OAuthOriginFilter.PROOF);
+                        String target = relay.finishBinding(proof, identity);
+                        logoutAndInvalidate(request, response, authentication);
+                        response.sendRedirect(target);
+                        return;
+                    }
                     bindUser = intent.userId();
                     verify = intent.verify();
                 }

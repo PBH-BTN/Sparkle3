@@ -34,8 +34,8 @@ public class SecurityConfig {
             org.springframework.core.env.Environment environment,
             @org.springframework.beans.factory.annotation.Qualifier("stringStringRedisTemplate") org.springframework.data.redis.core.RedisTemplate<String, String> redis,
             org.springframework.session.FindByIndexNameSessionRepository<? extends org.springframework.session.Session> sessions,
-            UserApiTokenService apiTokens) {
-        http.addFilterBefore(new OAuthOriginFilter(redis, clients, environment, sessions),
+            UserApiTokenService apiTokens, com.ghostchu.btn.sparkle.service.SocialBindingService bindings) {
+        http.addFilterBefore(new OAuthOriginFilter(redis, clients, environment, sessions, bindings),
                 org.springframework.security.oauth2.client.web.OAuth2AuthorizationRequestRedirectFilter.class);
         http.addFilterBefore(new UserApiTokenAuthenticationFilter(apiTokens), CsrfFilter.class);
         http.csrf(csrf -> csrf
