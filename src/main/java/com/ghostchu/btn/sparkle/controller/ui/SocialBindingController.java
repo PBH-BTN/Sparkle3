@@ -24,13 +24,13 @@ public class SocialBindingController {
     public static final String RECENT = "sparkle.social.recent";
     private final SocialBindingService service;
 
-    public record Intent(long userId, String key, long expiry) implements Serializable {}
+    public record Intent(long userId, String key, long expiry, boolean verify) implements Serializable {}
 
     @GetMapping
     @Operation(summary = "List additional login methods for the signed-in account")
     public List<SocialBindingService.Option> options(@AuthenticationPrincipal SparkleUserDetails principal) {
         if (principal == null) throw new ResponseStatusException(HttpStatus.UNAUTHORIZED);
-        return service.options(principal.getUserId());
+        return service.options(principal.getUserId(), false);
     }
 
     @PostMapping("/{key}")
@@ -38,14 +38,19 @@ public class SocialBindingController {
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void begin(@AuthenticationPrincipal SparkleUserDetails principal, @PathVariable String key,
                       HttpSession session) {
+        prepare(service, principal, key, session, false);
+    }
+
+    public static void prepare(SocialBindingService service, SparkleUserDetails principal, String key,
+                               HttpSession session, boolean verify) {
         long now = Instant.now().getEpochSecond();
         if (principal == null || session.getAttribute(SessionImpersonationService.ORIGINAL_USER_ID_ATTR) != null
                 || session.getAttribute(UserAccountDeletionService.REAUTH_SESSION_ATTRIBUTE) != null
                 || !(session.getAttribute(RECENT) instanceof Intent recent)
                 || recent.userId() != principal.getUserId() || recent.expiry() < now
-                || service.options(principal.getUserId()).stream().noneMatch(o -> o.key().equals(key) && !o.bound())) {
+                || key.equals("github") || service.options(principal.getUserId(), verify).stream().noneMatch(o -> o.key().equals(key) && !o.bound())) {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN);
         }
-        session.setAttribute(INTENT, new Intent(principal.getUserId(), key, now + 300));
+        session.setAttribute(INTENT, new Intent(principal.getUserId(), key, now + 300, verify));
     }
 }

@@ -28,7 +28,7 @@ final class UserApiTokenAuthenticationFilter extends OncePerRequestFilter {
             PATHS.matcher("/announce"), PATHS.matcher("/tracker/announce"));
     private static final RequestMatcher INTEGRATIONS = PATHS.matcher("/api/integrations/**");
     private static final RequestMatcher SESSION_OPERATIONS = new OrRequestMatcher(
-            PATHS.matcher("/api/ui/login-bindings/**"),
+            PATHS.matcher("/api/ui/login-bindings/**"), PATHS.matcher("/api/admin/social-login/**"),
             PATHS.matcher("/api/ui/registration"), PATHS.matcher("/api/ui/logout"),
             PATHS.matcher("/api/admin/impersonation/**"), PATHS.matcher("/api/ui/impersonation/**"));
 

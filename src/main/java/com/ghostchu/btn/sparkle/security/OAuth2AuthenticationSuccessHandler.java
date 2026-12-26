@@ -66,6 +66,7 @@ public class OAuth2AuthenticationSuccessHandler implements AuthenticationSuccess
             session.removeAttribute(SocialBindingController.INTENT);
             if (!"github".equals(key)) {
                 Long bindUser = null;
+                boolean verify = false;
                 if (accountDeletionService.reauthenticationIntent(session) != null
                         || !request.getRequestURI().equals("/login/oauth2/code/" + key)) {
                     throw new IllegalArgumentException();
@@ -76,13 +77,14 @@ public class OAuth2AuthenticationSuccessHandler implements AuthenticationSuccess
                         throw new IllegalArgumentException();
                     }
                     bindUser = intent.userId();
+                    verify = intent.verify();
                 }
-                User user = bindings.authenticate(key, oAuth2User, bindUser);
+                User user = bindings.authenticate(key, oAuth2User, bindUser, verify);
                 session.removeAttribute(PendingGithubRegistration.SESSION_ATTRIBUTE);
                 var principal = new SparkleUserDetails(user, null);
                 saveAuthentication(request, UsernamePasswordAuthenticationToken.authenticated(
                         principal, null, principal.getAuthorities()));
-                response.sendRedirect(bindUser == null ? "/" : "/user/settings/account");
+                response.sendRedirect(verify ? "/admin/social-login" : bindUser == null ? "/" : "/user/settings/login-methods");
                 return;
             }
             bindings.requireEnabled("github");
@@ -245,7 +247,7 @@ public class OAuth2AuthenticationSuccessHandler implements AuthenticationSuccess
     ) {
         if (authentication.getPrincipal() instanceof SparkleUserDetails principal) {
             request.getSession().setAttribute(SocialBindingController.RECENT, new SocialBindingController.Intent(
-                    principal.getUserId(), "", Instant.now().getEpochSecond() + 300));
+                    principal.getUserId(), "", Instant.now().getEpochSecond() + 300, false));
         }
         SecurityContext context = SecurityContextHolder.createEmptyContext();
         context.setAuthentication(authentication);

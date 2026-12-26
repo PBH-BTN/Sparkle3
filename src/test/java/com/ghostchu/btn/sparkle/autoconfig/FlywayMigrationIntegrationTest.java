@@ -181,11 +181,17 @@ class FlywayMigrationIntegrationTest {
         when(principal.getAttributes()).thenReturn(java.util.Map.of("id", "123"));
         jdbc.update("INSERT INTO user_rel(platform, platform_user_id, bind_user_id) VALUES ('github','123',51)");
         assertThrows(org.springframework.web.server.ResponseStatusException.class,
-                () -> service.authenticate("backup", principal, null));
-        assertEquals(42L, service.authenticate("backup", principal, 42L).getId());
-        assertEquals(42L, service.authenticate("backup", principal, null).getId());
+                () -> service.authenticate("backup", principal, null, false));
         assertThrows(org.springframework.web.server.ResponseStatusException.class,
-                () -> service.authenticate("backup", principal, 42L));
+                () -> service.authenticate("backup", principal, 42L, false));
+        service.authenticate("backup", principal, 42L, true);
+        assertEquals(0, jdbc.queryForObject("SELECT count(*) FROM user_rel WHERE platform = 'backup'", Integer.class));
+        assertThrows(org.springframework.web.server.ResponseStatusException.class, () -> service.requireEnabled("backup"));
+        service.toggle(42L, "backup", true);
+        assertEquals(42L, service.authenticate("backup", principal, 42L, false).getId());
+        assertEquals(42L, service.authenticate("backup", principal, null, false).getId());
+        assertThrows(org.springframework.web.server.ResponseStatusException.class,
+                () -> service.authenticate("backup", principal, 42L, false));
         assertThrows(org.springframework.web.server.ResponseStatusException.class,
                 () -> service.toggle(42L, "backup", false));
         service.toggle(42L, "github", false);
@@ -197,7 +203,7 @@ class FlywayMigrationIntegrationTest {
         jdbc.update("UPDATE social_login_policy SET protected_provider = (SELECT id FROM social_login_provider WHERE instance_key = 'github')");
         jdbc.update("UPDATE social_login_provider SET enabled = false WHERE instance_key = 'backup'");
         assertThrows(org.springframework.web.server.ResponseStatusException.class,
-                () -> service.authenticate("backup", principal, null));
+                () -> service.authenticate("backup", principal, null, false));
     }
 
     private void verifyClientFeatures(String url) throws Exception {

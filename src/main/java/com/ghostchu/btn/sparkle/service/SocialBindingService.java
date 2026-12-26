@@ -30,13 +30,14 @@ public class SocialBindingService {
     private final UserMapper users;
     private final UserAccountDeletionService deletion;
 
-    public record State(String key, String name, boolean enabled) {}
+    public record State(String key, String name, boolean enabled, String brand) {}
 
     public List<State> states() {
         return jdbc.query("""
                 SELECT instance_key, display_name, usable FROM social_login_provider
                 WHERE archived_at IS NULL AND active_version IS NOT NULL ORDER BY sort_order, instance_key
-                """, (rs, row) -> new State(rs.getString(1), rs.getString(2), rs.getBoolean(3)));
+                """, (rs, row) -> new State(rs.getString(1), rs.getString(2), rs.getBoolean(3),
+                SocialLoginService.brand(clients, rs.getString(1))));
     }
 
     public void requireEnabled(String key) {
@@ -71,9 +72,9 @@ public class SocialBindingService {
         log.info("Administrator {} set login instance {} enabled={}", uid, key, enabled);
     }
 
-    public record Option(String key, String name, boolean bound, boolean enabled) {}
+    public record Option(String key, String name, boolean bound, boolean enabled, String brand) {}
 
-    public List<Option> options(long uid) {
+    public List<Option> options(long uid, boolean unpublished) {
         var result = new ArrayList<Option>();
         if (!(clients instanceof Iterable<?> registrations)) return result;
         var user = users.selectById(uid);
@@ -81,24 +82,28 @@ public class SocialBindingService {
         for (Object value : registrations) {
             if (!(value instanceof ClientRegistration client)) continue;
             String key = client.getRegistrationId();
-            if (!key.matches("[a-z][a-z0-9_-]{0,63}") || key.equals("github")) continue;
+            if (!key.matches("[a-z][a-z0-9_-]{0,63}")) continue;
             var active = jdbc.queryForList("""
                     SELECT display_name FROM social_login_provider
                     WHERE instance_key = ? AND usable AND allow_binding
                     """, String.class, key);
-            if (active.isEmpty() && !AdminPolicy.isAdmin(user)) continue;
+            if (unpublished != active.isEmpty()) continue;
+            if (unpublished && (!AdminPolicy.isAdmin(user) || key.equals("github")
+                    || Boolean.TRUE.equals(jdbc.queryForObject(
+                    "SELECT EXISTS(SELECT 1 FROM social_login_provider WHERE instance_key = ?)", Boolean.class, key)))) continue;
             boolean bound = Boolean.TRUE.equals(jdbc.queryForObject("""
                     SELECT EXISTS (SELECT 1 FROM user_rel WHERE bind_user_id = ? AND platform = ?
                                    AND platform_user_id <> '0')
                     """, Boolean.class, uid, key));
             result.add(new Option(key, active.isEmpty() ? client.getClientName() : active.getFirst(),
-                    bound, !active.isEmpty()));
+                    bound, !active.isEmpty(), SocialLoginService.brand(clients, key)));
         }
         return result;
     }
 
     @Transactional
-    public User authenticate(String key, OAuth2User principal, Long bindUser) {
+    public User authenticate(String key, OAuth2User principal, Long bindUser, boolean verify) {
+        if (verify && bindUser == null) throw new ResponseStatusException(HttpStatus.FORBIDDEN);
         var client = Objects.requireNonNull(clients.findByRegistrationId(key));
         var details = client.getProviderDetails();
         boolean oidc = client.getScopes().contains("openid");
@@ -110,7 +115,8 @@ public class SocialBindingService {
         if (bindUser != null) {
             jdbc.queryForObject("SELECT singleton FROM social_login_policy FOR UPDATE", Boolean.class);
             User owner = active(bindUser);
-            if (AdminPolicy.isAdmin(owner)) {
+            if (verify) {
+                if (!AdminPolicy.isAdmin(owner)) throw new ResponseStatusException(HttpStatus.FORBIDDEN);
                 jdbc.update("""
                         INSERT INTO social_login_provider(instance_key, provider_type, display_name, callback_path)
                         VALUES (?, ?, ?, ?) ON CONFLICT (instance_key) DO NOTHING
@@ -123,9 +129,11 @@ public class SocialBindingService {
                         ON CONFLICT DO NOTHING
                         """, client.getClientId(), details.getAuthorizationUri(), field, key);
                 jdbc.update("""
-                        UPDATE social_login_provider SET active_version = 1, enabled = true
+                        UPDATE social_login_provider SET active_version = 1, enabled = false
                         WHERE instance_key = ? AND active_version IS NULL AND archived_at IS NULL
                         """, key);
+                log.info("Administrator {} verified login instance {}", bindUser, key);
+                return owner;
             }
         }
         boolean allowed = Boolean.TRUE.equals(jdbc.queryForObject("""

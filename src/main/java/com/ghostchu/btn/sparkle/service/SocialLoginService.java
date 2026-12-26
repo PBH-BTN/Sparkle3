@@ -7,6 +7,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
+import org.springframework.security.oauth2.client.registration.ClientRegistrationRepository;
 import java.net.URI;
 import java.util.HashSet;
 import java.util.List;
@@ -15,8 +16,35 @@ import java.util.List;
 @RequiredArgsConstructor
 public class SocialLoginService {
     private final JdbcTemplate jdbc;
+    private final ClientRegistrationRepository clients;
 
-    public record Button(String key, String name, String iconUrl, String backgroundColor, String textColor) {
+    static String brand(ClientRegistrationRepository clients, String key) {
+        var client = clients.findByRegistrationId(key);
+        if (client == null) return null;
+        return brandForEndpoint(client.getProviderDetails().getAuthorizationUri());
+    }
+
+    static String brandForEndpoint(String endpoint) {
+        if (endpoint == null) return null;
+        String host = URI.create(endpoint).getHost();
+        if (host == null) return null;
+        return switch (host.toLowerCase(java.util.Locale.ROOT)) {
+            case "github.com" -> "github";
+            case "accounts.google.com" -> "google";
+            case "login.microsoftonline.com", "login.live.com", "login.partner.microsoftonline.cn" -> "microsoft";
+            case "oauth.telegram.org", "oauth.telegram.org." -> "telegram";
+            case "www.facebook.com", "facebook.com" -> "facebook";
+            case "discord.com", "discordapp.com" -> "discord";
+            case "x.com", "twitter.com" -> "x";
+            case "connect.qq.com", "graph.qq.com" -> "qq";
+            case "open.weixin.qq.com" -> "wechat";
+            case "steamcommunity.com" -> "steam";
+            case "afdian.com", "afdian.net", "ifdian.net" -> "afdian";
+            default -> null;
+        };
+    }
+
+    public record Button(String key, String name, String iconUrl, String backgroundColor, String textColor, String brand) {
         public boolean valid() {
             if (key == null || name == null || name.isBlank() || name.length() > 100
                     || !color(backgroundColor) || !color(textColor)) return false;
@@ -40,7 +68,7 @@ public class SocialLoginService {
                 SELECT instance_key, display_name, icon_url, background_color, text_color
                 FROM social_login_provider WHERE usable ORDER BY sort_order, instance_key
                 """, (rs, row) -> new Button(rs.getString(1), rs.getString(2), rs.getString(3),
-                rs.getString(4), rs.getString(5)));
+                rs.getString(4), rs.getString(5), brand(clients, rs.getString(1))));
     }
 
     @Transactional
