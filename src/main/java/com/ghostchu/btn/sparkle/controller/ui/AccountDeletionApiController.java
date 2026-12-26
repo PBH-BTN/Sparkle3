@@ -66,7 +66,7 @@ public class AccountDeletionApiController {
                 UserAccountDeletionService.REAUTH_SESSION_ATTRIBUTE,
                 intent
         );
-        return new ReauthenticationResponse("/oauth2/authorization/" + instance);
+        return new ReauthenticationResponse("/login/social/" + instance);
     }
 
     private long requireUserId(SparkleUserDetails principal) {

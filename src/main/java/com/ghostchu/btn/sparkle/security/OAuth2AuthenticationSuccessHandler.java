@@ -64,46 +64,17 @@ public class OAuth2AuthenticationSuccessHandler implements AuthenticationSuccess
             HttpSession session = request.getSession();
             request.setAttribute("sparkle.social.instance", key);
             session.removeAttribute(SocialRegistration.PENDING);
-            Object pending = session.getAttribute(SocialBindingController.INTENT);
-            session.removeAttribute(SocialBindingController.INTENT);
+            Object pending = request.getAttribute(SocialBindingController.INTENT);
+            if (request.getAttribute(UserAccountDeletionService.REAUTH_SESSION_ATTRIBUTE)
+                    instanceof UserAccountDeletionService.ReauthenticationIntent intent) {
+                if (intent.expiresAtEpochSecond() < Instant.now().getEpochSecond()) throw new IllegalArgumentException();
+                session.setAttribute(UserAccountDeletionService.REAUTH_SESSION_ATTRIBUTE, intent);
+            }
+            if (!(pending instanceof SocialBindingController.Intent testing && testing.verify())) {
+                bindings.requireEnabled(key);
+            }
             SocialIdentity identity = bindings.identify(key, oAuth2User);
-            var deletionIntent = accountDeletionService.reauthenticationIntent(session);
-            if (deletionIntent != null) {
-                session.removeAttribute(UserAccountDeletionService.REAUTH_SESSION_ATTRIBUTE);
-                if (pending != null || !key.equals(deletionIntent.instance())) throw new IllegalArgumentException();
-                User user = userService.getById(deletionIntent.userId());
-                accountDeletionService.startAfterReauthentication(user.getId(), identity);
-                accountDeletionService.revokeSessions(user.getId().toString());
-                logoutAndInvalidate(request, response, authentication);
-                response.sendRedirect("/account-deletion?state=started");
-                return;
-            }
-            Long pendingDeletionUserId = pending == null ? accountDeletionService.pendingUserId(identity) : null;
-            if (pendingDeletionUserId != null) {
-                boolean cancelled = accountDeletionService.cancelPendingDeletion(
-                        pendingDeletionUserId,
-                        "LOGIN_ATTEMPT",
-                        "检测到冷静期内的账号登录尝试"
-                );
-                logoutAndInvalidate(request, response, authentication);
-                if (cancelled) {
-                    response.sendRedirect("/account-deletion?state=cancelled&reason=login");
-                } else {
-                    boolean finalized = accountDeletionService.finalizeIfDue(
-                            pendingDeletionUserId
-                    );
-                    boolean completed = finalized
-                            || "COMPLETED".equals(accountDeletionService
-                            .status(pendingDeletionUserId)
-                            .state());
-                    response.sendRedirect(
-                            completed
-                                    ? "/account-deletion?state=completed"
-                                    : "/account-deletion?state=error"
-                    );
-                }
-                return;
-            }
+            if (deletion(request,response,authentication,identity,pending)) return;
 
             if (!"github".equals(key) || pending != null) {
                 Long bindUser = null;
@@ -119,12 +90,7 @@ public class OAuth2AuthenticationSuccessHandler implements AuthenticationSuccess
                 }
                 if (bindUser != null) request.setAttribute("sparkle.social.instance", "");
                 if (bindUser == null && bindings.needsRegistration(identity)) {
-                    session.removeAttribute(PendingGithubRegistration.SESSION_ATTRIBUTE);
-                    session.setAttribute(SocialRegistration.PENDING, new SocialRegistration.Pending(
-                            identity, java.util.UUID.randomUUID().toString(), Instant.now().getEpochSecond() + 900));
-                    SecurityContextHolder.clearContext();
-                    session.removeAttribute(HttpSessionSecurityContextRepository.SPRING_SECURITY_CONTEXT_KEY);
-                    response.sendRedirect("/register?social=1");
+                    beginRegistration(request,response,identity,1);
                     return;
                 }
                 User user = bindings.authenticate(key, oAuth2User, bindUser, verify);
@@ -218,6 +184,73 @@ public class OAuth2AuthenticationSuccessHandler implements AuthenticationSuccess
                     + URLEncoder.encode(message, StandardCharsets.UTF_8)
                     + "&retryable=true");
         }
+    }
+
+    public boolean deletion(HttpServletRequest request, HttpServletResponse response, Authentication authentication,
+                            SocialIdentity identity, Object pending) throws Exception {
+            HttpSession session = request.getSession();
+            String key = identity.instance();
+            var deletionIntent = accountDeletionService.reauthenticationIntent(session);
+            if (deletionIntent != null) {
+                session.removeAttribute(UserAccountDeletionService.REAUTH_SESSION_ATTRIBUTE);
+                if (pending != null || !key.equals(deletionIntent.instance())) throw new IllegalArgumentException();
+                User user = userService.getById(deletionIntent.userId());
+                accountDeletionService.startAfterReauthentication(user.getId(), identity);
+                accountDeletionService.revokeSessions(user.getId().toString());
+                logoutAndInvalidate(request, response, authentication);
+                response.sendRedirect("/account-deletion?state=started");
+                return true;
+            }
+            Long pendingDeletionUserId = pending == null ? accountDeletionService.pendingUserId(identity) : null;
+            if (pendingDeletionUserId != null) {
+                boolean cancelled = accountDeletionService.cancelPendingDeletion(
+                        pendingDeletionUserId,
+                        "LOGIN_ATTEMPT",
+                        "检测到冷静期内的账号登录尝试"
+                );
+                logoutAndInvalidate(request, response, authentication);
+                if (cancelled) {
+                    response.sendRedirect("/account-deletion?state=cancelled&reason=login");
+                } else {
+                    boolean finalized = accountDeletionService.finalizeIfDue(
+                            pendingDeletionUserId
+                    );
+                    boolean completed = finalized
+                            || "COMPLETED".equals(accountDeletionService
+                            .status(pendingDeletionUserId)
+                            .state());
+                    response.sendRedirect(
+                            completed
+                                    ? "/account-deletion?state=completed"
+                                    : "/account-deletion?state=error"
+                    );
+                }
+                return true;
+            }
+
+            return false;
+    }
+
+    public void beginRegistration(HttpServletRequest request, HttpServletResponse response,
+                                  SocialIdentity identity, int version) throws IOException {
+        HttpSession session = request.getSession();
+        session.removeAttribute(PendingGithubRegistration.SESSION_ATTRIBUTE);
+        session.setAttribute(SocialRegistration.PENDING, new SocialRegistration.Pending(
+                identity, version, java.util.UUID.randomUUID().toString(), Instant.now().getEpochSecond() + 900));
+        SecurityContextHolder.clearContext();
+        session.removeAttribute(HttpSessionSecurityContextRepository.SPRING_SECURITY_CONTEXT_KEY);
+        response.sendRedirect("/register?social=1");
+    }
+
+    public void signedIn(HttpServletRequest request, User user, String key) {
+        request.changeSessionId();
+        request.setAttribute("sparkle.social.instance",key);
+        var principal = new SparkleUserDetails(user,null);
+        saveAuthentication(request,UsernamePasswordAuthenticationToken.authenticated(
+                principal,null,principal.getAuthorities()));
+        blurredAvatarDiskCache.refreshOnLogin(user.getId());
+        try { pointsService.awardDailyLogin(user.getId()); }
+        catch (Exception ignored) { log.warn("Unable to award login points for user {}",user.getId()); }
     }
 
     private void logoutAndInvalidate(

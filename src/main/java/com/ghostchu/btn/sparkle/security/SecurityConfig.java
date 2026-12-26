@@ -53,7 +53,7 @@ public class SecurityConfig {
                                 .requestMatchers("/assets/**").permitAll()
                                 .requestMatchers("/favicon.ico").permitAll()
                                 .requestMatchers("/ping/**").permitAll()
-                                .requestMatchers("/login/**").permitAll()
+                                .requestMatchers("/login/**", "/auth/callback/*").permitAll()
                                 .requestMatchers("/oauth2/**").permitAll()
                                 .requestMatchers("/oauth/error").permitAll()
                                 .requestMatchers("/account-deletion", "/account-deletion/**").permitAll()
@@ -94,6 +94,7 @@ public class SecurityConfig {
                         .invalidateHttpSession(true)
                         .clearAuthentication(true))
                 .oauth2Login(oauth2 -> oauth2
+                        .authorizationEndpoint(endpoint -> endpoint.authorizationRequestRepository(new SocialAuthorizationRequests(redis)))
                         .successHandler(oAuth2AuthenticationSuccessHandler))
                 .oauth2Client(Customizer.withDefaults())
                 .sessionManagement(httpSecuritySessionManagementConfigurer ->

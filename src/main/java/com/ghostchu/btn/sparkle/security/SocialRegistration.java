@@ -36,7 +36,7 @@ public class SocialRegistration {
         this.mail = mail;
     }
 
-    public record Pending(SocialIdentity identity, String nonce, long expiry) implements Serializable {}
+    public record Pending(SocialIdentity identity, int version, String nonce, long expiry) implements Serializable {}
 
     private Pending require(HttpSession session) {
         if (!(session.getAttribute(PENDING) instanceof Pending pending)
@@ -78,8 +78,8 @@ public class SocialRegistration {
         }
         var identity = pending.identity();
         if (!Boolean.TRUE.equals(jdbc.queryForObject("""
-                SELECT usable AND allow_registration FROM social_login_provider WHERE instance_key = ? FOR SHARE
-                """, Boolean.class, identity.instance()))) throw new ResponseStatusException(HttpStatus.CONFLICT);
+                SELECT usable AND allow_registration AND active_version = ? FROM social_login_provider WHERE instance_key = ? FOR SHARE
+                """, Boolean.class, pending.version(), identity.instance()))) throw new ResponseStatusException(HttpStatus.CONFLICT);
         return users.registerIdentity(identity, nickname.strip(), "/img/anonymous-user.png", nickname.strip(), email);
     }
 }

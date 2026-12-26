@@ -1,5 +1,6 @@
 package com.ghostchu.btn.sparkle.service;
 
+import io.swagger.v3.oas.annotations.media.Schema;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -44,7 +45,13 @@ public class SocialLoginService {
         };
     }
 
-    public record Button(String key, String name, String iconUrl, String backgroundColor, String textColor, String brand) {
+    public record Button(
+            @Schema(description = "Unique sign-in instance key") String key,
+            @Schema(description = "Button label") String name,
+            @Schema(description = "Custom HTTPS icon URL") String iconUrl,
+            @Schema(description = "Button fill in hexadecimal RGB") String backgroundColor,
+            @Schema(description = "Button foreground in hexadecimal RGB") String textColor,
+            @Schema(description = "Built-in provider icon") String brand) {
         public boolean valid() {
             if (key == null || name == null || name.isBlank() || name.length() > 100
                     || !color(backgroundColor) || !color(textColor)) return false;
@@ -65,10 +72,11 @@ public class SocialLoginService {
 
     public List<Button> buttons() {
         return jdbc.query("""
-                SELECT instance_key, display_name, icon_url, background_color, text_color
+                SELECT instance_key, display_name, icon_url, background_color, text_color, provider_type
                 FROM social_login_provider WHERE usable ORDER BY sort_order, instance_key
                 """, (rs, row) -> new Button(rs.getString(1), rs.getString(2), rs.getString(3),
-                rs.getString(4), rs.getString(5), brand(clients, rs.getString(1))));
+                rs.getString(4), rs.getString(5), java.util.Objects.requireNonNullElse(brand(clients, rs.getString(1)),
+                        rs.getString(6).toLowerCase(java.util.Locale.ROOT))));
     }
 
     @Transactional

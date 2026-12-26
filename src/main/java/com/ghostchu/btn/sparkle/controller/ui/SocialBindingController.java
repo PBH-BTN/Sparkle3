@@ -1,5 +1,9 @@
 package com.ghostchu.btn.sparkle.controller.ui;
 
+import com.ghostchu.btn.sparkle.service.audit.AuditWrite;
+import com.ghostchu.btn.sparkle.controller.admin.dto.OperationAuditModels.Module;
+import com.ghostchu.btn.sparkle.controller.admin.dto.OperationAuditModels;
+import com.ghostchu.btn.sparkle.controller.admin.dto.OperationAuditModels.Target;
 import com.ghostchu.btn.sparkle.security.SparkleUserDetails;
 import com.ghostchu.btn.sparkle.service.SessionImpersonationService;
 import com.ghostchu.btn.sparkle.service.SocialBindingService;
@@ -28,14 +32,17 @@ public class SocialBindingController {
     public record Intent(long userId, String key, long expiry, boolean verify) implements Serializable {}
 
     @GetMapping
-    @Operation(summary = "List additional login methods for the signed-in account")
+    @Operation(summary = "List additional login methods for the signed-in account",
+            description = "Only enabled methods eligible for binding are returned.")
     public List<SocialBindingService.Option> options(@AuthenticationPrincipal SparkleUserDetails principal) {
         if (principal == null) throw new ResponseStatusException(HttpStatus.UNAUTHORIZED);
         return service.options(principal.getUserId(), false);
     }
 
+    @AuditWrite(module = Module.ACCOUNT, operation = OperationAuditModels.Operation.UPDATE, target = Target.USER)
     @org.springframework.web.bind.annotation.DeleteMapping("/{key}")
-    @Operation(summary = "Unlink an identity after signing in through another active method")
+    @Operation(summary = "Unlink an identity after signing in through another active method",
+            description = "The last usable identity cannot be removed.")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void unlink(@AuthenticationPrincipal SparkleUserDetails principal, @PathVariable String key,
                        HttpSession session) {
@@ -47,8 +54,10 @@ public class SocialBindingController {
         session.invalidate();
     }
 
+    @AuditWrite(module = Module.ACCOUNT, operation = OperationAuditModels.Operation.IGNORE, target = Target.USER)
     @PostMapping("/{key}")
-    @Operation(summary = "Begin linking an identity after a recent browser sign-in")
+    @Operation(summary = "Begin linking an identity after a recent browser sign-in",
+            description = "Continue to the provider in the same browser session to prove ownership.")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void begin(@AuthenticationPrincipal SparkleUserDetails principal, @PathVariable String key,
                       HttpSession session) {

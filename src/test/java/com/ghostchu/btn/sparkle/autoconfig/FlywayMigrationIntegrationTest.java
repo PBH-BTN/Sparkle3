@@ -164,6 +164,34 @@ class FlywayMigrationIntegrationTest {
     }
 
     @Test
+    void socialLoginDraftRequiresVerificationAndProtectsCredentials() throws Exception {
+        org.junit.jupiter.api.Assumptions.assumeTrue("https://localhost:17799".equals(System.getenv("SPARKLE_SOCIAL_ORIGIN"))
+                && System.getenv("SPARKLE_SOCIAL_MASTER_KEY") != null);
+        configureFlyway().dataSource(url, username, password).load().migrate();
+        var jdbc = new JdbcTemplate(new DriverManagerDataSource(url, username, password));
+        var catalog = new com.ghostchu.btn.sparkle.service.SocialCatalog(jdbc, mock(), JacksonConfig.objectMapper);
+        var secret = UUID.randomUUID().toString();
+        var config = java.util.Map.of("authorization","https://github.com/login/oauth/authorize",
+                "token","https://github.com/login/oauth/access_token","client","test","subject","id",
+                "userinfo","https://api.github.com/user");
+        var draft = new com.ghostchu.btn.sparkle.service.SocialCatalog.Draft("first",
+                com.ghostchu.btn.sparkle.security.SocialIdentity.Provider.GITHUB, "One","/auth/callback/one",config,secret);
+        assertEquals(1,catalog.save(draft));
+        var version = catalog.version("first",1);
+        assertEquals(secret,catalog.secret(version));
+        assertFalse(JacksonConfig.objectMapper.writeValueAsString(version).contains(secret));
+        assertThrows(org.springframework.web.server.ResponseStatusException.class, () -> catalog.publish("first",1));
+        catalog.verified(version);
+        catalog.publish("first",1);
+        assertTrue(catalog.version("first",0).active());
+        assertEquals(2,catalog.save(draft));
+        assertEquals(1,catalog.version("first",0).version());
+        assertEquals(0,catalog.impact("first").bound());
+        catalog.archive("first");
+        assertTrue(catalog.versions("first").isEmpty());
+    }
+
+    @Test
     void socialLoginRequiresExplicitBindingAndKeepsIdenticalIdsSeparate() {
         configureFlyway().dataSource(url, username, password).load().migrate();
         var jdbc = new JdbcTemplate(new DriverManagerDataSource(url, username, password));

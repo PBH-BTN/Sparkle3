@@ -1,5 +1,6 @@
 package com.ghostchu.btn.sparkle.service;
 
+import io.swagger.v3.oas.annotations.media.Schema;
 import com.ghostchu.btn.sparkle.entity.User;
 import com.ghostchu.btn.sparkle.mapper.UserMapper;
 import com.ghostchu.btn.sparkle.security.AdminPolicy;
@@ -29,15 +30,38 @@ public class SocialBindingService {
     private final ClientRegistrationRepository clients;
     private final UserMapper users;
     private final UserAccountDeletionService deletion;
+    @org.springframework.beans.factory.annotation.Autowired
+    private SocialCatalog catalog;
+    @org.springframework.beans.factory.annotation.Autowired
+    private org.springframework.context.ApplicationEventPublisher events;
 
-    public record State(String key, String name, boolean enabled, String brand) {}
+    public record BindingChange(long uid, boolean linked) {}
+
+    private boolean configured(String key) {
+        if (clients.findByRegistrationId(key) != null) return true;
+        if (catalog == null) return false;
+        try {
+            var version = catalog.version(key, 0);
+            if (!version.verified()) return false;
+            SocialCatalog.origin();
+            catalog.secret(version);
+            return true;
+        } catch (RuntimeException unavailable) { return false; }
+    }
+
+    public record State(
+            @Schema(description = "Unique sign-in instance key") String key,
+            @Schema(description = "Button label") String name,
+            @Schema(description = "Available for sign-in") boolean enabled,
+            @Schema(description = "Built-in provider icon") String brand) {}
 
     public List<State> states() {
         return jdbc.query("""
-                SELECT instance_key, display_name, usable FROM social_login_provider
+                SELECT instance_key, display_name, usable, provider_type FROM social_login_provider
                 WHERE archived_at IS NULL AND active_version IS NOT NULL ORDER BY sort_order, instance_key
                 """, (rs, row) -> new State(rs.getString(1), rs.getString(2), rs.getBoolean(3),
-                SocialLoginService.brand(clients, rs.getString(1))));
+                Objects.requireNonNullElse(SocialLoginService.brand(clients, rs.getString(1)),
+                        rs.getString(4).toLowerCase(java.util.Locale.ROOT))));
     }
 
     public void requireEnabled(String key) {
@@ -56,13 +80,13 @@ public class SocialBindingService {
                     WHERE p.usable AND p.instance_key <> ? AND r.bind_user_id = ? AND r.platform_user_id <> '0'
                     ORDER BY p.instance_key
                     """, String.class, key, uid);
-            String replacement = choices.stream().filter(k -> clients.findByRegistrationId(k) != null)
+            String replacement = choices.stream().filter(this::configured)
                     .findFirst().orElseThrow(() -> new ResponseStatusException(HttpStatus.CONFLICT));
             jdbc.update("""
                     UPDATE social_login_policy SET protected_provider =
                     (SELECT id FROM social_login_provider WHERE instance_key = ?) WHERE singleton
                     """, replacement);
-        } else if (clients.findByRegistrationId(key) == null) {
+        } else if (!configured(key)) {
             throw new ResponseStatusException(HttpStatus.CONFLICT);
         }
         if (jdbc.update("""
@@ -72,7 +96,12 @@ public class SocialBindingService {
         log.info("Administrator {} set login instance {} enabled={}", uid, key, enabled);
     }
 
-    public record Option(String key, String name, boolean bound, boolean enabled, String brand) {}
+    public record Option(
+            @Schema(description = "Unique sign-in instance key") String key,
+            @Schema(description = "Button label") String name,
+            @Schema(description = "Whether this account is linked") boolean bound,
+            @Schema(description = "Available for sign-in") boolean enabled,
+            @Schema(description = "Built-in provider icon") String brand) {}
 
     public List<Option> options(long uid, boolean unpublished) {
         var result = new ArrayList<Option>();
@@ -98,6 +127,13 @@ public class SocialBindingService {
             result.add(new Option(key, active.isEmpty() ? client.getClientName() : active.getFirst(),
                     bound, !active.isEmpty(), SocialLoginService.brand(clients, key)));
         }
+        if (!unpublished) result.addAll(jdbc.query("""
+                SELECT p.instance_key, p.display_name, p.provider_type, EXISTS (
+                    SELECT 1 FROM user_rel r WHERE r.platform=p.instance_key AND r.bind_user_id=? AND r.platform_user_id <> '0')
+                FROM social_login_provider p JOIN social_login_provider_config c ON p.id=c.provider_id AND p.active_version=c.version
+                WHERE c.settings->>'source'='managed' AND p.usable AND p.allow_binding ORDER BY p.sort_order, p.instance_key
+                """, (rs, i) -> new Option(rs.getString(1),rs.getString(2),rs.getBoolean(4),true,
+                rs.getString(3).toLowerCase(java.util.Locale.ROOT)), uid));
         return result;
     }
 
@@ -142,6 +178,26 @@ public class SocialBindingService {
                 """, Boolean.class, key, bindUser == null, client.getClientId(), details.getAuthorizationUri(), field));
         requireEnabled(key);
         if (!allowed) throw new ResponseStatusException(HttpStatus.FORBIDDEN);
+        return resolve(identity,bindUser);
+    }
+
+    @Transactional
+    public User managed(SocialIdentity identity, int version, Long bindUser) {
+        if (bindUser != null) {
+            jdbc.queryForObject("SELECT singleton FROM social_login_policy FOR UPDATE", Boolean.class);
+            active(bindUser);
+        }
+        if (!Boolean.TRUE.equals(jdbc.queryForObject("""
+                SELECT usable AND active_version=? AND (? OR allow_binding)
+                FROM social_login_provider WHERE instance_key=? FOR SHARE
+                """, Boolean.class, version, bindUser == null, identity.instance()))) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN);
+        }
+        return resolve(identity, bindUser);
+    }
+
+    private User resolve(SocialIdentity identity, Long bindUser) {
+        String key = identity.instance();
         if (bindUser != null) {
             int count = jdbc.update("""
                     INSERT INTO user_rel(platform, platform_user_id, issuer, bind_user_id, last_login_at)
@@ -150,6 +206,7 @@ public class SocialBindingService {
                     ON CONFLICT DO NOTHING
                     """, key, identity.subject(), identity.issuer(), bindUser, key, bindUser);
             if (count != 1) throw new ResponseStatusException(HttpStatus.CONFLICT);
+            if (events != null) events.publishEvent(new BindingChange(bindUser,true));
             log.info("Bound login instance {} for user {}", key, bindUser);
         }
         Long uid = jdbc.queryForObject("""
@@ -185,13 +242,14 @@ public class SocialBindingService {
     public String unlink(long uid, String key, String recent) {
         jdbc.queryForObject("SELECT singleton FROM social_login_policy FOR UPDATE", Boolean.class);
         User owner = active(uid);
-        if (key.equals(recent) || clients.findByRegistrationId(recent) == null
+        if (key.equals(recent) || !configured(recent)
                 || !Boolean.TRUE.equals(jdbc.queryForObject("""
                     SELECT EXISTS (SELECT 1 FROM user_rel r JOIN social_login_provider p ON p.instance_key = r.platform
                      WHERE r.bind_user_id = ? AND p.usable AND r.platform = ? AND r.platform_user_id <> '0')
                     """, Boolean.class, uid, recent))) throw new ResponseStatusException(HttpStatus.CONFLICT);
         if (jdbc.update("DELETE FROM user_rel WHERE bind_user_id = ? AND platform = ? AND platform_user_id <> '0'",
                 uid, key) != 1) throw new ResponseStatusException(HttpStatus.CONFLICT);
+        if (events != null) events.publishEvent(new BindingChange(uid,false));
         log.info("Unlinked login instance {} for user {}", key, uid);
         return owner.getId().toString();
     }
