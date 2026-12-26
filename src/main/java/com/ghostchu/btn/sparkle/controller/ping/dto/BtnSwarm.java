@@ -7,6 +7,7 @@ import lombok.Data;
 import lombok.NoArgsConstructor;
 
 import java.sql.Timestamp;
+import java.util.List;
 
 @Data
 @AllArgsConstructor
@@ -63,4 +64,7 @@ public class BtnSwarm {
     @JsonProperty("peer_last_flags")
     @Schema(description = "Downloader-specific connection flags from the most recent sighting.")
     private String peerLastFlags;
+    @JsonProperty("extensions")
+    @Schema(description = "Supported BitTorrent extensions reported for the peer.")
+    private List<String> extensions;
 }

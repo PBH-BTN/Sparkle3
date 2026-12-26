@@ -15,6 +15,7 @@ import java.io.Serial;
 import java.io.Serializable;
 import java.net.InetAddress;
 import java.time.OffsetDateTime;
+import java.util.List;
 import java.util.Map;
 
 /**
@@ -91,4 +92,7 @@ public class BanHistory implements Serializable {
 
     @TableField(value = "structured_data", typeHandler = JsonbTypeHandler.class)
     private Map<String, Object> structuredData;
+
+    @TableField(value = "extensions", typeHandler = JsonbTypeHandler.class)
+    private List<String> extensions;
 }

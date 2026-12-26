@@ -155,7 +155,8 @@ public class BanHistoryServiceImpl extends ServiceImpl<BanHistoryMapper, BanHist
                     .setRule(btnBan.getRule())
                     .setDescription(btnBan.getDescription())
                     .setPeerGeoip(StoredPeerGeoIp.from(geoIPManager.queryIPDB(inet).geoData().get()))
-                    .setStructuredData(structuredDataMap));
+                    .setStructuredData(structuredDataMap)
+                    .setExtensions(btnBan.getExtensions()));
         }
         var settings = banSubmissionGuard.settings();
         long heartbeatWindow = btnConfigService.reportingWindowMillis("heartbeat");

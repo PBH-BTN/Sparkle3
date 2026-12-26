@@ -310,7 +310,8 @@ public class SwarmTrackerServiceImpl extends ServiceImpl<SwarmTrackerMapper, Swa
                     .setFlags(swarm.getPeerLastFlags())
                     .setFirstTimeSeen(swarm.getFirstTimeSeen().toLocalDateTime().atOffset(ZoneOffset.UTC))
                     .setLastTimeSeen(lastSeenTime)
-                    .setPeerGeoip(StoredPeerGeoIp.from(geoIPManager.queryIPDB(peerIp).geoData().get()));
+                    .setPeerGeoip(StoredPeerGeoIp.from(geoIPManager.queryIPDB(peerIp).geoData().get()))
+                    .setExtensions(swarm.getExtensions());
             // Preserve flags and dates from all accepted observations before keeping the latest swarm row.
             if (observations != null) {
                 observations.add(tracker);

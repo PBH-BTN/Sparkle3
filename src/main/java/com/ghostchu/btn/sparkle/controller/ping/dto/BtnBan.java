@@ -8,6 +8,7 @@ import lombok.Data;
 import lombok.NoArgsConstructor;
 
 import java.sql.Timestamp;
+import java.util.List;
 import java.util.Map;
 
 @Data
@@ -65,6 +66,9 @@ public final class BtnBan {
     @JsonProperty("structured_data")
     @Schema(description = "Module-specific structured details encoded as a JSON string.")
     private String structuredData;
+    @JsonProperty("extensions")
+    @Schema(description = "Supported BitTorrent extensions reported for the peer.")
+    private List<String> extensions;
     @JsonIgnore
     private Map<String, Object> parsedStructuredData;
 }

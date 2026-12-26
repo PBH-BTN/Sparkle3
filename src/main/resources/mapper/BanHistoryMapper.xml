@@ -7,7 +7,7 @@
             peer_ip, peer_port, peer_id, peer_client_name,
             peer_progress, peer_flags, peer_geoip, reporter_progress,
             to_peer_traffic, from_peer_traffic, module_name, rule,
-            description, structured_data
+            description, structured_data, extensions
         )
         VALUES
         <foreach collection="list" item="item" separator=",">
@@ -18,7 +18,8 @@
                 #{item.peerGeoip,typeHandler=com.ghostchu.btn.sparkle.converter.JsonbTypeHandler},
                 #{item.reporterProgress}, #{item.toPeerTraffic}, #{item.fromPeerTraffic},
                 #{item.moduleName}, #{item.rule}, #{item.description},
-                #{item.structuredData,typeHandler=com.ghostchu.btn.sparkle.converter.JsonbTypeHandler}
+                #{item.structuredData,typeHandler=com.ghostchu.btn.sparkle.converter.JsonbTypeHandler},
+                #{item.extensions,typeHandler=com.ghostchu.btn.sparkle.converter.JsonbTypeHandler}
             )
         </foreach>
     </insert>

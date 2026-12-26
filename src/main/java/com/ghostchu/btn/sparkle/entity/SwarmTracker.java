@@ -16,6 +16,7 @@ import java.io.Serial;
 import java.io.Serializable;
 import java.net.InetAddress;
 import java.time.OffsetDateTime;
+import java.util.List;
 
 /**
  * <p>
@@ -88,4 +89,7 @@ public class SwarmTracker implements Serializable {
 
     @TableField(value = "peer_geoip", typeHandler = JsonbTypeHandler.class)
     private StoredPeerGeoIp peerGeoip;
+
+    @TableField(value = "extensions", typeHandler = JsonbTypeHandler.class)
+    private List<String> extensions;
 }
