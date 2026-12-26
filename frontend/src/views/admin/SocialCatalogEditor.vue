@@ -22,9 +22,26 @@ const methods = computed(() => Object.keys(templates).map(type => ({
 const groups = computed(() => [...new Set(props.versions.map(v => v.key))].map(key =>
   props.versions.filter(v => v.key === key)))
 const origin = ref('')
+const originInput = ref('')
+const savingOrigin = ref(false)
+
+async function saveOrigin() {
+  if (savingOrigin.value) return
+  savingOrigin.value = true
+  try {
+    const saved = await loginCatalog.saveBase(originInput.value.trim())
+    origin.value = originInput.value = saved.origin
+    Message.success(t('social.saved'))
+  } catch {
+    Message.error(t('catalog.originInvalid'))
+  } finally {
+    savingOrigin.value = false
+  }
+}
+
 onMounted(async () => {
   try {
-    origin.value = (await loginCatalog.base()).origin
+    origin.value = originInput.value = (await loginCatalog.base()).origin
   } catch {
     Message.error(t('catalog.failed'))
   }
@@ -103,9 +120,21 @@ async function run(item: LoginVersion, action: 'verify' | 'publish' | 'archive')
 </script>
 
 <template>
+  <a-card class="surface-card" :title="t('catalog.origin')">
+    <div class="origin-form">
+      <a-input v-model="originInput" placeholder="https://btn.example.org" :aria-label="t('catalog.origin')"
+               :disabled="savingOrigin" />
+      <a-button v-if="!origin" type="primary" :loading="savingOrigin" :disabled="!originInput.trim()"
+                @click="saveOrigin">{{ t('common.save') }}</a-button>
+      <a-popconfirm v-else :content="t('catalog.originConfirm')" @ok="saveOrigin">
+        <a-button type="primary" :loading="savingOrigin" :disabled="!originInput.trim() || originInput.trim() === origin">{{ t('common.save') }}</a-button>
+      </a-popconfirm>
+    </div>
+    <div class="origin-help">{{ t('catalog.originHelp') }}</div>
+  </a-card>
   <a-card class="surface-card" :title="t('catalog.title')">
     <template #extra>
-      <a-button type="primary" @click="open()">
+      <a-button type="primary" :disabled="!origin" @click="open()">
         <template #icon><IconPlus /></template>{{ t('catalog.add') }}
       </a-button>
     </template>
@@ -171,7 +200,7 @@ async function run(item: LoginVersion, action: 'verify' | 'publish' | 'archive')
         <a-form-item v-if="!isDirectory && !isOpenId" label="Client ID">
           <a-input v-model="draft.settings.client" :disabled="editing" autocomplete="off" />
         </a-form-item>
-        <a-form-item v-if="!isOpenId" :label="isDirectory ? t('catalog.bindPassword') : 'Client secret'">
+        <a-form-item v-if="!isOpenId" :extra="t('catalog.secretHint')" :label="isDirectory ? t('catalog.bindPassword') : 'Client secret'">
           <a-input-password v-model="secret" autocomplete="new-password" :placeholder="editing ? t('catalog.keep') : ''" />
         </a-form-item>
         <a-form-item v-if="!editing && ['OIDC', 'FLARUM'].includes(draft.type)" :label="t('catalog.issuer')">
@@ -205,6 +234,9 @@ async function run(item: LoginVersion, action: 'verify' | 'publish' | 'archive')
 </template>
 
 <style scoped>
+.origin-form { display: flex; gap: 12px; max-width: 640px; }
+.origin-form :deep(.arco-input-wrapper) { flex: 1; min-width: 0; }
+.origin-help { margin-top: 8px; color: var(--color-text-3); font-size: 12px; line-height: 1.6; }
 .version { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; padding: 12px 0; }
 .version + .version { border-top: 1px solid var(--color-border-2); }
 </style>

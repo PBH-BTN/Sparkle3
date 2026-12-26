@@ -18,6 +18,17 @@ try {
   const errors = []
   page.on('pageerror', error => errors.push(error.message))
   await page.addInitScript(() => localStorage.setItem('sparkle-locale', 'zh-CN'))
+  await page.goto(base + '/admin/social-login', { waitUntil: 'networkidle' })
+  const origin = page.getByPlaceholder('https://btn.example.org', { exact: true })
+  if (!(await origin.inputValue())) {
+    const value = tls ? base : 'https://btn.example.org'
+    await origin.fill(value + '/')
+    const saved = page.waitForResponse(r => r.url().endsWith('/callback-base') && r.request().method() === 'PUT')
+    await page.getByRole('button', { name: '保存', exact: true }).click()
+    expect((await saved).status()).toBe(200)
+    await page.reload({ waitUntil: 'networkidle' })
+    await expect(origin).toHaveValue(value)
+  }
   for (const width of [1280, 390]) {
     await page.setViewportSize({ width, height: 860 })
     for (const [name, path] of Object.entries({ methods: '/user/settings/login-methods', deletion: '/user/settings/account', providers: '/admin/social-login' })) {

@@ -557,6 +557,11 @@ export default {
     backHome: '返回首页',
   },
   catalog: {
+    origin: '公开 HTTPS 回调域名',
+    originHelp: '填写完整的 HTTPS 地址，不含路径，例如 https://btn.example.org。所有后台添加的登录方式共用此域名。',
+    originConfirm: '修改后立即生效。请同步更新各平台登记的回调地址，否则用户可能无法登录。',
+    originInvalid: '保存失败，请检查 HTTPS 地址和端口后重试。',
+    secretHint: '凭据以明文保存在数据库中，保存后不会在页面显示。',
     unreachable: '连接异常',
     discover: '自动发现', discoveryFailed: '无法获取配置，请检查签发者地址或手动填写端点。',
     missing: '请先配置站点的公开 HTTPS 回调域名。',

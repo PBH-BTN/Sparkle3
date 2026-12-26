@@ -925,6 +925,8 @@ export const loginCatalog = {
   health: () => request<Record<string, boolean>>(socialConfigs + '/health'),
   discover: (issuer: string) => request<Record<string, string>>(socialConfigs + '/discover',
     { method: 'POST', body: JSON.stringify({ issuer }) }, { notifyOnError: false }),
+  saveBase: (origin: string) => request<{ origin: string }>(socialConfigs + '/callback-base',
+    { method: 'PUT', body: JSON.stringify({ origin }) }, { notifyOnError: false }),
   base: () => request<{ origin: string }>(socialConfigs + '/callback-base'),
   list: () => request<import('./adminTypes').LoginVersion[]>(socialConfigs),
   save: (draft: import('./adminTypes').LoginConfig & { secret: string }) =>

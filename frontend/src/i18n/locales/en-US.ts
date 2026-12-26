@@ -568,6 +568,11 @@ export default {
     backHome: 'Back to home',
   },
   catalog: {
+    origin: 'Public HTTPS callback origin',
+    originHelp: 'Enter an HTTPS URL without a path, such as https://btn.example.org. All providers added here share this origin.',
+    originConfirm: 'Changes take effect immediately. Update the callback URLs registered with each provider to avoid sign-in failures.',
+    originInvalid: 'Could not save. Check the HTTPS origin and port, then try again.',
+    secretHint: 'Credentials are stored in plain text in the database and are hidden after saving.',
     unreachable: 'Unreachable',
     discover: 'Discover', discoveryFailed: 'Check the issuer or enter the endpoints manually.',
     missing: 'Configure the public HTTPS callback origin first.',
