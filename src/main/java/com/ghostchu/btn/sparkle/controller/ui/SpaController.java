@@ -96,6 +96,7 @@ public class SpaController {
             "/admin/community-groups",
             "/admin/afdian",
             "/admin/github-sync",
+            "/admin/social-login",
             "/admin/btn",
             "/admin/navigation",
             "/admin/storage",
