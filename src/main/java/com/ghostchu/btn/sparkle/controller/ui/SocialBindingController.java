@@ -27,7 +27,6 @@ public class SocialBindingController {
     public static final String INTENT = "sparkle.social.binding";
     public static final String RECENT = "sparkle.social.recent";
     private final SocialBindingService service;
-    private final UserAccountDeletionService deletion;
 
     public record Intent(long userId, String key, long expiry, boolean verify) implements Serializable {}
 
@@ -50,7 +49,7 @@ public class SocialBindingController {
                 || !(session.getAttribute(RECENT) instanceof Intent recent)
                 || recent.userId() != principal.getUserId() || recent.expiry() < Instant.now().getEpochSecond()
                 || recent.key().isBlank()) throw new ResponseStatusException(HttpStatus.FORBIDDEN);
-        deletion.revokeSessions(service.unlink(principal.getUserId(), key, recent.key()));
+        service.unlink(principal.getUserId(), key, recent.key());
         session.invalidate();
     }
 

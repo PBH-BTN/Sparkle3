@@ -220,13 +220,16 @@ public class UserAccountDeletionService {
         );
     }
 
+    public void revokeSessionsStrict(String principalName) {
+        sessionRepository.findByPrincipalName(principalName).keySet().forEach(sessionRepository::deleteById);
+    }
+
     public void revokeSessions(String principalName) {
         if (principalName == null || principalName.isBlank()) {
             return;
         }
         try {
-            var sessions = sessionRepository.findByPrincipalName(principalName);
-            sessions.keySet().forEach(sessionRepository::deleteById);
+            revokeSessionsStrict(principalName);
         } catch (Exception exception) {
             log.warn("Unable to revoke all sessions for account deletion principal {}: {}",
                     principalName, exception.getMessage());

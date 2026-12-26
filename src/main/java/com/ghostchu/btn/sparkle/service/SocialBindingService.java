@@ -239,7 +239,7 @@ public class SocialBindingService {
     }
 
     @Transactional
-    public String unlink(long uid, String key, String recent) {
+    public void unlink(long uid, String key, String recent) {
         jdbc.queryForObject("SELECT singleton FROM social_login_policy FOR UPDATE", Boolean.class);
         User owner = active(uid);
         if (key.equals(recent) || !configured(recent)
@@ -249,9 +249,9 @@ public class SocialBindingService {
                     """, Boolean.class, uid, recent))) throw new ResponseStatusException(HttpStatus.CONFLICT);
         if (jdbc.update("DELETE FROM user_rel WHERE bind_user_id = ? AND platform = ? AND platform_user_id <> '0'",
                 uid, key) != 1) throw new ResponseStatusException(HttpStatus.CONFLICT);
+        deletion.revokeSessionsStrict(owner.getId().toString());
         if (events != null) events.publishEvent(new BindingChange(uid,false));
         log.info("Unlinked login instance {} for user {}", key, uid);
-        return owner.getId().toString();
     }
 
     private User active(long uid) {
