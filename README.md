@@ -909,3 +909,8 @@ Peer ID 区分大小写，报告名称按子串匹配且忽略大小写。协议
 `PUT` 同一路径提交完整规则和当前版本，版本冲突返回 409。每条规则按 `client` 和 `group` 分组，
 同组的 `matchAll` 必须一致，组合为 true，单一为 false。每个客户端的 `requiredPeer` 和 `requiredName` 必须一致。
 `POST /api/clientdiscovery/query` 每条记录新增布尔字段 `suspicious`。
+
+### 社交登录（开发中）
+
+V119 增加登录实例、配置版本和账户绑定索引。升级前请阅读[社交登录实施复核](docs/social-login.md)。
+当前注册和注销再认证仍依赖 GitHub，请保留其部署配置并保持开启。
