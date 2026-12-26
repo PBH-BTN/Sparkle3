@@ -1,6 +1,9 @@
 package com.ghostchu.btn.sparkle.security;
 
 import com.ghostchu.btn.sparkle.entity.User;
+import com.ghostchu.btn.sparkle.controller.ui.SocialBindingController;
+import com.ghostchu.btn.sparkle.service.SocialBindingService;
+import java.time.Instant;
 import com.ghostchu.btn.sparkle.service.BlurredAvatarDiskCache;
 import com.ghostchu.btn.sparkle.service.IUserService;
 import com.ghostchu.btn.sparkle.service.account.UserAccountDeletionService;
@@ -41,6 +44,7 @@ import java.util.Map;
 @Slf4j
 public class OAuth2AuthenticationSuccessHandler implements AuthenticationSuccessHandler {
 
+    private final SocialBindingService bindings;
     private final IUserService userService;
     private final BlurredAvatarDiskCache blurredAvatarDiskCache;
     private final OAuth2AuthorizedClientService authorizedClientService;
@@ -55,9 +59,31 @@ public class OAuth2AuthenticationSuccessHandler implements AuthenticationSuccess
         try {
             assert authentication.getPrincipal() != null;
             OAuth2User oAuth2User = (OAuth2User) authentication.getPrincipal();
-            if (!(authentication instanceof OAuth2AuthenticationToken token)
-                    || !"github".equals(token.getAuthorizedClientRegistrationId())) {
-                throw new IllegalArgumentException("Unknown login provider");
+            var token = (OAuth2AuthenticationToken) authentication;
+            String key = token.getAuthorizedClientRegistrationId();
+            HttpSession session = request.getSession();
+            Object pending = session.getAttribute(SocialBindingController.INTENT);
+            session.removeAttribute(SocialBindingController.INTENT);
+            if (!"github".equals(key)) {
+                Long bindUser = null;
+                if (accountDeletionService.reauthenticationIntent(session) != null
+                        || !request.getRequestURI().equals("/login/oauth2/code/" + key)) {
+                    throw new IllegalArgumentException();
+                }
+                if (pending instanceof SocialBindingController.Intent intent) {
+                    if (!intent.key().equals(key) || intent.expiry() < Instant.now().getEpochSecond()
+                            || !Long.valueOf(intent.userId()).equals(request.getAttribute("sparkle.social.previous"))) {
+                        throw new IllegalArgumentException();
+                    }
+                    bindUser = intent.userId();
+                }
+                User user = bindings.authenticate(key, oAuth2User, bindUser);
+                session.removeAttribute(PendingGithubRegistration.SESSION_ATTRIBUTE);
+                var principal = new SparkleUserDetails(user, null);
+                saveAuthentication(request, UsernamePasswordAuthenticationToken.authenticated(
+                        principal, null, principal.getAuthorities()));
+                response.sendRedirect(bindUser == null ? "/" : "/user/settings/account");
+                return;
             }
             Long githubId = Long.valueOf(SocialIdentity.authenticated(
                     SocialIdentity.Provider.GITHUB, "github", oAuth2User, null).subject());
@@ -216,6 +242,10 @@ public class OAuth2AuthenticationSuccessHandler implements AuthenticationSuccess
             HttpServletRequest request,
             Authentication authentication
     ) {
+        if (authentication.getPrincipal() instanceof SparkleUserDetails principal) {
+            request.getSession().setAttribute(SocialBindingController.RECENT, new SocialBindingController.Intent(
+                    principal.getUserId(), "", Instant.now().getEpochSecond() + 300));
+        }
         SecurityContext context = SecurityContextHolder.createEmptyContext();
         context.setAuthentication(authentication);
         SecurityContextHolder.setContext(context);

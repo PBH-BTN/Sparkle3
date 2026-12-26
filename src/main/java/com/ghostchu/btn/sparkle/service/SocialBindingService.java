@@ -1,0 +1,125 @@
+package com.ghostchu.btn.sparkle.service;
+
+import com.ghostchu.btn.sparkle.entity.User;
+import com.ghostchu.btn.sparkle.mapper.UserMapper;
+import com.ghostchu.btn.sparkle.security.AdminPolicy;
+import com.ghostchu.btn.sparkle.security.SocialIdentity;
+import com.ghostchu.btn.sparkle.security.SocialIdentity.Provider;
+import com.ghostchu.btn.sparkle.service.account.UserAccountDeletionService;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.http.HttpStatus;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.security.oauth2.client.registration.ClientRegistration;
+import org.springframework.security.oauth2.client.registration.ClientRegistrationRepository;
+import org.springframework.security.oauth2.core.user.OAuth2User;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.server.ResponseStatusException;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Objects;
+
+@Service
+@RequiredArgsConstructor
+@Slf4j
+public class SocialBindingService {
+    private final JdbcTemplate jdbc;
+    private final ClientRegistrationRepository clients;
+    private final UserMapper users;
+    private final UserAccountDeletionService deletion;
+
+    public record Option(String key, String name, boolean bound, boolean enabled) {}
+
+    public List<Option> options(long uid) {
+        var result = new ArrayList<Option>();
+        if (!(clients instanceof Iterable<?> registrations)) return result;
+        var user = users.selectById(uid);
+        if (user == null || user.isSuspended()) return result;
+        for (Object value : registrations) {
+            if (!(value instanceof ClientRegistration client)) continue;
+            String key = client.getRegistrationId();
+            if (!key.matches("[a-z][a-z0-9_-]{0,63}") || key.equals("github")) continue;
+            var active = jdbc.queryForList("""
+                    SELECT display_name FROM social_login_provider
+                    WHERE instance_key = ? AND usable AND allow_binding
+                    """, String.class, key);
+            if (active.isEmpty() && !AdminPolicy.isAdmin(user)) continue;
+            boolean bound = Boolean.TRUE.equals(jdbc.queryForObject("""
+                    SELECT EXISTS (SELECT 1 FROM user_rel WHERE bind_user_id = ? AND platform = ?
+                                   AND platform_user_id <> '0')
+                    """, Boolean.class, uid, key));
+            result.add(new Option(key, active.isEmpty() ? client.getClientName() : active.getFirst(),
+                    bound, !active.isEmpty()));
+        }
+        return result;
+    }
+
+    @Transactional
+    public User authenticate(String key, OAuth2User principal, Long bindUser) {
+        var client = Objects.requireNonNull(clients.findByRegistrationId(key));
+        var details = client.getProviderDetails();
+        boolean oidc = client.getScopes().contains("openid");
+        String field = details.getUserInfoEndpoint().getUserNameAttributeName();
+        var identity = SocialIdentity.authenticated(oidc ? Provider.OIDC : Provider.OAUTH2, key, principal, field);
+        if (oidc && !Objects.equals(identity.issuer(), details.getIssuerUri())) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN);
+        }
+        if (bindUser != null) {
+            jdbc.queryForObject("SELECT singleton FROM social_login_policy FOR UPDATE", Boolean.class);
+            User owner = active(bindUser);
+            if (AdminPolicy.isAdmin(owner)) {
+                jdbc.update("""
+                        INSERT INTO social_login_provider(instance_key, provider_type, display_name, callback_path)
+                        VALUES (?, ?, ?, ?) ON CONFLICT (instance_key) DO NOTHING
+                        """, key, oidc ? "OIDC" : "OAUTH2", client.getClientName(), "/login/oauth2/code/" + key);
+                jdbc.update("""
+                        INSERT INTO social_login_provider_config(provider_id, version, settings, verified_at)
+                        SELECT id, 1, jsonb_build_object('source','deployment','client',?::text,
+                                'authorization',?::text,'subject',?::text), now()
+                        FROM social_login_provider WHERE instance_key = ? AND active_version IS NULL
+                        ON CONFLICT DO NOTHING
+                        """, client.getClientId(), details.getAuthorizationUri(), field, key);
+                jdbc.update("""
+                        UPDATE social_login_provider SET active_version = 1, enabled = true
+                        WHERE instance_key = ? AND active_version IS NULL AND archived_at IS NULL
+                        """, key);
+            }
+        }
+        boolean allowed = Boolean.TRUE.equals(jdbc.queryForObject("""
+                SELECT EXISTS (SELECT 1 FROM social_login_provider p JOIN social_login_provider_config c
+                    ON p.id = c.provider_id AND c.version = p.active_version
+                    WHERE p.instance_key = ? AND p.usable AND (? OR p.allow_binding)
+                      AND c.settings->>'client' = ? AND c.settings->>'authorization' = ?
+                      AND (c.settings->>'subject') IS NOT DISTINCT FROM ?::text)
+                """, Boolean.class, key, bindUser == null, client.getClientId(), details.getAuthorizationUri(), field));
+        if (!allowed) throw new ResponseStatusException(HttpStatus.FORBIDDEN);
+        if (bindUser != null) {
+            int count = jdbc.update("""
+                    INSERT INTO user_rel(platform, platform_user_id, issuer, bind_user_id, last_login_at)
+                    SELECT ?, ?, ?, ?, now() WHERE NOT EXISTS (
+                        SELECT 1 FROM user_rel WHERE platform = ? AND bind_user_id = ? AND platform_user_id <> '0')
+                    ON CONFLICT DO NOTHING
+                    """, key, identity.subject(), identity.issuer(), bindUser, key, bindUser);
+            if (count != 1) throw new ResponseStatusException(HttpStatus.CONFLICT);
+            log.info("Bound login instance {} for user {}", key, bindUser);
+        }
+        Long uid = jdbc.queryForObject("""
+                SELECT bind_user_id FROM user_rel WHERE platform = ? AND platform_user_id = ?
+                AND issuer IS NOT DISTINCT FROM ?::text
+                """, Long.class, key, identity.subject(), identity.issuer());
+        User user = active(Objects.requireNonNull(uid));
+        jdbc.update("UPDATE \"user\" SET last_login_at = now() WHERE id = ?", uid);
+        return user;
+    }
+
+    private User active(long uid) {
+        var user = users.selectForUpdate(uid);
+        var state = deletion.status(uid).state();
+        if (user == null || user.isSuspended() || "PENDING".equals(state) || "COMPLETED".equals(state)) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN);
+        }
+        return user;
+    }
+}

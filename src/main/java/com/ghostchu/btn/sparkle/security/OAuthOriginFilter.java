@@ -37,6 +37,12 @@ public class OAuthOriginFilter extends OncePerRequestFilter {
     protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain chain)
             throws ServletException, IOException {
         String path = request.getRequestURI();
+        if (path.startsWith("/login/oauth2/code/")) {
+            var current = org.springframework.security.core.context.SecurityContextHolder.getContext().getAuthentication();
+            if (current != null && current.getPrincipal() instanceof SparkleUserDetails details) {
+                request.setAttribute("sparkle.social.previous", details.getUserId());
+            }
+        }
         String configuredCallback = clients.findByRegistrationId("github").getRedirectUri();
         if (!environment.getProperty("sparkle.web.allow-alternate-domains", Boolean.class, true)
                 && !path.startsWith("/api/") && !path.startsWith("/ping/")

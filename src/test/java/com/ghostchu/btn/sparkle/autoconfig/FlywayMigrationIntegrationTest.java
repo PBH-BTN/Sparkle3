@@ -163,6 +163,34 @@ class FlywayMigrationIntegrationTest {
         jdbc.update("INSERT INTO user_rel(platform, platform_user_id, bind_user_id) VALUES ('github2','123',43)");
     }
 
+    @Test
+    void socialLoginRequiresExplicitBindingAndKeepsIdenticalIdsSeparate() {
+        configureFlyway().dataSource(url, username, password).load().migrate();
+        var jdbc = new JdbcTemplate(new DriverManagerDataSource(url, username, password));
+        var users = mock(com.ghostchu.btn.sparkle.mapper.UserMapper.class);
+        var admin = new com.ghostchu.btn.sparkle.entity.User().setId(42L).setRoles(new String[]{"admin"});
+        when(users.selectForUpdate(42L)).thenReturn(admin);
+        var deletion = mock(com.ghostchu.btn.sparkle.service.account.UserAccountDeletionService.class);
+        when(deletion.status(42L)).thenReturn(
+                com.ghostchu.btn.sparkle.service.account.UserAccountDeletionService.AccountDeletionStatus.none());
+        var client = org.springframework.security.config.oauth2.client.CommonOAuth2Provider.GITHUB
+                .getBuilder("backup").clientId("test").clientSecret("test").build();
+        var clients = new org.springframework.security.oauth2.client.registration.InMemoryClientRegistrationRepository(client);
+        var service = new com.ghostchu.btn.sparkle.service.SocialBindingService(jdbc, clients, users, deletion);
+        var principal = mock(org.springframework.security.oauth2.core.user.OAuth2User.class);
+        when(principal.getAttributes()).thenReturn(java.util.Map.of("id", "123"));
+        jdbc.update("INSERT INTO user_rel(platform, platform_user_id, bind_user_id) VALUES ('github','123',51)");
+        assertThrows(org.springframework.web.server.ResponseStatusException.class,
+                () -> service.authenticate("backup", principal, null));
+        assertEquals(42L, service.authenticate("backup", principal, 42L).getId());
+        assertEquals(42L, service.authenticate("backup", principal, null).getId());
+        assertThrows(org.springframework.web.server.ResponseStatusException.class,
+                () -> service.authenticate("backup", principal, 42L));
+        jdbc.update("UPDATE social_login_provider SET enabled = false WHERE instance_key = 'backup'");
+        assertThrows(org.springframework.web.server.ResponseStatusException.class,
+                () -> service.authenticate("backup", principal, null));
+    }
+
     private void verifyClientFeatures(String url) throws Exception {
         var configuration = new Configuration(new Environment("client-features", new JdbcTransactionFactory(),
                 new DriverManagerDataSource(url, username, password)));
