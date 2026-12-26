@@ -121,6 +121,48 @@ test('torrent metadata in submissions and both IP lookup views', async (t) => {
   }
 })
 
+test('ban ladder keeps row checkboxes fully visible and supports page selection', async (t) => {
+  const page = await browser.newPage()
+  t.after(() => page.close())
+  const records = ['192.0.2.1', '192.0.2.2'].map(network => ({ network, version: 4, bans: 1 }))
+  const responses = {
+    '/api/ui/session': { authenticated: true, user: { id: '1', nickname: 'Moderator', moderator: true }, navigation: [] },
+    '/api/ui/ban-ladder/query': {
+      snapshot: { id: '1', bans: 2, ipv4: 2, ipv6: 0 }, records, leaders: records, ipTags: {},
+      current: 1, size: 20, total: 2, pages: 1,
+    },
+    '/api/admin/ban-ranking/rules/coverage': { matches: {}, choices: [] },
+  }
+  await page.route('**/*', route => {
+    const url = new URL(route.request().url())
+    if (url.origin !== origin) return route.abort()
+    if (!url.pathname.startsWith('/api/')) return route.continue()
+    return route.fulfill({ json: responses[url.pathname] ?? { records: [], moduleNames: [], enabled: false } })
+  })
+  await page.goto(origin + '/ban-ladder')
+  const table = page.locator('.table-card')
+  const icons = table.locator('td .arco-checkbox-icon')
+  await expect(icons).toHaveCount(2)
+  for (const width of [1440, 375]) {
+    await page.setViewportSize({ width, height: 820 })
+    const icon = icons.first()
+    await icon.scrollIntoViewIfNeeded()
+    expect(await icon.evaluate(el => {
+      const box = el.getBoundingClientRect()
+      const cell = el.closest('.arco-table-td-content').getBoundingClientRect()
+      return box.width === box.height && box.left >= cell.left && box.right <= cell.right
+    })).toBe(true)
+    await icon.click()
+    const checked = table.locator('td input:checked')
+    await expect(checked).toHaveCount(1)
+    const selectAll = table.locator('.selection .arco-checkbox')
+    await selectAll.click()
+    await expect(checked).toHaveCount(2)
+    await selectAll.click()
+    await expect(checked).toHaveCount(0)
+  }
+})
+
 test('swarm table scrollbar stays behind the sticky navigation', async (t) => {
   const { page, table } = await open(t, '/swarm-tracker')
   await page.addStyleTag({ content: 'body { padding-bottom: 100vh }' })

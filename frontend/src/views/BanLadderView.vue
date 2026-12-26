@@ -472,7 +472,7 @@ onMounted(() => {
             </div>
             <a-table :data="result.records" row-key="network" :scroll="{ x: canManage ? 1330 : 1040 }" :pagination="false">
               <template #columns>
-                <a-table-column v-if="canManage" :width="44">
+                <a-table-column v-if="canManage" :width="64" align="center">
                   <template #cell="{ record }">
                     <a-checkbox :model-value="selected.includes(record.network)" :aria-label="t('banRanking.select', { network: record.network })"
                       @change="toggle([record.network], !!$event)" />
