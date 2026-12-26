@@ -43,7 +43,7 @@ class BanHistoryMapperXmlTest {
         ));
         String sql = normalize(boundSql.getSql());
         assertTrue(sql.startsWith("INSERT INTO BAN_HISTORY"));
-        assertEquals(36, boundSql.getParameterMappings().size());
+        assertEquals(38, boundSql.getParameterMappings().size());
     }
 
     @Test

@@ -84,7 +84,7 @@ class SwarmTrackerMapperXmlTest {
         ResultMap resultMap = configuration.getResultMap(
                 "com.ghostchu.btn.sparkle.mapper.SwarmTrackerMapper.swarmTrackerResultMap"
         );
-        assertEquals(18, resultMap.getResultMappings().size());
+        assertEquals(19, resultMap.getResultMappings().size());
         ResultMapping geoIp = resultMap.getResultMappings().stream()
                 .filter(mapping -> "peer_geoip".equals(mapping.getColumn()))
                 .findFirst()
