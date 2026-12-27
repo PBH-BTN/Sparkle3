@@ -18,7 +18,7 @@
             JOIN incoming i ON i.identifier = t.torrent_identifier
             WHERE t.private_torrent IS NOT TRUE
               AND (t.info_hash IS NULL OR t.info_hash = '' OR lower(t.info_hash) = i.hash)
-              AND (i.tags IS NOT NULL OR coalesce(t.size, 0) &lt;= 0
+              AND (i.tags IS NOT NULL OR t.size &lt;= 0
                    OR (i.name IS NOT NULL AND nullif(trim(t.torrent_name), '') IS NULL))
             ORDER BY t.id FOR UPDATE OF t
         ), assigned AS (
@@ -32,9 +32,9 @@
         )
         UPDATE torrent t SET
             torrent_name = CASE WHEN targets.name IS NOT NULL AND nullif(trim(t.torrent_name), '') IS NULL THEN targets.name ELSE t.torrent_name END,
-            size = CASE WHEN coalesce(t.size, 0) &lt;= 0 THEN targets.size ELSE t.size END
+            size = CASE WHEN t.size &lt;= 0 THEN targets.size ELSE t.size END
         FROM targets WHERE t.id = targets.id
-          AND (coalesce(t.size, 0) &lt;= 0
+          AND (t.size &lt;= 0
                OR (targets.name IS NOT NULL AND nullif(trim(t.torrent_name), '') IS NULL))
         RETURNING t.torrent_identifier
     </select>

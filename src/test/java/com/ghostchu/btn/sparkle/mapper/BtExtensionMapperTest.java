@@ -63,6 +63,28 @@ class BtExtensionMapperTest {
             }
             assertEquals(0, mapper.enrich(noName).size());
             mapper.enrich(java.util.List.of(new BtExtensionMapper.Metadata("tags-only", "abc", null, 55, "[]")));
+            sql.execute("""
+                    INSERT INTO torrent VALUES
+                      (5,false,'negative',null,'existing',-1),
+                      (6,false,'positive',null,null,100),
+                      (7,false,'null-size',null,null,null)
+                    """);
+            mapper.enrich(java.util.List.of(
+                    new BtExtensionMapper.Metadata("negative", "abc", "ignore", 11, null),
+                    new BtExtensionMapper.Metadata("positive", "def", "filled", 999, "[\"film\"]"),
+                    new BtExtensionMapper.Metadata("null-size", "ghi", "filled", 12, null)));
+            try (var rows = sql.executeQuery("SELECT torrent_name, size FROM torrent WHERE id IN (5,6,7) ORDER BY id")) {
+                rows.next();
+                assertEquals("existing", rows.getString(1));
+                assertEquals(11L, rows.getLong(2));
+                rows.next();
+                assertEquals("filled", rows.getString(1));
+                assertEquals(100L, rows.getLong(2));
+                rows.next();
+                org.junit.jupiter.api.Assertions.assertNull(rows.getObject(2));
+            }
+            assertEquals("[\"film\"]", mapper.classifiedTags(6));
+            mapper.enrich(java.util.List.of(new BtExtensionMapper.Metadata("positive", "def", null, 1, "[]")));
             var labels = java.util.List.of(
                     new BtExtensionMapper.Metadata("unknown", "aaa", "discard", 20L, "[\"film\"]"),
                     new BtExtensionMapper.Metadata("private", "abc", "ignored", 9L, "[\"film\"]"),
