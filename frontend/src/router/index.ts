@@ -149,6 +149,11 @@ const router = createRouter({
       component: () => import('@/views/BanHistoryView.vue'),
     },
     {
+      path: '/plugins/:pluginId/:page?',
+      name: 'plugin-page',
+      component: () => import('@/views/PluginPage.vue'),
+    },
+    {
       path: '/ban-ladder',
       name: 'ban-ladder',
       component: () => import('@/views/BanLadderView.vue'),
