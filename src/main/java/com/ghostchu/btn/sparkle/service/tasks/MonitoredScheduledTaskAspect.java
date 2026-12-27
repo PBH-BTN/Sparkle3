@@ -18,13 +18,11 @@ public class MonitoredScheduledTaskAspect {
             MonitoredScheduledTask monitoredTask
     ) throws Throwable {
         taskStatusService.ensure(monitoredTask);
-        TaskStatusService.TaskExecution execution = taskStatusService.begin(
-                monitoredTask.id(),
-                monitoredTask.scheduleType() == TaskScheduleType.STARTUP ? "STARTUP"
-                        : monitoredTask.scheduleType() == TaskScheduleType.EVENT ? "EVENT"
-                        : taskStatusService.consumeScheduledTrigger(monitoredTask.id())
-        );
-        try (var outcome = new MonitoredTaskOutcome()) {
+        String trigger = monitoredTask.scheduleType() == TaskScheduleType.STARTUP ? "STARTUP"
+                : monitoredTask.scheduleType() == TaskScheduleType.EVENT ? "EVENT"
+                : taskStatusService.consumeScheduledTrigger(monitoredTask.id());
+        TaskStatusService.TaskExecution execution = taskStatusService.begin(monitoredTask.id(), trigger);
+        try (var outcome = new MonitoredTaskOutcome("MANUAL".equals(trigger))) {
             Object result = joinPoint.proceed();
             outcome.finish(execution);
             return result;

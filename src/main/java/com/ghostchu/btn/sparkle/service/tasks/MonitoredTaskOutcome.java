@@ -4,12 +4,23 @@ package com.ghostchu.btn.sparkle.service.tasks;
 public final class MonitoredTaskOutcome implements AutoCloseable {
     private static final ThreadLocal<MonitoredTaskOutcome> CURRENT = new ThreadLocal<>();
     private final MonitoredTaskOutcome previous;
+    private final boolean manual;
     private String failure;
     private String skipped;
 
     public MonitoredTaskOutcome() {
+        this(false);
+    }
+
+    public MonitoredTaskOutcome(boolean manual) {
+        this.manual = manual;
         previous = CURRENT.get();
         CURRENT.set(this);
+    }
+
+    public static boolean isManual() {
+        MonitoredTaskOutcome current = CURRENT.get();
+        return current != null && current.manual;
     }
 
     public static void failure(String message) {

@@ -113,8 +113,9 @@ public class BtExtensionService {
         var s = settings();
         long minute = Instant.now().getEpochSecond() / 60;
         long hour = minute / 60;
-        boolean poll = !s.nodes().isEmpty() && minute >= nextPoll;
-        boolean rollup = s.visible() && minute >= nextRollup;
+        boolean manual = MonitoredTaskOutcome.isManual();
+        boolean poll = !s.nodes().isEmpty() && (manual || minute >= nextPoll);
+        boolean rollup = s.visible() && (manual || minute >= nextRollup);
         if (!poll && !rollup) {
             MonitoredTaskOutcome.skipped("No update due");
             return;
