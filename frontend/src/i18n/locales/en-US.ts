@@ -668,10 +668,10 @@ export default {
     chart: 'BT extension observations', sources: 'Bans, swarm and honeypots · UTC',
     visible: 'Show chart on homepage', enabled: 'Allow nodes to announce and accept handshakes',
     minutes: 'Poll interval (minutes)', seconds: 'Announce interval (seconds)',
-    trackers: 'Public tracker URLs', hint: 'One per line, up to 8. Leave blank for DHT only.',
+    trackers: 'Public tracker URLs', hint: 'One per line. Leave blank for DHT only.',
     nodes: 'Collection nodes', add: 'Add node', remove: 'Remove', url: 'Node URL',
     token: 'Access token', keep: 'Leave blank to keep the current token', required: 'At least 16 characters',
-    help: 'Add up to 16 HTTPS origins. HTTP is allowed on loopback. Nodes receive settings on the next poll. Removing a node only stops polling.',
+    help: 'Add HTTP or HTTPS origins. Nodes receive settings on the next poll. Removing a node only stops polling.',
     saved: 'Extension settings saved', failed: 'Could not save. Check the node URLs, tokens and intervals.',
   },
   home: {

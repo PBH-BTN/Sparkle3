@@ -655,10 +655,10 @@ export default {
     chart: 'BT 扩展协议支持次数', sources: '封禁、种群与蜜罐合计 · UTC',
     visible: '在首页显示图表', enabled: '允许节点宣告并接收握手',
     minutes: '拉取间隔（分钟）', seconds: '宣告间隔（秒）',
-    trackers: '公开 Tracker 地址', hint: '每行一个，最多 8 个。留空时仅在 DHT 宣告。',
+    trackers: '公开 Tracker 地址', hint: '每行一个。留空时仅在 DHT 宣告。',
     nodes: '采集节点', add: '添加节点', remove: '移除', url: '节点地址',
     token: '访问令牌', keep: '留空保留原令牌', required: '至少 16 个字符',
-    help: '最多 16 个节点。地址仅填写 HTTPS 来源，本机可用 HTTP。保存后，下次拉取会将设置同步到节点。移除节点只会停止拉取。',
+    help: '地址填写 HTTP 或 HTTPS 来源。保存后，下次拉取会将设置同步到节点。移除节点只会停止拉取。',
     saved: '已保存扩展协议设置', failed: '保存失败，请检查节点地址、令牌和间隔。',
   },
   home: {

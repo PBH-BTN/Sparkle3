@@ -53,7 +53,7 @@ public class BtExtensionService {
     @Transactional(rollbackFor = Exception.class)
     public void save(BtExtensionSettings s, Long operator) throws BusinessException {
         if (s.minutes() < 1 || s.minutes() > 60 || s.seconds() < 5 || s.seconds() > 3600
-                || s.nodes() == null || s.nodes().size() > 16 || s.trackers() == null || s.trackers().size() > 8)
+                || s.nodes() == null || s.trackers() == null)
             throw invalid();
         for (String tracker : s.trackers()) validateUrl(tracker, true);
         var tokens = new HashMap<String, String>();
@@ -69,7 +69,6 @@ public class BtExtensionService {
         }
         String value = JSON.writeValueAsString(new BtExtensionSettings(s.visible(), s.enabled(), s.catalog(), s.fillName(), s.minutes(),
                 s.seconds(), s.trackers(), nodes));
-        if (value.length() > 4096) throw invalid();
         config.updateSensitive(KEY, value, operator);
         nextPoll = 0;
     }
@@ -82,8 +81,7 @@ public class BtExtensionService {
                     || uri.getQuery() != null || uri.getPort() > 65535 || uri.getPort() == 0) throw invalid();
             if (tracker) {
                 if (!Set.of("http", "https", "udp").contains(uri.getScheme())) throw invalid();
-            } else if (!uri.getPath().isEmpty() || !("https".equals(uri.getScheme())
-                    || ("http".equals(uri.getScheme()) && Set.of("127.0.0.1", "[::1]", "localhost").contains(uri.getHost())))) {
+            } else if (!uri.getPath().isEmpty() || !Set.of("http", "https").contains(uri.getScheme())) {
                 throw invalid();
             }
         } catch (IllegalArgumentException | NullPointerException e) {

@@ -96,7 +96,7 @@ onMounted(load)
           </template>
         </a-table>
         <a-space wrap>
-          <a-button :disabled="form.nodes.length >= 16" @click="form.nodes.push({ url: '', token: '' })">
+          <a-button @click="form.nodes.push({ url: '', token: '' })">
             {{ t('btExtensions.add') }}
           </a-button>
           <a-button type="primary" html-type="submit" :loading="busy">{{ t('common.save') }}</a-button>
