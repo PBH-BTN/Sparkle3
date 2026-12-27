@@ -27,6 +27,7 @@ class BtExtensionMapperTest {
                     CREATE TEMP TABLE bt_extension_samples(hour_utc bigint, batch_id text PRIMARY KEY, counts jsonb);
                     CREATE TEMP TABLE torrent(id bigint, private_torrent boolean, torrent_identifier text,
                         info_hash text, torrent_name text, size bigint);
+                    CREATE TEMP TABLE bt_torrent_classification(torrent_id bigint PRIMARY KEY, tags jsonb NOT NULL);
                     CREATE TEMP TABLE ban_history(populate_time timestamptz, extensions jsonb);
                     CREATE TEMP TABLE swarm_tracker(last_time_seen timestamptz, torrent_id bigint, extensions jsonb);
                     INSERT INTO torrent VALUES (1,true,'private',null,null,0), (2,false,'public',null,null,0),
@@ -36,10 +37,10 @@ class BtExtensionMapperTest {
                     """);
             var mapper = session.getMapper(BtExtensionMapper.class);
             var updates = java.util.List.of(
-                    new BtExtensionMapper.Metadata("unknown", "aaa", "discard", 20L),
-                    new BtExtensionMapper.Metadata("private", "abc", "ignored", 9L),
-                    new BtExtensionMapper.Metadata("known", "def", "ignored", 9L),
-                    new BtExtensionMapper.Metadata("public", "fed", "new", 9L));
+                    new BtExtensionMapper.Metadata("unknown", "aaa", "discard", 20L, null),
+                    new BtExtensionMapper.Metadata("private", "abc", "ignored", 9L, null),
+                    new BtExtensionMapper.Metadata("known", "def", "ignored", 9L, null),
+                    new BtExtensionMapper.Metadata("public", "fed", "new", 9L, null));
             assertEquals(java.util.List.of("public"), mapper.enrich(updates));
             assertEquals(0, mapper.enrich(updates).size());
             try (var rows = sql.executeQuery("SELECT count(*) FROM torrent WHERE torrent_identifier='unknown'")) {
@@ -50,6 +51,22 @@ class BtExtensionMapperTest {
                 rows.next();
                 assertEquals("new", rows.getString(1));
                 assertEquals(9, rows.getLong(2));
+            }
+            var labels = java.util.List.of(
+                    new BtExtensionMapper.Metadata("unknown", "aaa", "discard", 20L, "[\"film\"]"),
+                    new BtExtensionMapper.Metadata("private", "abc", "ignored", 9L, "[\"film\"]"),
+                    new BtExtensionMapper.Metadata("known", "def", "ignored", 9L, "[\"film\"]"));
+            assertEquals(0, mapper.enrich(labels).size());
+            assertEquals("[\"film\"]", mapper.classifiedTags(3));
+            assertEquals(0, mapper.enrich(labels).size());
+            assertEquals(0, mapper.enrich(updates).size());
+            assertEquals("[\"film\"]", mapper.classifiedTags(3));
+            assertEquals(0, mapper.enrich(java.util.List.of(
+                    new BtExtensionMapper.Metadata("known", "def", "ignored", 9L, "[]"))).size());
+            org.junit.jupiter.api.Assertions.assertNull(mapper.classifiedTags(3));
+            try (var rows = sql.executeQuery("SELECT count(*) FROM bt_torrent_classification")) {
+                rows.next();
+                assertEquals(0, rows.getInt(1));
             }
             mapper.collect(1);
             mapper.collect(1);

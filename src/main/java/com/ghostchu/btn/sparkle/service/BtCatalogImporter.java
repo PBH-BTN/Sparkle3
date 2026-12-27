@@ -22,10 +22,12 @@ public class BtCatalogImporter {
     private static final long MAX_BYTES = 256L << 20;
     private final BtExtensionMapper mapper;
     private final RedisTemplate<String, String> redis;
+    private final BtClassifierService classifier;
 
-    public BtCatalogImporter(BtExtensionMapper mapper,
+    public BtCatalogImporter(BtExtensionMapper mapper, BtClassifierService classifier,
                              @Qualifier("stringStringRedisTemplate") RedisTemplate<String, String> redis) {
         this.mapper = mapper;
+        this.classifier = classifier;
         this.redis = redis;
     }
 
@@ -51,6 +53,7 @@ public class BtCatalogImporter {
     }
 
     private void read(Path path) throws SQLException {
+        var policy = classifier.forImport();
         try (var db = DriverManager.getConnection("jdbc:sqlite:" + path.toUri() + "?mode=ro&immutable=1");
              var sql = db.createStatement()) {
             sql.execute("PRAGMA trusted_schema=OFF");
@@ -72,7 +75,9 @@ public class BtCatalogImporter {
                     String hash = rows.getString(1);
                     String name = rows.getString(2).strip();
                     if (!hash.matches("[0-9a-f]{40}") || name.isBlank() || name.indexOf(0) >= 0) continue;
-                    batch.add(new Metadata(InfoHashUtil.getHashedIdentifier(hash), hash, name, rows.getLong(3)));
+                    long size = rows.getLong(3);
+                    batch.add(new Metadata(InfoHashUtil.getHashedIdentifier(hash), hash, name, size,
+                            policy.tagsForImport(name, size)));
                     if (batch.size() == 500) {
                         apply(batch);
                         batch.clear();

@@ -6,7 +6,9 @@ import org.apache.ibatis.annotations.Param;
 import java.util.List;
 
 public interface BtExtensionMapper {
-    record Metadata(String identifier, String hash, String name, long size) {}
+    record Metadata(String identifier, String hash, String name, long size, String tags) {}
+
+    String classifiedTags(@Param("id") long id);
 
     List<String> enrich(@Param("items") List<Metadata> items);
 

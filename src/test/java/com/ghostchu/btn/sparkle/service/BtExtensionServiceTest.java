@@ -56,10 +56,16 @@ class BtExtensionServiceTest {
         });
         server.start();
         try {
-            var importer = new BtCatalogImporter(mapper, mock(org.springframework.data.redis.core.RedisTemplate.class));
+            when(config.getRawValues(List.of(BtClassifierService.KEY))).thenReturn(Map.of(BtClassifierService.KEY, """
+                    {"enabled":true,"tags":["Example"],"rules":[
+                      {"enabled":true,"any":["SAMPLE"],"all":[],"exclude":[],"extensions":[],"tags":["Example"],"stop":false}
+                    ]}
+                    """));
+            var importer = new BtCatalogImporter(mapper, new BtClassifierService(config, mapper),
+                    mock(org.springframework.data.redis.core.RedisTemplate.class));
             importer.download(new Node("http://127.0.0.1:" + server.getAddress().getPort(), "test"));
             verify(mapper).enrich(List.of(new BtExtensionMapper.Metadata(
-                    com.ghostchu.btn.sparkle.util.InfoHashUtil.getHashedIdentifier(hash), hash, "sample", 123L)));
+                    com.ghostchu.btn.sparkle.util.InfoHashUtil.getHashedIdentifier(hash), hash, "sample", 123L, "[\"Example\"]")));
         } finally {
             server.stop(0);
         }

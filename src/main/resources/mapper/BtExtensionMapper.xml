@@ -1,24 +1,39 @@
 <?xml version="1.0" encoding="UTF-8" ?>
 <!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
 <mapper namespace="com.ghostchu.btn.sparkle.mapper.BtExtensionMapper">
+    <select id="classifiedTags" resultType="string">
+        SELECT c.tags::text FROM bt_torrent_classification c
+        JOIN torrent t ON t.id = c.torrent_id
+        WHERE t.id = #{id} AND t.private_torrent IS NOT TRUE
+    </select>
+
     <select id="enrich" resultType="string" affectData="true" flushCache="true">
-        WITH incoming(identifier, hash, name, size) AS (
+        WITH incoming(identifier, hash, name, size, tags) AS (
             VALUES
             <foreach collection="items" item="item" separator=",">
-                (#{item.identifier}, #{item.hash}, #{item.name}, #{item.size}::bigint)
+                (#{item.identifier}, #{item.hash}, #{item.name}, #{item.size}::bigint, #{item.tags,jdbcType=VARCHAR}::jsonb)
             </foreach>
         ), targets AS (
-            SELECT t.id, i.name, i.size FROM torrent t
+            SELECT t.id, i.name, i.size, i.tags FROM torrent t
             JOIN incoming i ON i.identifier = t.torrent_identifier
             WHERE t.private_torrent IS NOT TRUE
               AND (t.info_hash IS NULL OR t.info_hash = '' OR lower(t.info_hash) = i.hash)
-              AND (nullif(trim(t.torrent_name), '') IS NULL OR coalesce(t.size, 0) &lt;= 0)
+              AND (i.tags IS NOT NULL OR nullif(trim(t.torrent_name), '') IS NULL OR coalesce(t.size, 0) &lt;= 0)
             ORDER BY t.id FOR UPDATE OF t
+        ), assigned AS (
+            INSERT INTO bt_torrent_classification(torrent_id, tags)
+            SELECT id, tags FROM targets WHERE tags IS NOT NULL AND tags != '[]'::jsonb ORDER BY id
+            ON CONFLICT (torrent_id) DO UPDATE SET tags = excluded.tags
+            WHERE bt_torrent_classification.tags IS DISTINCT FROM excluded.tags
+        ), cleared AS (
+            DELETE FROM bt_torrent_classification c USING targets
+            WHERE c.torrent_id = targets.id AND targets.tags = '[]'::jsonb
         )
         UPDATE torrent t SET
             torrent_name = CASE WHEN nullif(trim(t.torrent_name), '') IS NULL THEN targets.name ELSE t.torrent_name END,
             size = CASE WHEN coalesce(t.size, 0) &lt;= 0 THEN targets.size ELSE t.size END
         FROM targets WHERE t.id = targets.id
+          AND (nullif(trim(t.torrent_name), '') IS NULL OR coalesce(t.size, 0) &lt;= 0)
         RETURNING t.torrent_identifier
     </select>
 

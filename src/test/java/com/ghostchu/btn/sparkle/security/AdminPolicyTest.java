@@ -38,6 +38,10 @@ class AdminPolicyTest {
         assertFalse(AdminPolicy.canAccessModeratorModule("GET", "/admin/bt-extensions"));
         assertFalse(AdminPolicy.canAccessModeratorModule("GET", "/api/admin/bt-extensions"));
         assertFalse(AdminPolicy.canAccessModeratorModule("PUT", "/api/admin/bt-extensions"));
+        assertFalse(AdminPolicy.canAccessModeratorModule("GET", "/api/admin/bt-extensions/classifier"));
+        assertFalse(AdminPolicy.canAccessModeratorModule("PUT", "/api/admin/bt-extensions/classifier"));
+        assertFalse(AdminPolicy.canAccessModeratorModule("POST", "/api/admin/bt-extensions/classifier/preview"));
+        assertFalse(AdminPolicy.canAccessModeratorModule("GET", "/api/admin/bt-extensions/classifier/torrents/1"));
         assertFalse(AdminPolicy.canAccessModeratorModule("GET", "/api/admin/afdian/message-license-import"));
         assertFalse(AdminPolicy.canAccessModeratorModule("POST", "/api/admin/afdian/message-license-import/match"));
     }
