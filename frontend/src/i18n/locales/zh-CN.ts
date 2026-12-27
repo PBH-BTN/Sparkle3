@@ -1985,6 +1985,7 @@ export default {
           name: '种群数据保留清理',
           description: '按自定义筛选规则与默认保留时长分批删除过期种群跟踪数据。',
         },
+        pixelboard: { name: '画板维护', description: '创建 UTC 月分区、开放当月画板并生成回放快照。' },
         'plugin-system-bootstrap': {
           name: '插件系统启动加载',
           description: '扫描数据目录中的插件 JAR 文件并初始化已安装的扩展插件。',

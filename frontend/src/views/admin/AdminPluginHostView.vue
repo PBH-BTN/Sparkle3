@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { pluginRequest } from '@/api/pluginPage'
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
@@ -52,6 +53,10 @@ function syncContextToFrame() {
 function handleMessage(event: MessageEvent) {
   if (event.origin !== window.location.origin) return
   if (event.source !== frameRef.value?.contentWindow) return
+  if (frameRef.value?.contentWindow && event.data?.type === 'sparkle:plugin:action') {
+    void pluginRequest(frameRef.value.contentWindow, pluginId.value, event)
+    return
+  }
   const payload = event.data as Record<string, unknown> | null
   if (!payload || typeof payload !== 'object') return
 

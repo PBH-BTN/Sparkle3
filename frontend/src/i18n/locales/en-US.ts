@@ -2011,6 +2011,7 @@ export default {
           name: 'Swarm data retention cleanup',
           description: 'Deletes expired swarm tracking data in batches using custom filter rules and default retention.',
         },
+        pixelboard: { name: 'Board maintenance', description: 'Prepare UTC partitions, open the monthly board and save replay snapshots.' },
         'plugin-system-bootstrap': {
           name: 'Plugin system startup loader',
           description: 'Scans the plugins directory for JAR files and activates installed extensions.',
