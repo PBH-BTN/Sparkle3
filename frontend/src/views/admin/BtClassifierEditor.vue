@@ -112,7 +112,7 @@ onMounted(load)
           </a-form-item>
         </section>
         <a-space wrap>
-          <a-button :disabled="!form.tags.length || form.rules.length >= 100" @click="add">{{ t('btClassifier.add') }}</a-button>
+          <a-button :disabled="form.rules.length >= 100" @click="add">{{ t('btClassifier.add') }}</a-button>
           <a-button type="primary" @click="run('save')">{{ t('common.save') }}</a-button>
         </a-space>
         <div class="tools">

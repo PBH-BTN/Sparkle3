@@ -56,7 +56,7 @@ public class BtClassifierService {
                 || value.rules().size() > 100) throw invalid();
         var tags = new HashSet<>(value.tags());
         for (Rule r : value.rules()) {
-            if (r == null || !validList(r.tags(), 64, 40) || r.tags().isEmpty() || !tags.containsAll(r.tags())
+            if (r == null || !validList(r.tags(), 64, 40) || !tags.containsAll(r.tags())
                     || !validList(r.any(), 32, 100) || !validList(r.all(), 32, 100)
                     || !validList(r.exclude(), 32, 100) || !validList(r.extensions(), 32, 32)
                     || r.extensions().stream().anyMatch(x -> x.startsWith("."))
