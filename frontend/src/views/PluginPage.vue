@@ -28,15 +28,28 @@ async function receive(event: MessageEvent) {
   }
   await pluginRequest(target, String(route.params.pluginId), event)
 }
+function sendViewport() {
+  const target = frame.value?.contentWindow
+  if (!target) return
+  const top = frame.value?.getBoundingClientRect().top ?? 110
+  const available = Math.max(520, Math.floor(window.innerHeight - Math.max(0, top) - 16))
+  target.postMessage({ type: 'sparkle:plugin:viewport', height: available }, location.origin)
+}
 onMounted(() => {
   window.addEventListener('message', receive)
+  window.addEventListener('resize', sendViewport)
   window.scrollTo(0, 0)
+  sendViewport()
 })
-onBeforeUnmount(() => window.removeEventListener('message', receive))
+onBeforeUnmount(() => {
+  window.removeEventListener('message', receive)
+  window.removeEventListener('resize', sendViewport)
+})
 </script>
 
 <template>
   <iframe ref="frame" :src="src" :title="String(route.params.pluginId)" allowfullscreen scrolling="no"
+    @load="sendViewport"
     :style="{
       scrollMarginTop: '84px',
       width: '100%',
