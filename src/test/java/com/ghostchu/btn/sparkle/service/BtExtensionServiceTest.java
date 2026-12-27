@@ -133,10 +133,26 @@ class BtExtensionServiceTest {
         try {
             Node node = new Node("http://127.0.0.1:" + server.getAddress().getPort(), "test");
             service.pull(node, new byte[0], 12);
-            verify(mapper).receive(eq(12L), eq(id), anyString());
+            verify(mapper).receive(eq(12L), eq(id), eq(List.of(new BtExtensionMapper.ExtensionCount("ut_pex", 5))));
             assertEquals(1, requests.get());
         } finally {
             server.stop(0);
         }
+    }
+
+    @Test
+    void trendUsesContinuousAggregateAndFallsBackOnFailure() throws Exception {
+        when(config.getRawValues(any())).thenReturn(Map.of(BtExtensionService.KEY, """
+                {"visible":true,"enabled":true,"catalog":true,"minutes":5,"seconds":10,"trackers":[],"nodes":[]}
+                """));
+        when(mapper.aggregateAvailable()).thenReturn(true);
+        var fallbackPoints = List.of(new com.ghostchu.btn.sparkle.controller.ui.dto.BtExtensionModels.Point(0, "ut_pex", 10));
+        when(mapper.trend(anyLong(), anyLong(), eq(24), eq(true))).thenThrow(new IllegalStateException("view unavailable"));
+        when(mapper.trend(anyLong(), anyLong(), eq(24), eq(false))).thenReturn(fallbackPoints);
+        var trend = service.trend(7);
+        assertTrue(trend.visible());
+        assertEquals(fallbackPoints, trend.points());
+        verify(mapper).trend(anyLong(), anyLong(), eq(24), eq(true));
+        verify(mapper).trend(anyLong(), anyLong(), eq(24), eq(false));
     }
 }

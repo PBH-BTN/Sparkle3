@@ -41,7 +41,7 @@
 
     <select id="missing" resultType="long">
         SELECT h FROM generate_series(#{hour} - 720, #{hour} - 2) h
-        WHERE NOT EXISTS (SELECT 1 FROM bt_extension_samples WHERE batch_id = 'local-' || h)
+        WHERE NOT EXISTS (SELECT 1 FROM bt_extension_local_rollups WHERE hour_utc = h)
         ORDER BY h DESC LIMIT 2
     </select>
 
@@ -58,39 +58,67 @@
               AND jsonb_typeof(extensions) = 'array'
               AND NOT EXISTS (SELECT 1 FROM torrent t WHERE t.id = s.torrent_id AND t.private_torrent IS TRUE)
         ), totals AS (
-            SELECT name, count(*) AS n FROM observations
+            SELECT name, count(*)::bigint AS n FROM observations
             CROSS JOIN LATERAL (
                 SELECT DISTINCT name FROM jsonb_array_elements_text(extensions) e(name)
                 WHERE name ~ '^[a-zA-Z0-9_.+-]{1,64}$'
             ) names
             GROUP BY name ORDER BY n DESC, name LIMIT 512
+        ), inserted AS (
+            INSERT INTO bt_extension_samples(bucket_time, batch_id, extension_name, sample_count)
+            SELECT to_timestamp(#{hour} * 3600), 'local-' || #{hour}, name, n
+            FROM totals
+            ON CONFLICT (bucket_time, batch_id, extension_name) DO UPDATE
+                SET sample_count = EXCLUDED.sample_count
         )
-        INSERT INTO bt_extension_samples(hour_utc, batch_id, counts)
-        SELECT #{hour}, 'local-' || #{hour}, coalesce(jsonb_object_agg(name,n), '{}'::jsonb) FROM totals
-        ON CONFLICT (batch_id) DO UPDATE SET counts = excluded.counts
+        INSERT INTO bt_extension_local_rollups(hour_utc, collected_at)
+        VALUES (#{hour}, NOW())
+        ON CONFLICT (hour_utc) DO UPDATE SET collected_at = NOW()
     </insert>
 
     <insert id="receive">
-        INSERT INTO bt_extension_samples(hour_utc, batch_id, counts)
-        VALUES (#{hour}, #{id}, CAST(#{counts} AS jsonb))
-        ON CONFLICT (batch_id) DO NOTHING
+        INSERT INTO bt_extension_samples(bucket_time, batch_id, extension_name, sample_count)
+        VALUES
+        <foreach collection="items" item="item" separator=",">
+            (to_timestamp(#{hour} * 3600), #{id}, #{item.name}, #{item.count})
+        </foreach>
+        ON CONFLICT (bucket_time, batch_id, extension_name) DO NOTHING
     </insert>
 
     <select id="trend" resultType="com.ghostchu.btn.sparkle.controller.ui.dto.BtExtensionModels$Point">
-        WITH points AS (
-            SELECT hour_utc / #{width} * #{width} AS bucket, key AS name, sum(value::bigint)::bigint AS total
-            FROM bt_extension_samples CROSS JOIN LATERAL jsonb_each_text(counts)
-            WHERE hour_utc BETWEEN #{start} AND #{end}
-            GROUP BY 1, 2
-        )
-        SELECT bucket, name, total FROM points
-        WHERE name IN (SELECT name FROM points GROUP BY name ORDER BY sum(total) DESC, name LIMIT 20)
-        ORDER BY bucket, total DESC, name
+        <choose>
+            <when test="useAggregate">
+                WITH points AS (
+                    SELECT (EXTRACT(EPOCH FROM bucket)::bigint / 3600) / #{width} * #{width} AS bucket,
+                           extension_name AS name,
+                           SUM(total_count)::bigint AS total
+                    FROM public.bt_extension_hourly_agg
+                    WHERE bucket &gt;= to_timestamp(#{start} * 3600)
+                      AND bucket &lt;= to_timestamp(#{end} * 3600)
+                    GROUP BY 1, 2
+                )
+                SELECT bucket, name, total FROM points
+                WHERE name IN (SELECT name FROM points GROUP BY name ORDER BY sum(total) DESC, name LIMIT 20)
+                ORDER BY bucket, total DESC, name
+            </when>
+            <otherwise>
+                WITH points AS (
+                    SELECT (EXTRACT(EPOCH FROM bucket_time)::bigint / 3600) / #{width} * #{width} AS bucket,
+                           extension_name AS name,
+                           SUM(sample_count)::bigint AS total
+                    FROM bt_extension_samples
+                    WHERE bucket_time &gt;= to_timestamp(#{start} * 3600)
+                      AND bucket_time &lt;= to_timestamp(#{end} * 3600)
+                    GROUP BY 1, 2
+                )
+                SELECT bucket, name, total FROM points
+                WHERE name IN (SELECT name FROM points GROUP BY name ORDER BY sum(total) DESC, name LIMIT 20)
+                ORDER BY bucket, total DESC, name
+            </otherwise>
+        </choose>
     </select>
 
     <delete id="expire">
-        DELETE FROM bt_extension_samples WHERE batch_id IN (
-            SELECT batch_id FROM bt_extension_samples WHERE hour_utc &lt; #{before} LIMIT 2000
-        )
+        DELETE FROM bt_extension_local_rollups WHERE hour_utc &lt; #{before}
     </delete>
 </mapper>

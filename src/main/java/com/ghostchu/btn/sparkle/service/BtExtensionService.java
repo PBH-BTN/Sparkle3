@@ -2,6 +2,7 @@ package com.ghostchu.btn.sparkle.service;
 
 import com.ghostchu.btn.sparkle.controller.admin.dto.BtExtensionSettings;
 import com.ghostchu.btn.sparkle.controller.admin.dto.BtExtensionSettings.Node;
+import com.ghostchu.btn.sparkle.controller.ui.dto.BtExtensionModels.Point;
 import com.ghostchu.btn.sparkle.controller.ui.dto.BtExtensionModels.Trend;
 import com.ghostchu.btn.sparkle.exception.BusinessException;
 import com.ghostchu.btn.sparkle.mapper.BtExtensionMapper;
@@ -29,12 +30,15 @@ import java.util.concurrent.ConcurrentHashMap;
 public class BtExtensionService {
     static final String KEY = "sparkle.bt-extensions.credentials";
     private static final ObjectMapper JSON = new ObjectMapper();
+    private static final long AGGREGATE_ACCESS_CACHE_MILLIS = 60_000L;
     private final DatabaseConfigService config;
     private final BtExtensionMapper mapper;
     private final BtCatalogImporter importer;
     private final Map<Integer, Trend> cache = new ConcurrentHashMap<>();
     private volatile long nextPoll;
     private long nextRollup;
+    private volatile Boolean aggregateAccessible;
+    private volatile long aggregateAccessCheckedAt;
 
     private BtExtensionSettings settings() {
         String raw = config.getRawValues(List.of(KEY)).getOrDefault(KEY, "");
@@ -124,7 +128,41 @@ public class BtExtensionService {
         int width = days == 1 ? 1 : 24;
         long start = (hour / width + 1) * width - days * 24L;
         return cache.compute(days, (key, old) -> old != null && old.end() == hour ? old
-                : new Trend(true, hour, mapper.trend(start, hour, width)));
+                : new Trend(true, hour, queryTrend(start, hour, width)));
+    }
+
+    private List<Point> queryTrend(long start, long end, int width) {
+        boolean useAggregate = aggregateAvailable();
+        try {
+            return mapper.trend(start, end, width, useAggregate);
+        } catch (Exception exception) {
+            if (!useAggregate) {
+                throw exception;
+            }
+            log.warn("BT extension continuous aggregate query failed, falling back to raw bt_extension_samples", exception);
+            aggregateAccessible = false;
+            aggregateAccessCheckedAt = System.currentTimeMillis();
+            return mapper.trend(start, end, width, false);
+        }
+    }
+
+    private boolean aggregateAvailable() {
+        long now = System.currentTimeMillis();
+        Boolean cached = aggregateAccessible;
+        if (cached != null && now - aggregateAccessCheckedAt < AGGREGATE_ACCESS_CACHE_MILLIS) {
+            return cached;
+        }
+        try {
+            boolean available = Boolean.TRUE.equals(mapper.aggregateAvailable());
+            aggregateAccessible = available;
+            aggregateAccessCheckedAt = now;
+            return available;
+        } catch (Exception exception) {
+            log.warn("Unable to check bt_extension_hourly_agg availability: {}", exception.getMessage());
+            aggregateAccessible = false;
+            aggregateAccessCheckedAt = now;
+            return false;
+        }
     }
 
     @Scheduled(cron = "15 * * * * *")
@@ -225,7 +263,11 @@ public class BtExtensionService {
                 || batch.counts().entrySet().stream().anyMatch(e -> !e.getKey().matches("[a-zA-Z0-9_.+-]{1,64}")
                 || e.getValue() == null || e.getValue() < 1 || e.getValue() > Integer.MAX_VALUE))
             throw new IOException("Invalid observations");
-        mapper.receive(batch.hour(), batch.id(), JSON.writeValueAsString(batch.counts()));
+        if (batch.counts().isEmpty()) return;
+        var items = batch.counts().entrySet().stream()
+                .map(e -> new BtExtensionMapper.ExtensionCount(e.getKey(), e.getValue()))
+                .toList();
+        mapper.receive(batch.hour(), batch.id(), items);
     }
 
     static HttpURLConnection connect(Node node, String path, byte[] body) throws IOException {

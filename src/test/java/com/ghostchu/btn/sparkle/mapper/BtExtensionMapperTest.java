@@ -24,7 +24,11 @@ class BtExtensionMapperTest {
              var sql = connection.createStatement();
              var session = new SqlSessionFactoryBuilder().build(config).openSession(connection)) {
             sql.execute("""
-                    CREATE TEMP TABLE bt_extension_samples(hour_utc bigint, batch_id text PRIMARY KEY, counts jsonb);
+                    CREATE TEMP TABLE bt_extension_samples(bucket_time timestamptz NOT NULL, batch_id text NOT NULL,
+                        extension_name text NOT NULL, sample_count bigint NOT NULL,
+                        PRIMARY KEY (bucket_time, batch_id, extension_name));
+                    CREATE TEMP TABLE bt_extension_local_rollups(hour_utc bigint PRIMARY KEY,
+                        collected_at timestamptz NOT NULL DEFAULT NOW());
                     CREATE TEMP TABLE torrent(id bigint, private_torrent boolean, torrent_identifier text,
                         info_hash text, torrent_name text, size bigint);
                     CREATE TEMP TABLE bt_torrent_classification(torrent_id bigint PRIMARY KEY, tags jsonb NOT NULL);
@@ -103,15 +107,17 @@ class BtExtensionMapperTest {
             }
             mapper.collect(1);
             mapper.collect(1);
-            mapper.receive(1, "abc", "{\"ut_pex\":3}");
-            mapper.receive(1, "abc", "{\"ut_pex\":3}");
-            var points = mapper.trend(0, 23, 24);
+            var remote = java.util.List.of(new BtExtensionMapper.ExtensionCount("ut_pex", 3));
+            mapper.receive(1, "abc", remote);
+            mapper.receive(1, "abc", remote);
+            var points = mapper.trend(0, 23, 24, false);
             assertEquals(1, points.size());
             assertEquals(5, points.getFirst().total());
             assertEquals(0, points.getFirst().bucket());
             assertEquals(2, mapper.missing(4).getFirst());
             mapper.expire(2);
-            assertEquals(0, mapper.trend(0, 23, 24).size());
+            assertEquals(2, mapper.missing(4).getFirst());
+            assertEquals(1, mapper.missing(3).getFirst());
         }
     }
 }
