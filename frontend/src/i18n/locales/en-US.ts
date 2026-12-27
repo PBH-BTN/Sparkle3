@@ -662,6 +662,8 @@ export default {
     used: 'Remove this tag from the rules first.', noRules: 'No rules yet. Create tags, then add matching conditions.',
   },
   btExtensions: {
+    policy: 'Node collection policy',
+    policyHelp: 'All nodes share this policy. Each node waits for its first policy after startup and receives updates on every poll.',
     catalog: 'Import SQLite catalogs and fill missing sizes',
     fillName: 'Fill missing torrent names',
     importHelp: 'Classification below works independently of name updates. Turning off SQLite imports also skips pending batches.',
@@ -671,7 +673,7 @@ export default {
     trackers: 'Public tracker URLs', hint: 'One per line, up to 8. Leave blank for DHT only.',
     nodes: 'Collection nodes', add: 'Add node', remove: 'Remove', url: 'Node URL',
     token: 'Access token', keep: 'Leave blank to keep the current token', required: 'At least 16 characters',
-    help: 'Add up to 16 HTTPS origins. HTTP is allowed on loopback. Nodes receive settings on the next poll. Removing a node only stops polling.',
+    help: 'Add up to 16 HTTPS origins. HTTP is allowed on loopback. Removing a node stops polling. The node keeps its last policy until restart.',
     saved: 'Extension settings saved', failed: 'Could not save. Check the node URLs, tokens and intervals.',
   },
   home: {

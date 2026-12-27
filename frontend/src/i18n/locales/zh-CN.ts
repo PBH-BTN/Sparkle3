@@ -649,6 +649,8 @@ export default {
     used: '请先从规则中移除这个标签。', noRules: '还没有规则。先创建标签，再添加匹配条件。',
   },
   btExtensions: {
+    policy: '节点采集策略',
+    policyHelp: '所有节点共用此策略。节点启动后等待首次下发，之后每次拉取都会同步设置。',
     catalog: '导入 SQLite 并补全种子大小',
     fillName: '补全缺失的种子名称',
     importHelp: '关闭名称补全不影响下方的自动分类。关闭 SQLite 导入后，待处理批次也会跳过。',
@@ -658,7 +660,7 @@ export default {
     trackers: '公开 Tracker 地址', hint: '每行一个，最多 8 个。留空时仅在 DHT 宣告。',
     nodes: '采集节点', add: '添加节点', remove: '移除', url: '节点地址',
     token: '访问令牌', keep: '留空保留原令牌', required: '至少 16 个字符',
-    help: '最多 16 个节点。地址仅填写 HTTPS 来源，本机可用 HTTP。保存后，下次拉取会将设置同步到节点。移除节点只会停止拉取。',
+    help: '最多 16 个节点。地址仅填写 HTTPS 来源，本机可用 HTTP。移除节点只会停止拉取，节点仍沿用最后一次收到的策略。',
     saved: '已保存扩展协议设置', failed: '保存失败，请检查节点地址、令牌和间隔。',
   },
   home: {
