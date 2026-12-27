@@ -232,6 +232,7 @@ pnpm --dir flarum/extensions/sparkle-btn/js build
 
 ### 实体、Mapper 与事务
 
+- **所有业务数据库访问必须使用 MyBatis-Plus**（实体 + `BaseMapper`/`IService`，或 `@Mapper` 接口 + `src/main/resources/mapper/*.xml`）；禁止在业务服务、安全组件、仓储或插件业务代码中直接使用 `JdbcTemplate`、`NamedParameterJdbcTemplate` 或 `JdbcClient`（仅插件宿主兼容 API `PluginContext` 及测试中的库表断言可使用）。
 - 实体使用 MyBatis-Plus 注解和 Lombok `@Accessors(chain = true)`，表名/列名保留 snake_case，
   Java 字段使用 camelCase。表 `user` 是保留字，映射时必须写作 `"user"`。
 - 简单 CRUD 使用 `BaseMapper`/`IService`；复杂 SQL 放进 `src/main/resources/mapper/*.xml`，
