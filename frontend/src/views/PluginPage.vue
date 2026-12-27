@@ -18,6 +18,10 @@ async function receive(event: MessageEvent) {
   const target = frame.value?.contentWindow
   if (!target || event.origin !== location.origin || event.source !== target) return
   const { action, input, height } = event.data || {}
+  if (action === 'viewport') {
+    sendViewport()
+    return
+  }
   if (action === 'resize' && typeof height === 'number' && Number.isFinite(height) && height > 0) {
     frameHeight.value = Math.ceil(height)
     return
