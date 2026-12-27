@@ -7,6 +7,10 @@ import com.ghostchu.btn.sparkle.security.AdminPolicy;
 import com.ghostchu.btn.sparkle.security.SparkleUserDetails;
 import com.ghostchu.btn.sparkle.service.IUserService;
 import io.swagger.v3.oas.annotations.Operation;
+import com.ghostchu.btn.sparkle.controller.admin.dto.OperationAuditModels;
+import com.ghostchu.btn.sparkle.service.audit.AuditWrite;
+import io.swagger.v3.oas.annotations.media.Content;
+import io.swagger.v3.oas.annotations.media.ExampleObject;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.*;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -30,7 +34,7 @@ public class UserPluginController {
     }
 
     @GetMapping
-    @Operation(summary = "List enabled signed-in plugin pages")
+    @Operation(summary = "List enabled signed-in plugin pages", description = "Returns localized navbar labels only for active plugins that expose a user page.")
     public java.util.List<Map<String,String>> pages() {
         return plugins.listPlugins().stream().filter(p -> p.getState() == PluginState.ENABLED
                 && p.getInstance() instanceof UserPagePlugin).map(p -> {
@@ -39,17 +43,23 @@ public class UserPluginController {
                 }).toList();
     }
 
-    @GetMapping("/{id}/assets/{*path}")
-    @Operation(summary = "Load an authenticated plugin page asset")
-    public ResponseEntity<byte[]> asset(@PathVariable String id, @PathVariable String path) {
+    @GetMapping("/{id}/assets/**")
+    @Operation(summary = "Load an authenticated plugin page asset", description = "Serves a packaged file below the enabled plugin UI root. Returns 404 for unavailable pages.")
+    public ResponseEntity<byte[]> asset(@PathVariable String id, jakarta.servlet.http.HttpServletRequest request) {
+        String path = request.getRequestURI().split("/assets/", 2)[1];
         page(id);
-        var asset = plugins.readPluginAsset(id, path.substring(1))
+        var asset = plugins.readPluginAsset(id, path)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
         return ResponseEntity.ok().contentType(MediaType.parseMediaType(asset.contentType())).body(asset.bytes());
     }
 
     @PostMapping("/{id}/actions/{action}")
-    @Operation(summary = "Execute a signed-in plugin action with plugin-defined JSON input and output")
+    // Plugins own their transactional domain audit. This dispatcher also handles read-only polling.
+    @AuditWrite(module = OperationAuditModels.Module.INTEGRATIONS, operation = OperationAuditModels.Operation.IGNORE)
+    @Operation(summary = "Execute a signed-in plugin action with plugin-defined JSON input and output",
+            description = "Resolves the current user and roles for each call. Plugins authorize their actions and audit mutations.",
+            requestBody = @io.swagger.v3.oas.annotations.parameters.RequestBody(content = @Content(
+                    mediaType = "application/json", examples = @ExampleObject(value = "{\"month\":\"2026-12\"}"))))
     public Object action(@AuthenticationPrincipal SparkleUserDetails principal, @PathVariable String id,
                          @PathVariable String action, @RequestBody Map<String,Object> body) {
         if (principal == null) throw new ResponseStatusException(HttpStatus.UNAUTHORIZED);

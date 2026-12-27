@@ -18,6 +18,20 @@ import static org.mockito.Mockito.when;
 
 class PointsServiceTest {
     @Test
+    void pluginSpendRejectsOverdraftAndRecordsOnlySuccessfulDebit() {
+        var mapper = mock(PointsMapper.class);
+        var service = new PointsService(mapper, new ObjectMapper(), mock(PointAwardContext.class),
+                mock(PointToggleService.class), mock(PointRulesService.class), mock(BtnRuntimeConfigService.class));
+        var event = java.util.UUID.randomUUID();
+        when(mapper.adjustBalance(7, -200)).thenReturn(null, 50L);
+        org.junit.jupiter.api.Assertions.assertThrows(org.springframework.web.server.ResponseStatusException.class,
+                () -> service.spend(7, 200, "pixelboard.draw", event));
+        org.junit.jupiter.api.Assertions.assertEquals(50, service.spend(7, 200, "pixelboard.draw", event));
+        org.mockito.Mockito.verify(mapper).insertLedger(eq(7L), eq(event), org.mockito.ArgumentMatchers.any(),
+                eq("pixelboard.draw"), eq(-200L), eq(0L), eq(0L), eq(-200L), eq("{}"));
+    }
+
+    @Test
     void adjustmentUsesReturnedBalanceForAuditWithoutAReadLock() throws Exception {
         var mapper = mock(PointsMapper.class);
         var service = new PointsService(mapper, new ObjectMapper(), mock(PointAwardContext.class),
