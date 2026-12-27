@@ -1,12 +1,9 @@
 package com.ghostchu.btn.sparkle.service;
 
-import com.ghostchu.btn.sparkle.constants.RedisKeyConstant;
 import com.ghostchu.btn.sparkle.controller.admin.dto.BtExtensionSettings.Node;
-import com.ghostchu.btn.sparkle.mapper.BtExtensionMapper;
-import com.ghostchu.btn.sparkle.mapper.BtExtensionMapper.Metadata;
-import com.ghostchu.btn.sparkle.util.InfoHashUtil;
-import org.springframework.beans.factory.annotation.Qualifier;
-import org.springframework.data.redis.core.RedisTemplate;
+import com.ghostchu.btn.sparkle.mq.SparkleMqService;
+import com.ghostchu.btn.sparkle.mq.SparkleMqTopics;
+import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
 import java.io.IOException;
@@ -18,18 +15,13 @@ import java.util.ArrayList;
 import java.util.List;
 
 @Service
+@RequiredArgsConstructor
 public class BtCatalogImporter {
     private static final long MAX_BYTES = 256L << 20;
-    private final BtExtensionMapper mapper;
-    private final RedisTemplate<String, String> redis;
-    private final BtClassifierService classifier;
+    private final SparkleMqService mq;
 
-    public BtCatalogImporter(BtExtensionMapper mapper, BtClassifierService classifier,
-                             @Qualifier("stringStringRedisTemplate") RedisTemplate<String, String> redis) {
-        this.mapper = mapper;
-        this.classifier = classifier;
-        this.redis = redis;
-    }
+    record Entry(String hash, String name, long size) {}
+    record Batch(List<Entry> entries) {}
 
     void download(Node node) throws IOException, SQLException {
         var connection = BtExtensionService.connect(node, "catalog", new byte[0]);
@@ -53,7 +45,6 @@ public class BtCatalogImporter {
     }
 
     private void read(Path path) throws SQLException {
-        var policy = classifier.forImport();
         try (var db = DriverManager.getConnection("jdbc:sqlite:" + path.toUri() + "?mode=ro&immutable=1");
              var sql = db.createStatement()) {
             sql.execute("PRAGMA trusted_schema=OFF");
@@ -70,29 +61,24 @@ public class BtCatalogImporter {
                       AND typeof(name)='text' AND length(CAST(name AS blob)) BETWEEN 1 AND 1024
                       AND typeof(size)='integer' AND size>0
                     """)) {
-                var batch = new ArrayList<Metadata>(500);
+                var batch = new ArrayList<Entry>(500);
                 while (rows.next()) {
                     String hash = rows.getString(1);
                     String name = rows.getString(2).strip();
                     if (!hash.matches("[0-9a-f]{40}") || name.isBlank() || name.indexOf(0) >= 0) continue;
                     long size = rows.getLong(3);
-                    batch.add(new Metadata(InfoHashUtil.getHashedIdentifier(hash), hash, name, size,
-                            policy.tagsForImport(name, size)));
+                    batch.add(new Entry(hash, name, size));
                     if (batch.size() == 500) {
-                        apply(batch);
+                        publish(batch);
                         batch.clear();
                     }
                 }
-                if (!batch.isEmpty()) apply(batch);
+                if (!batch.isEmpty()) publish(batch);
             }
         }
     }
 
-    private void apply(List<Metadata> batch) {
-        var changed = mapper.enrich(batch);
-        if (!changed.isEmpty()) {
-            String prefix = RedisKeyConstant.TORRENT_META_PREFIX.getKey();
-            redis.delete(changed.stream().map(id -> prefix + id).toList());
-        }
+    private void publish(List<Entry> batch) {
+        mq.sendJson(mq.topic(SparkleMqTopics.BTN_CATALOG_IMPORT), null, null, new Batch(List.copyOf(batch)));
     }
 }

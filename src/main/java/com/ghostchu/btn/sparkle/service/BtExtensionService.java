@@ -40,13 +40,13 @@ public class BtExtensionService {
         String raw = config.getRawValues(List.of(KEY)).getOrDefault(KEY, "");
         String override = config.getExternalOverride(KEY, raw);
         if (override != null) raw = override;
-        return raw.isBlank() ? new BtExtensionSettings(false, true, true, 5, 10, List.of("udp://tracker.opentrackr.org:1337/announce"), List.of())
+        return raw.isBlank() ? new BtExtensionSettings(false, true, true, true, 5, 10, List.of("udp://tracker.opentrackr.org:1337/announce"), List.of())
                 : JSON.readValue(raw, BtExtensionSettings.class);
     }
 
     public BtExtensionSettings read() {
         var s = settings();
-        return new BtExtensionSettings(s.visible(), s.enabled(), s.catalog(), s.minutes(), s.seconds(), s.trackers(),
+        return new BtExtensionSettings(s.visible(), s.enabled(), s.catalog(), s.fillName(), s.minutes(), s.seconds(), s.trackers(),
                 s.nodes().stream().map(node -> new Node(node.url(), null)).toList());
     }
 
@@ -67,7 +67,7 @@ public class BtExtensionService {
             if (!seen.add(node.url()) || token == null || !token.matches("[!-~]{16,256}")) throw invalid();
             nodes.add(new Node(node.url(), token));
         }
-        String value = JSON.writeValueAsString(new BtExtensionSettings(s.visible(), s.enabled(), s.catalog(), s.minutes(),
+        String value = JSON.writeValueAsString(new BtExtensionSettings(s.visible(), s.enabled(), s.catalog(), s.fillName(), s.minutes(),
                 s.seconds(), s.trackers(), nodes));
         if (value.length() > 4096) throw invalid();
         config.updateSensitive(KEY, value, operator);

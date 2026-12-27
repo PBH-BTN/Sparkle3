@@ -52,6 +52,17 @@ class BtExtensionMapperTest {
                 assertEquals("new", rows.getString(1));
                 assertEquals(9, rows.getLong(2));
             }
+            sql.execute("INSERT INTO torrent VALUES (4,false,'tags-only',null,null,0)");
+            var noName = java.util.List.of(new BtExtensionMapper.Metadata("tags-only", "abc", null, 55, "[\"tag\"]"));
+            assertEquals(java.util.List.of("tags-only"), mapper.enrich(noName));
+            assertEquals("[\"tag\"]", mapper.classifiedTags(4));
+            try (var rows = sql.executeQuery("SELECT torrent_name, size FROM torrent WHERE id=4")) {
+                rows.next();
+                org.junit.jupiter.api.Assertions.assertNull(rows.getString(1));
+                assertEquals(55, rows.getLong(2));
+            }
+            assertEquals(0, mapper.enrich(noName).size());
+            mapper.enrich(java.util.List.of(new BtExtensionMapper.Metadata("tags-only", "abc", null, 55, "[]")));
             var labels = java.util.List.of(
                     new BtExtensionMapper.Metadata("unknown", "aaa", "discard", 20L, "[\"film\"]"),
                     new BtExtensionMapper.Metadata("private", "abc", "ignored", 9L, "[\"film\"]"),

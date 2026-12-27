@@ -92,7 +92,7 @@ public class AdminBtExtensionController {
                                     @io.swagger.v3.oas.annotations.parameters.RequestBody(description = "Collection settings", required = true,
                                             content = @Content(mediaType = "application/json", schema = @Schema(implementation = BtExtensionSettings.class),
                                                     examples = @ExampleObject(name = "request", value = """
-                                                            {"visible":true,"enabled":true,"catalog":true,"minutes":5,"seconds":10,"trackers":[],"nodes":[]}
+                                                            {"visible":true,"enabled":true,"catalog":true,"fillName":true,"minutes":5,"seconds":10,"trackers":[],"nodes":[]}
                                                             """)))
                                     @RequestBody BtExtensionSettings settings) throws BusinessException {
         service.save(settings, principal.getUserId());

@@ -4,6 +4,10 @@ import com.ghostchu.btn.sparkle.controller.admin.dto.BtExtensionSettings;
 import com.ghostchu.btn.sparkle.controller.admin.dto.BtExtensionSettings.Node;
 import com.ghostchu.btn.sparkle.exception.BusinessException;
 import com.ghostchu.btn.sparkle.mapper.BtExtensionMapper;
+import com.ghostchu.btn.sparkle.mq.RocketMqProperties;
+import com.ghostchu.btn.sparkle.mq.SparkleMqService;
+import com.ghostchu.btn.sparkle.service.tasks.TaskStatusService;
+import org.springframework.mock.env.MockEnvironment;
 import com.sun.net.httpserver.HttpServer;
 import org.junit.jupiter.api.Test;
 
@@ -26,10 +30,11 @@ class BtExtensionServiceTest {
                 {"visible":false,"enabled":true,"catalog":true,"minutes":5,"seconds":10,"trackers":[],
                  "nodes":[{"url":"https://example.org","token":"abcdefghijklmnop"}]}
                 """));
+        assertTrue(service.read().fillName());
         assertNull(service.read().nodes().getFirst().token());
         service.save(service.read(), 1L);
         verify(config).updateSensitive(anyString(), contains("abcdefghijklmnop"), eq(1L));
-        assertThrows(BusinessException.class, () -> service.save(new BtExtensionSettings(true, true, true, 1, 10,
+        assertThrows(BusinessException.class, () -> service.save(new BtExtensionSettings(true, true, true, false, 1, 10,
                 List.of(), List.of(new Node("https://example.net", ""))), 1L));
         assertFalse(service.trend(7).visible());
         assertThrows(BusinessException.class, () -> service.trend(2));
@@ -54,21 +59,62 @@ class BtExtensionServiceTest {
             exchange.getResponseBody().write(bytes);
             exchange.close();
         });
+        var props = new RocketMqProperties();
+        String namesrv = System.getenv("SPARKLE_ROCKETMQ_TEST_NAMESRV");
+        props.setEnabled(namesrv != null && !namesrv.isBlank());
+        if (props.isEnabled()) props.setNamesrvAddr(namesrv);
+        String prefix = "sparkle_test_" + java.util.UUID.randomUUID().toString().replace("-", "") + "_";
+        props.setTopicPrefix(prefix);
+        props.setProducerGroup(prefix + "producer");
+        var mq = new SparkleMqService(props);
         server.start();
         try {
+            mq.start();
+            new BtCatalogConsumer(mq, service, new BtClassifierService(config, mapper), mapper,
+                    mock(org.springframework.data.redis.core.RedisTemplate.class),
+                    new TaskStatusService(new MockEnvironment())).afterSingletonsInstantiated();
             when(config.getRawValues(List.of(BtClassifierService.KEY))).thenReturn(Map.of(BtClassifierService.KEY, """
                     {"enabled":true,"tags":["Example"],"rules":[
                       {"enabled":true,"any":["SAMPLE"],"all":[],"exclude":[],"extensions":[],"tags":["Example"],"stop":false}
                     ]}
                     """));
-            var importer = new BtCatalogImporter(mapper, new BtClassifierService(config, mapper),
-                    mock(org.springframework.data.redis.core.RedisTemplate.class));
+            var importer = new BtCatalogImporter(mq);
             importer.download(new Node("http://127.0.0.1:" + server.getAddress().getPort(), "test"));
-            verify(mapper).enrich(List.of(new BtExtensionMapper.Metadata(
+            verify(mapper, timeout(props.isEnabled() ? 30000 : 3000)).enrich(List.of(new BtExtensionMapper.Metadata(
                     com.ghostchu.btn.sparkle.util.InfoHashUtil.getHashedIdentifier(hash), hash, "sample", 123L, "[\"Example\"]")));
         } finally {
+            mq.shutdown();
             server.stop(0);
         }
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void pendingBatchesUseCurrentSwitchesAndPropagateFailures() throws Exception {
+        var mq = new SparkleMqService(new RocketMqProperties());
+        var classifier = mock(BtClassifierService.class);
+        var policy = mock(BtClassifierService.Policy.class);
+        when(classifier.forImport()).thenReturn(policy);
+        when(policy.tagsForImport("sample", 12)).thenReturn("[\"film\"]");
+        var consumer = new BtCatalogConsumer(mq, service, classifier, mapper,
+                mock(org.springframework.data.redis.core.RedisTemplate.class), new TaskStatusService(new MockEnvironment()));
+        String hash = "a".repeat(40);
+        var batch = new BtCatalogImporter.Batch(List.of(new BtCatalogImporter.Entry(hash, "sample", 12)));
+        var message = new com.ghostchu.btn.sparkle.plugin.api.mq.MqMessage("test", null, null, "1",
+                mq.objectMapper().writeValueAsBytes(batch), 0);
+        String raw = """
+                {"visible":false,"enabled":true,"catalog":false,"fillName":false,"minutes":5,"seconds":10,"trackers":[],"nodes":[]}
+                """;
+        when(config.getRawValues(any())).thenReturn(Map.of(BtExtensionService.KEY, raw))
+                .thenReturn(Map.of(BtExtensionService.KEY, raw.replace("catalog\":false", "catalog\":true")));
+        consumer.consume(message);
+        verifyNoInteractions(mapper, classifier);
+        consumer.consume(message);
+        verify(mapper).enrich(List.of(new BtExtensionMapper.Metadata(
+                com.ghostchu.btn.sparkle.util.InfoHashUtil.getHashedIdentifier(hash), hash, null, 12, "[\"film\"]")));
+        when(mapper.enrich(anyList())).thenThrow(new IllegalStateException("sensitive"));
+        var error = assertThrows(IllegalStateException.class, () -> consumer.consume(message));
+        assertFalse(error.getMessage().contains("sensitive"));
     }
 
     @Test

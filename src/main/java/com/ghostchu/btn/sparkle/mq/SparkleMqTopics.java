@@ -7,6 +7,7 @@ public final class SparkleMqTopics {
     private SparkleMqTopics() {
     }
 
+    public static final String BTN_CATALOG_IMPORT = "btn_catalog_import";
     public static final String BTN_SWARM_INGEST = "btn_swarm_ingest";
     public static final String BTN_BAN_INGEST = "btn_ban_ingest";
     public static final String BTN_CLIENT_DISCOVERY = "btn_client_discovery";
