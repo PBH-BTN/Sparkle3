@@ -231,7 +231,7 @@ public class DatabaseConfigService {
         if (key == null || key.isBlank()) {
             throw new BusinessException(HttpStatus.BAD_REQUEST, "Config key is required");
         }
-        if (value == null || value.length() > 4_096) {
+        if (value == null || value.length() > 1_048_576) {
             throw new BusinessException(HttpStatus.BAD_REQUEST, "Sensitive config value is invalid");
         }
         if (isExcludedKey(key)) {
