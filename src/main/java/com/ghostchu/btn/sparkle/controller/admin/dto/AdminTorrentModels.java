@@ -31,11 +31,11 @@ public final class AdminTorrentModels {
     ) {}
 
     public record Page(
-            List<Item> records,
-            int current,
-            int size,
-            long total,
-            List<String> availableTags
+            @Schema(description = "Matching torrents on this page") List<Item> records,
+            @Schema(description = "One-based page number") int current,
+            @Schema(description = "Maximum records per page") int size,
+            @Schema(description = "Total matching torrents") long total,
+            @Schema(description = "Configured classifier tags available for selection") List<String> availableTags
     ) {}
 
     public record UpdateRequest(
