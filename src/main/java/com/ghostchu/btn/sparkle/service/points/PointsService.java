@@ -258,6 +258,18 @@ public class PointsService {
         return balanceAfter;
     }
 
+    @Transactional
+    public long spend(long userId, long bytes, String event, java.util.UUID requestId) {
+        if (bytes <= 0 || !event.matches("[a-z0-9_-]+[.][a-z0-9_-]{1,24}") || event.length() > 40) {
+            throw new IllegalArgumentException();
+        }
+        Long after = pointsMapper.adjustBalance(userId, -bytes);
+        if (after == null) throw new org.springframework.web.server.ResponseStatusException(HttpStatus.CONFLICT);
+        pointsMapper.insertLedger(userId, requestId, OffsetDateTime.now(ZoneOffset.UTC),
+                event, -bytes, 0, 0, -bytes, "{}");
+        return after;
+    }
+
     private List<ClaimResult> claimAwards(
             long userId,
             List<PointAwardBucket.Claim> claims

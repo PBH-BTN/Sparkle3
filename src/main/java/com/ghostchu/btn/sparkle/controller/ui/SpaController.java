@@ -12,6 +12,7 @@ public class SpaController {
 
     @GetMapping({
             "/",
+            "/plugins/{pluginId}", "/plugins/{pluginId}/{page}",
             "/login",
             "/register",
             "/user",
