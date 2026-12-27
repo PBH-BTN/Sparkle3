@@ -1263,6 +1263,7 @@ export default {
       ADMIN_ADJUSTMENT: 'Administrator adjustment',
     },
     events: {
+      pixelboard: { draw: 'Draw on board', personal: 'Reset board quota', everyone: 'Reset all board quotas' },
       DAILY_LOGIN: 'Daily sign-in',
       BAN_HISTORY_SYNC: 'BanHistory sync',
       SWARM_SYNC: 'Swarm sync',

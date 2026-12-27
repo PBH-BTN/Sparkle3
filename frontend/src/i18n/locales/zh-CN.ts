@@ -1239,6 +1239,7 @@ export default {
       ADMIN_ADJUSTMENT: '管理员调整',
     },
     events: {
+      pixelboard: { draw: '画板绘制', personal: '重置画板配额', everyone: '重置全站画板配额' },
       DAILY_LOGIN: '每日签到',
       BAN_HISTORY_SYNC: 'BanHistory 同步',
       SWARM_SYNC: 'Swarm 同步',
