@@ -10,6 +10,8 @@ import com.ghostchu.btn.sparkle.service.tasks.TaskStatusService;
 import org.springframework.mock.env.MockEnvironment;
 import com.sun.net.httpserver.HttpServer;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import java.net.InetSocketAddress;
 import java.util.List;
@@ -41,9 +43,10 @@ class BtExtensionServiceTest {
         verifyNoInteractions(mapper);
     }
 
-    @Test
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
     @SuppressWarnings("unchecked")
-    void importsOnlyCompleteCatalogRows() throws Exception {
+    void importsOnlyCompleteCatalogRows(boolean gzip) throws Exception {
         var file = java.nio.file.Files.createTempFile("catalog-test", ".sqlite");
         String hash = "a".repeat(40);
         try (var db = java.sql.DriverManager.getConnection("jdbc:sqlite:" + file);
@@ -55,9 +58,17 @@ class BtExtensionServiceTest {
         java.nio.file.Files.delete(file);
         var server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
         server.createContext("/v1/catalog", exchange -> {
-            exchange.sendResponseHeaders(200, bytes.length);
-            exchange.getResponseBody().write(bytes);
-            exchange.close();
+            try (exchange) {
+                if (!"gzip".equals(exchange.getRequestHeaders().getFirst("Accept-Encoding"))) {
+                    exchange.sendResponseHeaders(406, -1);
+                    return;
+                }
+                if (gzip) exchange.getResponseHeaders().set("Content-Encoding", "gzip");
+                exchange.sendResponseHeaders(200, gzip ? 0 : bytes.length);
+                try (var out = gzip ? new java.util.zip.GZIPOutputStream(exchange.getResponseBody()) : exchange.getResponseBody()) {
+                    out.write(bytes);
+                }
+            }
         });
         var props = new RocketMqProperties();
         String namesrv = System.getenv("SPARKLE_ROCKETMQ_TEST_NAMESRV");
@@ -84,6 +95,31 @@ class BtExtensionServiceTest {
                     com.ghostchu.btn.sparkle.util.InfoHashUtil.getHashedIdentifier(hash), hash, "sample", 123L, "[\"Example\"]")));
         } finally {
             mq.shutdown();
+            server.stop(0);
+        }
+    }
+
+    @Test
+    void rejectsTruncatedGzipBeforeImport() throws Exception {
+        var bytes = new java.io.ByteArrayOutputStream();
+        try (var gzip = new java.util.zip.GZIPOutputStream(bytes)) {
+            gzip.write(new byte[8192]);
+        }
+        var server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        server.createContext("/v1/catalog", exchange -> {
+            try (exchange) {
+                exchange.getResponseHeaders().set("Content-Encoding", "gzip");
+                exchange.sendResponseHeaders(200, 0);
+                exchange.getResponseBody().write(bytes.toByteArray(), 0, bytes.size() - 4);
+            }
+        });
+        server.start();
+        try {
+            var mq = mock(SparkleMqService.class);
+            var node = new Node("http://127.0.0.1:" + server.getAddress().getPort(), "test");
+            assertThrows(java.io.IOException.class, () -> new BtCatalogImporter(mq).download(node));
+            verifyNoInteractions(mq);
+        } finally {
             server.stop(0);
         }
     }
