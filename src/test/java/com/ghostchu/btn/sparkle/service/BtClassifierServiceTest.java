@@ -73,4 +73,20 @@ class BtClassifierServiceTest {
         assertEquals(List.of("Video", "HD"), service.lookup(1));
         assertTrue(service.lookup(2).isEmpty());
     }
+
+    @Test
+    void hardcodedDiscardedTagIsAllowedWithoutListingAndCancelsImport() throws Exception {
+        String configWithDiscarded = """
+                {"enabled":true,"tags":[],"rules":[
+                  {"enabled":true,"any":["forbidden"],"all":[],"exclude":[],"extensions":[],
+                   "tags":["*DISCARDED*"],"stop":true}
+                ]}
+                """;
+        var parsed = BtClassifierService.parse(configWithDiscarded);
+        var policy = new BtClassifierService.Policy(parsed);
+        assertEquals(List.of(BtClassifierService.DISCARDED_TAG), policy.match("Forbidden.Content.mkv", 1024));
+        assertTrue(policy.classifyForImport("Forbidden.Content.mkv", 1024).discarded());
+        assertFalse(policy.classifyForImport("Normal.Content.mkv", 1024).discarded());
+        assertEquals("[]", policy.classifyForImport("Normal.Content.mkv", 1024).tagsJson());
+    }
 }

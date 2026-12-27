@@ -80,18 +80,24 @@ public class BtCatalogConsumer implements SmartInitializingSingleton {
                 }
                 var policy = classifier.forImport();
                 var updates = new ArrayList<Metadata>(entries.size());
+                int discarded = 0;
                 for (var row : entries) {
                     if (row == null || row.hash() == null || !row.hash().matches("[0-9a-f]{40}")
                             || row.size() <= 0 || row.name() == null || row.name().isBlank()
                             || row.name().length() > 1024 || row.name().indexOf(0) >= 0) continue;
+                    var classification = policy.classifyForImport(row.name(), row.size());
+                    if (classification.discarded()) {
+                        discarded++;
+                        continue;
+                    }
                     String storedName = options.fillName()
                             ? (crypto != null ? crypto.encrypt(row.name()) : row.name())
                             : null;
                     updates.add(new Metadata(InfoHashUtil.getHashedIdentifier(row.hash()), row.hash(),
-                            storedName, row.size(), policy.tagsForImport(row.name(), row.size())));
+                            storedName, row.size(), classification.tagsJson()));
                 }
                 if (updates.isEmpty()) {
-                    run.skipped("No valid entries");
+                    run.skipped(discarded > 0 ? "All entries discarded (" + discarded + ")" : "No valid entries");
                     return;
                 }
                 var changed = mapper.enrich(updates);
@@ -99,7 +105,9 @@ public class BtCatalogConsumer implements SmartInitializingSingleton {
                     String prefix = RedisKeyConstant.TORRENT_META_PREFIX.getKey();
                     redis.delete(changed.stream().map(id -> prefix + id).toList());
                 }
-                run.success("Processed " + updates.size() + " catalog entries");
+                run.success(discarded > 0
+                        ? "Processed " + updates.size() + " catalog entries (" + discarded + " discarded)"
+                        : "Processed " + updates.size() + " catalog entries");
             } catch (RuntimeException e) {
                 // MQ logs the exception message. Never include a raw payload or SQL parameters.
                 var failure = new IllegalStateException("Catalog batch failed (" + e.getClass().getSimpleName() + ")", e);

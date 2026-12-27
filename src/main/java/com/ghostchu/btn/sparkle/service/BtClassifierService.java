@@ -20,6 +20,7 @@ import java.util.Locale;
 @RequiredArgsConstructor
 @Slf4j
 public class BtClassifierService {
+    public static final String DISCARDED_TAG = "*DISCARDED*";
     static final String KEY = "sparkle.bt-extensions.classifier";
     private static final Classifier OFF = new Classifier(false, List.of(), List.of());
     private static final ObjectMapper JSON = new ObjectMapper();
@@ -55,6 +56,7 @@ public class BtClassifierService {
         if (value == null || !validList(value.tags(), 64, 40) || value.rules() == null
                 || value.rules().size() > 100) throw invalid();
         var tags = new HashSet<>(value.tags());
+        tags.add(DISCARDED_TAG);
         for (Rule r : value.rules()) {
             if (r == null || !validList(r.tags(), 64, 40) || !tags.containsAll(r.tags())
                     || !validList(r.any(), 32, 100) || !validList(r.all(), 32, 100)
@@ -111,8 +113,18 @@ public class BtClassifierService {
             return terms.stream().map(x -> x.toLowerCase(Locale.ROOT)).toList();
         }
 
+        record Classification(boolean discarded, String tagsJson) {}
+
+        Classification classifyForImport(String name, long size) {
+            if (!enabled) return new Classification(false, null);
+            List<String> matched = match(name, size);
+            if (matched.contains(DISCARDED_TAG)) return new Classification(true, null);
+            return new Classification(false, JSON.writeValueAsString(matched));
+        }
+
         String tagsForImport(String name, long size) {
-            return enabled ? JSON.writeValueAsString(match(name, size)) : null;
+            var result = classifyForImport(name, size);
+            return result.discarded() ? null : result.tagsJson();
         }
 
         List<String> match(String name, long size) {

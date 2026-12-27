@@ -1,12 +1,17 @@
 <script setup lang="ts">
-import { onMounted, ref, watch } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { Message } from '@arco-design/web-vue'
 import { adminApi } from '@/api/admin'
 import type { BtClassifier } from '@/api/adminTypes'
 
 const { t } = useI18n()
+const DISCARDED_TAG = '*DISCARDED*'
 const form = ref<BtClassifier>({ enabled: false, tags: [], rules: [] })
+const assignableTags = computed(() => [
+  DISCARDED_TAG,
+  ...form.value.tags.filter(tag => tag !== DISCARDED_TAG),
+])
 const fields = ['any', 'all', 'exclude', 'extensions'] as const
 const loaded = ref(false)
 const busy = ref(false)
@@ -30,7 +35,7 @@ async function load() {
 
 function changeTags(values: unknown) {
   if (!Array.isArray(values) || values.some(value => typeof value !== 'string')) return
-  if (form.value.rules.some(rule => rule.tags.some(tag => !values.includes(tag)))) {
+  if (form.value.rules.some(rule => rule.tags.some(tag => tag !== DISCARDED_TAG && !values.includes(tag)))) {
     Message.warning(t('btClassifier.used'))
     return
   }
@@ -108,7 +113,7 @@ onMounted(load)
             </a-form-item>
           </div>
           <a-form-item :label="t('btClassifier.assign')">
-            <a-select v-model="rule.tags" multiple :options="form.tags" />
+            <a-select v-model="rule.tags" multiple :options="assignableTags" />
           </a-form-item>
         </section>
         <a-space wrap>
@@ -124,7 +129,7 @@ onMounted(load)
             </a-input-number>
             <a-button :disabled="!sample.trim() || size == null" @click="run('preview')">{{ t('btClassifier.test') }}</a-button>
             <a-space v-if="preview" wrap>
-              <a-tag v-for="tag in preview" :key="tag" color="blue">{{ tag }}</a-tag>
+              <a-tag v-for="tag in preview" :key="tag" :color="tag === DISCARDED_TAG ? 'red' : 'blue'">{{ tag }}</a-tag>
               <span v-if="!preview.length">{{ t('btClassifier.empty') }}</span>
             </a-space>
           </div>

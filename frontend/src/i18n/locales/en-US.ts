@@ -650,7 +650,7 @@ export default {
   },
   btClassifier: {
     title: 'Torrent import classifier', enabled: 'Classify on import',
-    help: 'Only existing non-private torrents are eligible. Each import reassigns tags in rule order and clears them if nothing matches. Turning this off preserves saved tags.',
+    help: 'Only existing non-private torrents are eligible. Each import reassigns tags in rule order and clears them if nothing matches. Matching the built-in *DISCARDED* tag cancels importing that torrent completely without writing its name, size, or tags. Turning this off preserves saved tags.',
     tags: 'Available tags', enter: 'Type and press Enter to add', add: 'Add rule', rule: 'Rule {n}', assign: 'Assign tags',
     any: 'Name contains any', all: 'Name contains all', exclude: 'Exclude names containing any',
     extensions: 'Name suffixes (e.g. mkv, tar.gz)', min: 'Minimum size (MiB)', max: 'Maximum size (MiB)',

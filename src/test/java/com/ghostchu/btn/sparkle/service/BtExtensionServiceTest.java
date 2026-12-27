@@ -95,7 +95,8 @@ class BtExtensionServiceTest {
         var classifier = mock(BtClassifierService.class);
         var policy = mock(BtClassifierService.Policy.class);
         when(classifier.forImport()).thenReturn(policy);
-        when(policy.tagsForImport("sample", 12)).thenReturn("[\"film\"]");
+        when(policy.classifyForImport("sample", 12))
+                .thenReturn(new BtClassifierService.Policy.Classification(false, "[\"film\"]"));
         var consumer = new BtCatalogConsumer(mq, service, classifier, mapper,
                 mock(org.springframework.data.redis.core.RedisTemplate.class), new TaskStatusService(new MockEnvironment()));
         String hash = "a".repeat(40);
@@ -115,6 +116,35 @@ class BtExtensionServiceTest {
         when(mapper.enrich(anyList())).thenThrow(new IllegalStateException("sensitive"));
         var error = assertThrows(IllegalStateException.class, () -> consumer.consume(message));
         assertFalse(error.getMessage().contains("sensitive"));
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void skipsEntriesMatchedAsDiscardedWithoutWritingToDatabase() throws Exception {
+        var mq = new SparkleMqService(new RocketMqProperties());
+        var classifier = mock(BtClassifierService.class);
+        var policy = mock(BtClassifierService.Policy.class);
+        when(classifier.forImport()).thenReturn(policy);
+        when(policy.classifyForImport("blocked-item", 12))
+                .thenReturn(new BtClassifierService.Policy.Classification(true, null));
+        when(policy.classifyForImport("allowed-item", 34))
+                .thenReturn(new BtClassifierService.Policy.Classification(false, "[\"ok\"]"));
+        var consumer = new BtCatalogConsumer(mq, service, classifier, mapper,
+                mock(org.springframework.data.redis.core.RedisTemplate.class), new TaskStatusService(new MockEnvironment()));
+        String blockedHash = "a".repeat(40);
+        String allowedHash = "b".repeat(40);
+        var batch = new BtCatalogImporter.Batch(List.of(
+                new BtCatalogImporter.Entry(blockedHash, "blocked-item", 12),
+                new BtCatalogImporter.Entry(allowedHash, "allowed-item", 34)
+        ));
+        var message = new com.ghostchu.btn.sparkle.plugin.api.mq.MqMessage("test", null, null, "1",
+                mq.objectMapper().writeValueAsBytes(batch), 0);
+        when(config.getRawValues(any())).thenReturn(Map.of(BtExtensionService.KEY, """
+                {"visible":false,"enabled":true,"catalog":true,"fillName":true,"minutes":5,"seconds":10,"trackers":[],"nodes":[]}
+                """));
+        consumer.consume(message);
+        verify(mapper).enrich(List.of(new BtExtensionMapper.Metadata(
+                com.ghostchu.btn.sparkle.util.InfoHashUtil.getHashedIdentifier(allowedHash), allowedHash, "allowed-item", 34, "[\"ok\"]")));
     }
 
     @Test
