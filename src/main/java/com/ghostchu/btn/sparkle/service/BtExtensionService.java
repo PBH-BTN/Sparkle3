@@ -146,6 +146,31 @@ public class BtExtensionService {
         }
     }
 
+    public void pushPolicy() throws BusinessException {
+        var s = settings();
+        if (s.nodes().isEmpty()) return;
+        long hour = Instant.now().getEpochSecond() / 3600;
+        byte[] policy = JSON.writeValueAsBytes(Map.of("enabled", s.enabled(), "seconds", s.seconds(),
+                "trackers", s.trackers()));
+        var errors = new ArrayList<String>();
+        for (Node node : s.nodes()) {
+            try {
+                pull(node, policy, hour);
+            } catch (Exception e) {
+                String detail = e.getMessage() != null && !e.getMessage().isBlank()
+                        ? e.getClass().getSimpleName() + ": " + e.getMessage()
+                        : e.getClass().getSimpleName();
+                log.warn("BTN-BNSP node {} push failed ({})", node.url(), detail);
+                errors.add(node.url() + " (" + detail + ")");
+            }
+        }
+        if (!errors.isEmpty()) {
+            throw new BusinessException(HttpStatus.BAD_GATEWAY,
+                    "配置已保存，但节点下发失败: " + String.join("; ", errors));
+        }
+        nextPoll = Instant.now().getEpochSecond() / 60 + s.minutes();
+    }
+
     private record Batch(String id, long hour, Map<String, Long> counts) {}
 
     void pull(Node node, byte[] policy, long hour) throws IOException {
@@ -186,7 +211,7 @@ public class BtExtensionService {
         try {
             int status = connection.getResponseCode();
             if (status == 204) return new byte[0];
-            if (status != 200) throw new IOException("Collection failed");
+            if (status != 200) throw new IOException("HTTP " + status);
             try (var in = connection.getInputStream()) {
                 byte[] result = in.readNBytes(65537);
                 if (result.length > 65536) throw new IOException("Response too large");

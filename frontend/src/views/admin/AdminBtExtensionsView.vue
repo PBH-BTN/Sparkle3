@@ -4,6 +4,7 @@ import { useI18n } from 'vue-i18n'
 import { Message } from '@arco-design/web-vue'
 import BtClassifierEditor from './BtClassifierEditor.vue'
 import { adminApi } from '@/api/admin'
+import { notifyRequestError } from '@/api/http'
 import type { BtExtensionSettings } from '@/api/adminTypes'
 
 const { t } = useI18n()
@@ -41,8 +42,8 @@ async function save() {
       nodes: form.value.nodes.map(entry => ({ url: entry.url.trim().replace(/\/$/, ''), token: entry.token })),
     }))
     Message.success(t('btExtensions.saved'))
-  } catch {
-    Message.error(t('btExtensions.failed'))
+  } catch (error) {
+    notifyRequestError(error, t('btExtensions.failed'))
   } finally {
     busy.value = false
   }

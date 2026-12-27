@@ -96,6 +96,7 @@ public class AdminBtExtensionController {
                                                             """)))
                                     @RequestBody BtExtensionSettings settings) throws BusinessException {
         service.save(settings, principal.getUserId());
+        service.pushPolicy();
         return service.read();
     }
 }
