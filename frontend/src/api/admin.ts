@@ -132,7 +132,19 @@ function queryString(values: object) {
 }
 
 const tagPath = '/api/admin/ip-tags'
+const classifierPath = '/api/admin/bt-extensions/classifier'
+type BtClassifier = import('./adminTypes').BtClassifier
+
 export const adminApi = {
+  btClassifier: () => request<BtClassifier>(classifierPath),
+  saveBtClassifier: (body: BtClassifier) =>
+    request<BtClassifier>(classifierPath, { method: 'PUT', body: JSON.stringify(body) }, { notifyOnError: false }),
+  previewBtClassifier: (classifier: BtClassifier, name: string, sizeMiB: number) =>
+    request<string[]>(classifierPath + '/preview', {
+      method: 'POST', body: JSON.stringify({ classifier, name, sizeMiB }),
+    }, { notifyOnError: false }),
+  btClassifierTags: (id: string) =>
+    request<string[]>(classifierPath + '/torrents/' + encodeURIComponent(id)),
   btExtensions: () => request<import('./adminTypes').BtExtensionSettings>('/api/admin/bt-extensions'),
   saveBtExtensions: (body: import('./adminTypes').BtExtensionSettings) =>
     request<import('./adminTypes').BtExtensionSettings>('/api/admin/bt-extensions', {

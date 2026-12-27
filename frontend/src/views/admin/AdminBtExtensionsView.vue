@@ -2,6 +2,7 @@
 import { onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { Message } from '@arco-design/web-vue'
+import BtClassifierEditor from './BtClassifierEditor.vue'
 import { adminApi } from '@/api/admin'
 import type { BtExtensionSettings } from '@/api/adminTypes'
 
@@ -103,6 +104,7 @@ onMounted(load)
       </a-result>
     </a-spin>
   </a-card>
+  <BtClassifierEditor />
 </template>
 
 <style scoped>
