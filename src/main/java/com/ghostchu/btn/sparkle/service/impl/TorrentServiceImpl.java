@@ -5,6 +5,7 @@ import com.ghostchu.btn.sparkle.constants.RedisKeyConstant;
 import com.ghostchu.btn.sparkle.entity.Torrent;
 import com.ghostchu.btn.sparkle.mapper.TorrentMapper;
 import com.ghostchu.btn.sparkle.service.ITorrentService;
+import com.ghostchu.btn.sparkle.service.TorrentNameCryptoService;
 import com.ghostchu.btn.sparkle.service.TorrentRegistration;
 import com.ghostchu.btn.sparkle.service.btn.BtnRuntimeConfigService;
 import com.ghostchu.btn.sparkle.util.RedisBloomFilter;
@@ -43,6 +44,9 @@ import java.util.Set;
 public class TorrentServiceImpl extends ServiceImpl<TorrentMapper, Torrent> implements ITorrentService {
     private static final Duration REDIS_CACHE_TTL = Duration.ofMinutes(10);
     private static final long ADMIT_BUCKET_SECONDS = 300L;
+
+    @Autowired(required = false)
+    private TorrentNameCryptoService torrentNameCryptoService;
     private static final Duration ADMIT_BF_TTL = Duration.ofMinutes(10);
     // 256 KB fixed-size Bloom admission filter: prevents one-hit-wonder torrents from bloating Redis
     private static final RedisBloomFilter ADMISSION_FILTER = new RedisBloomFilter(2_097_152L, 4);
@@ -138,7 +142,9 @@ public class TorrentServiceImpl extends ServiceImpl<TorrentMapper, Torrent> impl
                         .setSize(spec.size() != null ? spec.size() : 0L)
                         .setPrivateTorrent(spec.isPrivate())
                         .setInfoHash(spec.infoHash())
-                        .setTorrentName(spec.torrentName())
+                        .setTorrentName(torrentNameCryptoService != null
+                                ? torrentNameCryptoService.encrypt(spec.torrentName())
+                                : spec.torrentName())
                         .setLastSeenAt(now));
             }
             for (int i = 0; i < toInsert.size(); i += DB_CHUNK_SIZE) {

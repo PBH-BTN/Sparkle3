@@ -23,6 +23,7 @@ public class AdminTorrentService {
     private static final ObjectMapper JSON = new ObjectMapper();
     private final AdminTorrentMapper mapper;
     private final BtClassifierService classifierService;
+    private final TorrentNameCryptoService crypto;
     private final RedisTemplate<String, Object> redis;
 
     public Page list(String keyword, String tag, Boolean privateTorrent, int page, int size) {
@@ -57,7 +58,7 @@ public class AdminTorrentService {
             throw new BusinessException(HttpStatus.BAD_REQUEST, "Torrent size must be non-negative");
         }
         List<String> normalizedTags = normalizeTags(request.tags());
-        mapper.updateTorrent(id, name, size, request.privateTorrent());
+        mapper.updateTorrent(id, crypto.encrypt(name), size, request.privateTorrent());
         if (normalizedTags.isEmpty()) {
             mapper.deleteTags(id);
         } else {
@@ -105,7 +106,7 @@ public class AdminTorrentService {
                 row.id(),
                 row.torrentIdentifier(),
                 row.infoHash(),
-                row.torrentName(),
+                crypto.decrypt(row.torrentName()),
                 row.size(),
                 row.privateTorrent(),
                 row.lastSeenAt(),

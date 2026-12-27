@@ -13,6 +13,7 @@ import com.ghostchu.btn.sparkle.service.tasks.TaskScheduleType;
 import com.ghostchu.btn.sparkle.service.tasks.TaskStatusService;
 import com.ghostchu.btn.sparkle.util.InfoHashUtil;
 import org.springframework.beans.factory.SmartInitializingSingleton;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.data.redis.core.RedisTemplate;
 import org.springframework.stereotype.Service;
@@ -29,18 +30,27 @@ public class BtCatalogConsumer implements SmartInitializingSingleton {
     private final BtExtensionMapper mapper;
     private final RedisTemplate<String, String> redis;
     private final TaskStatusService tasks;
+    private final TorrentNameCryptoService crypto;
     // The local MQ transport dispatches on unbounded virtual threads.
     private final Semaphore slots = new Semaphore(2, true);
 
     public BtCatalogConsumer(SparkleMqService mq, BtExtensionService settings, BtClassifierService classifier,
                              BtExtensionMapper mapper, @Qualifier("stringStringRedisTemplate") RedisTemplate<String, String> redis,
                              TaskStatusService tasks) {
+        this(mq, settings, classifier, mapper, redis, tasks, null);
+    }
+
+    @Autowired
+    public BtCatalogConsumer(SparkleMqService mq, BtExtensionService settings, BtClassifierService classifier,
+                             BtExtensionMapper mapper, @Qualifier("stringStringRedisTemplate") RedisTemplate<String, String> redis,
+                             TaskStatusService tasks, TorrentNameCryptoService crypto) {
         this.mq = mq;
         this.settings = settings;
         this.classifier = classifier;
         this.mapper = mapper;
         this.redis = redis;
         this.tasks = tasks;
+        this.crypto = crypto;
         tasks.ensure(new TaskDefinition(TASK, TaskGroup.SYNC, TaskKind.ASYNC,
                 "admin.tasks.items.mq-btn-catalog-import.name", "admin.tasks.items.mq-btn-catalog-import.description",
                 TaskScheduleType.EVENT, "", 0L, 0L, null, true));
@@ -74,8 +84,11 @@ public class BtCatalogConsumer implements SmartInitializingSingleton {
                     if (row == null || row.hash() == null || !row.hash().matches("[0-9a-f]{40}")
                             || row.size() <= 0 || row.name() == null || row.name().isBlank()
                             || row.name().length() > 1024 || row.name().indexOf(0) >= 0) continue;
+                    String storedName = options.fillName()
+                            ? (crypto != null ? crypto.encrypt(row.name()) : row.name())
+                            : null;
                     updates.add(new Metadata(InfoHashUtil.getHashedIdentifier(row.hash()), row.hash(),
-                            options.fillName() ? row.name() : null, row.size(), policy.tagsForImport(row.name(), row.size())));
+                            storedName, row.size(), policy.tagsForImport(row.name(), row.size())));
                 }
                 if (updates.isEmpty()) {
                     run.skipped("No valid entries");
