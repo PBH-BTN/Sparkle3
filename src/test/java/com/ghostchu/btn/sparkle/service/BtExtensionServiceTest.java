@@ -118,6 +118,30 @@ class BtExtensionServiceTest {
     }
 
     @Test
+    void sendsNodePolicyEvenWhenCollectionIsDisabled() throws Exception {
+        var server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        var received = new java.util.concurrent.atomic.AtomicReference<byte[]>();
+        server.createContext("/v1/snapshot", exchange -> {
+            received.set(exchange.getRequestBody().readAllBytes());
+            exchange.sendResponseHeaders(204, -1);
+            exchange.close();
+        });
+        server.start();
+        try {
+            var json = new tools.jackson.databind.ObjectMapper();
+            var node = new Node("http://127.0.0.1:" + server.getAddress().getPort(), "abcdefghijklmnop");
+            var trackers = List.of("udp://example.org:1234/announce");
+            var settings = new BtExtensionSettings(false, false, false, false, 5, 17, trackers, List.of(node));
+            when(config.getRawValues(any())).thenReturn(Map.of(BtExtensionService.KEY, json.writeValueAsString(settings)));
+            service.refresh();
+            assertEquals(json.valueToTree(Map.of("enabled", false, "seconds", 17, "trackers", trackers)),
+                    json.readTree(received.get()));
+        } finally {
+            server.stop(0);
+        }
+    }
+
+    @Test
     void pullsWithoutAcknowledgement() throws Exception {
         var server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
         var requests = new AtomicInteger();
