@@ -4,6 +4,7 @@ import com.ghostchu.btn.sparkle.controller.admin.dto.AdminModels.PageResult;
 import com.ghostchu.btn.sparkle.controller.admin.dto.MailAdminModels.AuditEntry;
 import com.ghostchu.btn.sparkle.controller.admin.dto.MailAdminModels.AuditSettings;
 import com.ghostchu.btn.sparkle.exception.BusinessException;
+import com.ghostchu.btn.sparkle.mapper.MailAuditMapper;
 import com.ghostchu.btn.sparkle.service.DatabaseConfigService;
 import com.ghostchu.btn.sparkle.service.retention.BatchDeleteExecutor;
 import com.ghostchu.btn.sparkle.service.tasks.MonitoredScheduledTask;
@@ -14,7 +15,6 @@ import jakarta.mail.internet.AddressException;
 import jakarta.mail.internet.InternetAddress;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
-import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
@@ -34,21 +34,21 @@ public class MailAuditService {
     private static final long CLEANUP_MILLIS = 3_600_000;
 
     private final DatabaseConfigService configService;
-    private final JdbcTemplate jdbc;
+    private final MailAuditMapper mailAuditMapper;
     private final BatchDeleteExecutor batchDeleteExecutor;
 
-    public MailAuditService(DatabaseConfigService configService, JdbcTemplate jdbc) {
-        this(configService, jdbc, BatchDeleteExecutor.withDefaults());
+    public MailAuditService(DatabaseConfigService configService, MailAuditMapper mailAuditMapper) {
+        this(configService, mailAuditMapper, BatchDeleteExecutor.withDefaults());
     }
 
     @Autowired
     public MailAuditService(
             DatabaseConfigService configService,
-            JdbcTemplate jdbc,
+            MailAuditMapper mailAuditMapper,
             BatchDeleteExecutor batchDeleteExecutor
     ) {
         this.configService = configService;
-        this.jdbc = jdbc;
+        this.mailAuditMapper = mailAuditMapper;
         this.batchDeleteExecutor = batchDeleteExecutor;
     }
 
@@ -93,25 +93,19 @@ public class MailAuditService {
 
     @Transactional(propagation = Propagation.REQUIRES_NEW)
     public void recordSent(OffsetDateTime sentAt, String from, String recipient, String subject, boolean blindCopied) {
-        jdbc.update("""
-                INSERT INTO smtp_mail_audit (sent_at, from_address, recipient_address, subject, blind_copied)
-                VALUES (?, ?, ?, ?, ?)
-                """, sentAt, from, recipient, subject, blindCopied);
+        mailAuditMapper.insertSent(sentAt, from, recipient, subject, blindCopied);
     }
 
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     public PageResult<AuditEntry> list(long page, int size) {
         OffsetDateTime cutoff = cutoff();
-        long total = jdbc.queryForObject("SELECT count(*) FROM smtp_mail_audit WHERE sent_at >= ?", Long.class, cutoff);
+        long total = mailAuditMapper.countSince(cutoff);
         long pages = Math.ceilDiv(total, size);
         long current = Math.clamp(page, 1, Math.max(1, pages));
-        var records = jdbc.query("""
-                SELECT id, sent_at, from_address, recipient_address, subject, blind_copied
-                FROM smtp_mail_audit WHERE sent_at >= ?
-                ORDER BY sent_at DESC, id DESC LIMIT ? OFFSET ?
-                """, (rs, row) -> new AuditEntry(rs.getString("id"), rs.getObject("sent_at", OffsetDateTime.class),
-                rs.getString("from_address"), rs.getString("recipient_address"), rs.getString("subject"),
-                rs.getBoolean("blind_copied")), cutoff, size, (current - 1) * size);
+        var records = mailAuditMapper.listSince(cutoff, size, (current - 1) * size).stream()
+                .map(row -> new AuditEntry(row.id(), row.sentAt(), row.fromAddress(),
+                        row.recipientAddress(), row.subject(), row.blindCopied()))
+                .toList();
         return new PageResult<>(records, current, size, total, pages);
     }
 
@@ -122,13 +116,8 @@ public class MailAuditService {
             scheduleType = TaskScheduleType.FIXED_DELAY, intervalMillis = CLEANUP_MILLIS, initialDelayMillis = CLEANUP_MILLIS)
     public void cleanup() {
         OffsetDateTime cutoff = cutoff();
-        var result = batchDeleteExecutor.deleteAll("smtp-mail-audit-cleanup", limit -> jdbc.update("""
-                WITH expired AS (
-                    SELECT ctid FROM smtp_mail_audit WHERE sent_at < ?
-                    LIMIT ? FOR UPDATE SKIP LOCKED
-                )
-                DELETE FROM smtp_mail_audit audit USING expired WHERE audit.ctid = expired.ctid
-                """, cutoff, limit));
+        var result = batchDeleteExecutor.deleteAll("smtp-mail-audit-cleanup",
+                limit -> mailAuditMapper.cleanupExpiredBatch(cutoff, limit));
         if (result.alreadyRunning()) {
             MonitoredTaskOutcome.skipped("SMTP audit cleanup is already running");
         } else if (result.totalDeleted() == 0) {

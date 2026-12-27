@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.ghostchu.btn.sparkle.mapper.MailAuditMapper">
+
+    <insert id="insertSent">
+        INSERT INTO smtp_mail_audit (sent_at, from_address, recipient_address, subject, blind_copied)
+        VALUES (#{sentAt}, #{fromAddress}, #{recipientAddress}, #{subject}, #{blindCopied})
+    </insert>
+
+    <select id="countSince" resultType="long">
+        SELECT count(*) FROM smtp_mail_audit WHERE sent_at &gt;= #{cutoff}
+    </select>
+
+    <select id="listSince" resultType="com.ghostchu.btn.sparkle.mapper.MailAuditMapper$MailAuditRow">
+        SELECT id::text AS id,
+               sent_at,
+               from_address,
+               recipient_address,
+               subject,
+               blind_copied
+        FROM smtp_mail_audit
+        WHERE sent_at &gt;= #{cutoff}
+        ORDER BY sent_at DESC, id DESC
+        LIMIT #{limit} OFFSET #{offset}
+    </select>
+
+    <delete id="cleanupExpiredBatch">
+        WITH expired AS (
+            SELECT ctid FROM smtp_mail_audit
+            WHERE sent_at &lt; #{cutoff}
+            LIMIT #{limit} FOR UPDATE SKIP LOCKED
+        )
+        DELETE FROM smtp_mail_audit audit
+        USING expired
+        WHERE audit.ctid = expired.ctid
+    </delete>
+
+</mapper>

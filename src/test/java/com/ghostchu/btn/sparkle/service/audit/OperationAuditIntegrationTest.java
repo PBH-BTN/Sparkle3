@@ -54,7 +54,7 @@ class OperationAuditIntegrationTest {
     private OperationAuditStore audit;
 
     @BeforeEach
-    void migrate() {
+    void migrate() throws Exception {
         assertTrue(baseUrl.matches("jdbc:postgresql://[^/]+/[^?]*test[^?]*"), "Use a dedicated test database");
         root = new JdbcTemplate(new DriverManagerDataSource(baseUrl, username, password));
         database = "sparkle_operation_audit_test_" + UUID.randomUUID().toString().replace("-", "").substring(0, 12);
@@ -71,7 +71,18 @@ class OperationAuditIntegrationTest {
                        (102, '', 'target@example.invalid', 'Target', now(), now())
                 """);
         transactionManager = new DataSourceTransactionManager(dataSource);
-        audit = new OperationAuditStore(JdbcClient.create(dataSource));
+        var configuration = new org.apache.ibatis.session.Configuration(new org.apache.ibatis.mapping.Environment(
+                "operation-audit", new org.mybatis.spring.transaction.SpringManagedTransactionFactory(), dataSource));
+        configuration.setMapUnderscoreToCamelCase(true);
+        configuration.getTypeHandlerRegistry().register(UUID.class, com.ghostchu.btn.sparkle.converter.UuidTypeHandler.class);
+        try (var input = getClass().getClassLoader().getResourceAsStream("mapper/OperationAuditMapper.xml")) {
+            new org.apache.ibatis.builder.xml.XMLMapperBuilder(
+                    input, configuration, "mapper/OperationAuditMapper.xml", configuration.getSqlFragments()).parse();
+        }
+        var auditMapper = new org.mybatis.spring.SqlSessionTemplate(
+                new org.apache.ibatis.session.SqlSessionFactoryBuilder().build(configuration))
+                .getMapper(com.ghostchu.btn.sparkle.mapper.OperationAuditMapper.class);
+        audit = new OperationAuditStore(auditMapper);
     }
 
     @AfterEach

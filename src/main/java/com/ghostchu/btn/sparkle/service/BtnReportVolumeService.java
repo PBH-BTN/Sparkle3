@@ -4,6 +4,7 @@ import com.ghostchu.btn.sparkle.constants.NotificationCategory;
 import com.ghostchu.btn.sparkle.entity.User;
 import com.ghostchu.btn.sparkle.entity.Userapp;
 import com.ghostchu.btn.sparkle.exception.BusinessException;
+import com.ghostchu.btn.sparkle.mapper.BtnRiskAlertMapper;
 import com.ghostchu.btn.sparkle.mapper.UserAppsHeartbeatMapper.HeartbeatIpCount;
 import com.ghostchu.btn.sparkle.mapper.UserAppsHeartbeatMapper;
 import com.ghostchu.btn.sparkle.mq.SparkleMqService;
@@ -24,7 +25,6 @@ import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.data.redis.core.RedisTemplate;
 import org.springframework.data.redis.core.script.DefaultRedisScript;
-import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -70,7 +70,7 @@ public class BtnReportVolumeService implements SmartInitializingSingleton {
     private final IUserappService apps;
     private final IUserService users;
     private final UserMessageService messages;
-    private final JdbcTemplate jdbc;
+    private final BtnRiskAlertMapper riskAlertMapper;
     private final TransactionTemplate transactions;
     private final UserAppsHeartbeatMapper heartbeats;
     private final AtomicLong nextWarning = new AtomicLong();
@@ -78,14 +78,14 @@ public class BtnReportVolumeService implements SmartInitializingSingleton {
     public BtnReportVolumeService(BtnRuntimeConfigService config,
                                   @Qualifier("stringStringRedisTemplate") RedisTemplate<String, String> redis,
                                   IUserappService apps, IUserService users, UserMessageService messages,
-                                  JdbcTemplate jdbc, PlatformTransactionManager transactionManager,
+                                  BtnRiskAlertMapper riskAlertMapper, PlatformTransactionManager transactionManager,
                                   UserAppsHeartbeatMapper heartbeats, SparkleMqService mq, TaskStatusService tasks) {
         this.config = config;
         this.redis = redis;
         this.apps = apps;
         this.users = users;
         this.messages = messages;
-        this.jdbc = jdbc;
+        this.riskAlertMapper = riskAlertMapper;
         this.transactions = new TransactionTemplate(transactionManager);
         this.heartbeats = heartbeats;
         this.mq = mq;
@@ -263,10 +263,8 @@ public class BtnReportVolumeService implements SmartInitializingSingleton {
 
     private boolean deliverBatch(Batch batch) {
         // Serialize redeliveries of this batch until the first inbox transaction commits.
-        jdbc.queryForObject("SELECT pg_advisory_xact_lock(hashtextextended(?, 0)) IS NOT NULL",
-                Boolean.class, batch.id().toString());
-        if (Boolean.TRUE.equals(jdbc.queryForObject("SELECT EXISTS(SELECT 1 FROM user_messages WHERE dispatch_id = ?)",
-                Boolean.class, batch.id()))) {
+        riskAlertMapper.acquireAdvisoryXactLock(batch.id().toString());
+        if (riskAlertMapper.existsUserMessageByDispatchId(batch.id())) {
             return false;
         }
         boolean delivered = false;

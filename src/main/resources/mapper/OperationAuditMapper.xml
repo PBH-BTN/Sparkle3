@@ -1,0 +1,135 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.ghostchu.btn.sparkle.mapper.OperationAuditMapper">
+
+    <sql id="SearchFromAndWhere">
+        FROM public.operation_audit_events event
+        LEFT JOIN public.operation_audit_identities actor
+          ON actor.occurred_at = event.occurred_at
+         AND actor.event_id = event.id
+         AND actor.subject = 'ACTOR'
+        LEFT JOIN LATERAL (
+            SELECT count(*) AS links, min(identity.target_id) AS target_id
+            FROM public.operation_audit_identities identity
+            WHERE identity.occurred_at = event.occurred_at
+              AND identity.event_id = event.id
+              AND identity.subject = 'TARGET'
+        ) target ON event.private_target_links &gt; 0
+        WHERE event.occurred_at &gt;= #{from} AND event.occurred_at &lt; #{to}
+        <if test="actorId != null">
+            AND actor.user_id = #{actorId}
+        </if>
+        <if test="role != null">
+            AND event.actor_role = #{role}
+        </if>
+        <if test="module != null">
+            AND event.module = #{module}
+        </if>
+        <if test="operation != null">
+            AND event.operation = #{operation}
+        </if>
+        <if test="outcome != null">
+            AND event.outcome = #{outcome}
+        </if>
+        <if test="targetType != null">
+            AND event.target_type = #{targetType}
+        </if>
+        <if test="targetId != null">
+            AND (CASE WHEN target.links = event.private_target_links THEN target.target_id ELSE event.public_target_id END) = #{targetId}
+        </if>
+        <if test="requestId != null">
+            AND event.request_id = #{requestId}
+        </if>
+        <if test="anonymized != null">
+            AND ((event.has_actor AND actor.user_id IS NULL) OR (event.private_target_links &gt; coalesce(target.links, 0))) = #{anonymized}
+        </if>
+    </sql>
+
+    <insert id="insertEvent">
+        INSERT INTO public.operation_audit_events
+            (occurred_at, id, request_id, actor_role, module, operation, action, outcome,
+             target_type, public_target_id, has_actor, private_target_links)
+        VALUES (
+            #{time}, #{id}, #{requestId}, #{role}, #{module}, #{operation}, #{action}, #{outcome},
+            #{targetType}, #{publicId}, #{hasActor}, #{targetLinks}
+        )
+    </insert>
+
+    <select id="lockUserForKeyShare" resultType="java.lang.Long">
+        SELECT id FROM public."user" WHERE id = #{userId} FOR KEY SHARE
+    </select>
+
+    <select id="isAccountDeletionCompleted" resultType="boolean">
+        SELECT EXISTS (
+            SELECT 1 FROM public.user_account_deletion_request
+            WHERE user_id = #{userId} AND status = 'COMPLETED'
+        )
+    </select>
+
+    <insert id="insertIdentity">
+        INSERT INTO public.operation_audit_identities (occurred_at, event_id, subject, user_id, target_id)
+        VALUES (#{time}, #{id}, #{subject}, #{userId}, #{targetId})
+    </insert>
+
+    <delete id="deleteUserIdentities">
+        DELETE FROM public.operation_audit_identities WHERE user_id = #{userId}
+    </delete>
+
+    <delete id="deleteUserApplicationTargetIdentities">
+        DELETE FROM public.operation_audit_identities identity
+        USING public.userapp app, public.operation_audit_events event
+        WHERE app.owner = #{userId}
+          AND identity.subject = 'TARGET'
+          AND identity.target_id = app.id::text
+          AND event.target_type = 'APPLICATION'
+          AND event.occurred_at = identity.occurred_at
+          AND event.id = identity.event_id
+    </delete>
+
+    <select id="findApplicationOwners" resultType="java.lang.Long">
+        SELECT owner FROM public.userapp WHERE id = #{id}
+    </select>
+
+    <select id="findCommentAuthors" resultType="java.lang.Long">
+        SELECT author_user_id FROM public.ip_query_comments WHERE id = #{id}
+    </select>
+
+    <select id="findMessageParticipants" resultType="java.lang.Long">
+        SELECT sender_user_id FROM public.user_messages WHERE id = #{id} AND sender_user_id IS NOT NULL
+        UNION
+        SELECT recipient_user_id FROM public.user_messages WHERE id = #{id}
+    </select>
+
+    <select id="findTokenOwners" resultType="java.lang.Long">
+        SELECT user_id FROM public.user_api_tokens WHERE id = CAST(#{id} AS uuid)
+    </select>
+
+    <select id="findExportOwners" resultType="java.lang.Long">
+        SELECT user_id FROM public.data_export_jobs WHERE id = CAST(#{id} AS uuid)
+    </select>
+
+    <select id="countEvents" resultType="long">
+        SELECT count(*)
+        <include refid="SearchFromAndWhere"/>
+    </select>
+
+    <select id="searchEvents" resultType="com.ghostchu.btn.sparkle.mapper.OperationAuditMapper$AuditEventRow">
+        SELECT event.id,
+               event.occurred_at,
+               event.request_id,
+               event.actor_role,
+               event.module,
+               event.operation,
+               event.action,
+               event.outcome,
+               event.target_type,
+               actor.user_id::text AS user_id,
+               (CASE WHEN target.links = event.private_target_links THEN target.target_id ELSE event.public_target_id END) AS target_id,
+               (event.has_actor AND actor.user_id IS NULL) AS actor_anonymized,
+               (event.private_target_links &gt; coalesce(target.links, 0)) AS target_anonymized
+        <include refid="SearchFromAndWhere"/>
+        ORDER BY event.occurred_at DESC, event.id DESC
+        LIMIT #{size} OFFSET #{offset}
+    </select>
+
+</mapper>

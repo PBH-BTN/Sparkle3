@@ -1,0 +1,138 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.ghostchu.btn.sparkle.mapper.DataRetentionMapper">
+
+    <select id="listRules" resultType="com.ghostchu.btn.sparkle.mapper.DataRetentionMapper$RetentionRuleRow">
+        SELECT id, target_type, name, enabled, priority, retention_ms,
+               filter_expression::text AS filter_expression, created_at, updated_at
+        FROM public.data_retention_rules
+        <where>
+            <if test="targetType != null">
+                target_type = #{targetType}
+            </if>
+        </where>
+        ORDER BY
+        <if test="targetType == null">target_type ASC,</if>
+        priority ASC, id ASC
+    </select>
+
+    <select id="listEnabledRules" resultType="com.ghostchu.btn.sparkle.mapper.DataRetentionMapper$RetentionRuleRow">
+        SELECT id, target_type, name, enabled, priority, retention_ms,
+               filter_expression::text AS filter_expression, created_at, updated_at
+        FROM public.data_retention_rules
+        WHERE target_type = #{targetType} AND enabled = TRUE
+        ORDER BY priority ASC, id ASC
+    </select>
+
+    <select id="insertRule" resultType="com.ghostchu.btn.sparkle.mapper.DataRetentionMapper$RetentionRuleRow">
+        INSERT INTO public.data_retention_rules
+            (target_type, name, enabled, priority, retention_ms, filter_expression, created_at, updated_at, updated_by)
+        VALUES (
+            #{targetType}, #{name}, #{enabled}, #{priority}, #{retentionMs},
+            CAST(#{filterExpression} AS jsonb), #{createdAt}, #{updatedAt}, #{updatedBy}
+        )
+        RETURNING id, target_type, name, enabled, priority, retention_ms,
+                  filter_expression::text AS filter_expression, created_at, updated_at
+    </select>
+
+    <select id="updateRule" resultType="com.ghostchu.btn.sparkle.mapper.DataRetentionMapper$RetentionRuleRow">
+        UPDATE public.data_retention_rules
+        SET target_type = #{targetType},
+            name = #{name},
+            enabled = #{enabled},
+            priority = #{priority},
+            retention_ms = #{retentionMs},
+            filter_expression = CAST(#{filterExpression} AS jsonb),
+            updated_at = #{updatedAt},
+            updated_by = #{updatedBy}
+        WHERE id = #{id}
+        RETURNING id, target_type, name, enabled, priority, retention_ms,
+                  filter_expression::text AS filter_expression, created_at, updated_at
+    </select>
+
+    <delete id="deleteRule">
+        DELETE FROM public.data_retention_rules WHERE id = #{id}
+    </delete>
+
+    <select id="decompressChunk" resultType="java.lang.String">
+        SELECT decompress_chunk(CAST(#{qualifiedChunk} AS regclass), if_compressed =&gt; true)::text
+    </select>
+
+    <select id="compressChunk" resultType="java.lang.String">
+        SELECT compress_chunk(CAST(#{qualifiedChunk} AS regclass), if_not_compressed =&gt; true)::text
+    </select>
+
+    <select id="dropBanHistoryChunksBefore" resultType="java.lang.String">
+        SELECT drop_chunks('public.ban_history'::regclass, older_than =&gt; CAST(#{cutoff} AS timestamptz))::text
+    </select>
+
+    <select id="findBanHistoryChunks" resultType="com.ghostchu.btn.sparkle.mapper.DataRetentionMapper$HypertableChunkRow">
+        SELECT chunk_schema, chunk_name, range_start, range_end, is_compressed AS compressed
+        FROM timescaledb_information.chunks
+        WHERE hypertable_schema = 'public'
+          AND hypertable_name = 'ban_history'
+          AND range_start &lt;= #{cutoff}
+        ORDER BY is_compressed ASC, range_start ASC
+    </select>
+
+    <select id="selectMinTimestamp" resultType="java.time.OffsetDateTime">
+        SELECT MIN(${timeColumn}) FROM ${qualifiedTable} WHERE ${timeColumn} &lt;= #{cutoff}
+    </select>
+
+    <select id="chunkHasMatchingRow" resultType="java.lang.Integer">
+        SELECT 1 FROM ${qualifiedChunk}
+        WHERE populate_time &lt;= #{cutoff}
+        <if test="predicateSql != null">
+            AND (${predicateSql})
+        </if>
+        LIMIT 1
+    </select>
+
+    <delete id="deleteChunkByCtidBatch">
+        WITH expired AS (
+            SELECT ctid FROM ${qualifiedChunk}
+            WHERE populate_time &lt;= #{cutoff}
+            <if test="predicateSql != null">
+                AND (${predicateSql})
+            </if>
+            LIMIT #{limit}
+        )
+        DELETE FROM ${qualifiedChunk} h
+        USING expired e
+        WHERE h.ctid = e.ctid
+    </delete>
+
+    <delete id="deleteBanHistoryWindowBatch">
+        WITH expired AS (
+            SELECT ctid FROM public.ban_history
+            WHERE populate_time &gt;= #{windowStart}
+              AND populate_time &lt; #{windowEnd}
+              AND populate_time &lt;= #{cutoff}
+            <if test="predicateSql != null">
+                AND (${predicateSql})
+            </if>
+            LIMIT #{limit}
+        )
+        DELETE FROM public.ban_history h
+        USING expired e
+        WHERE h.ctid = e.ctid
+    </delete>
+
+    <delete id="deleteSwarmTrackerWindowBatch">
+        WITH expired AS (
+            SELECT ctid FROM public.swarm_tracker
+            WHERE last_time_seen &gt;= #{windowStart}
+              AND last_time_seen &lt; #{windowEnd}
+              AND last_time_seen &lt;= #{cutoff}
+            <if test="predicateSql != null">
+                AND (${predicateSql})
+            </if>
+            LIMIT #{limit}
+            FOR UPDATE SKIP LOCKED
+        )
+        DELETE FROM public.swarm_tracker s
+        USING expired e
+        WHERE s.ctid = e.ctid
+    </delete>
+
+</mapper>

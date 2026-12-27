@@ -1,9 +1,9 @@
 package com.ghostchu.btn.sparkle.service;
 
+import com.ghostchu.btn.sparkle.mapper.SocialLoginMapper;
 import io.swagger.v3.oas.annotations.media.Schema;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
-import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
@@ -16,7 +16,7 @@ import java.util.List;
 @Service
 @RequiredArgsConstructor
 public class SocialLoginService {
-    private final JdbcTemplate jdbc;
+    private final SocialLoginMapper socialLoginMapper;
     private final ClientRegistrationRepository clients;
 
     static String brand(ClientRegistrationRepository clients, String key) {
@@ -71,17 +71,17 @@ public class SocialLoginService {
     }
 
     public List<Button> buttons() {
-        return jdbc.query("""
-                SELECT instance_key, display_name, icon_url, background_color, text_color, provider_type
-                FROM social_login_provider WHERE usable ORDER BY sort_order, instance_key
-                """, (rs, row) -> new Button(rs.getString(1), rs.getString(2), rs.getString(3),
-                rs.getString(4), rs.getString(5), java.util.Objects.requireNonNullElse(brand(clients, rs.getString(1)),
-                        rs.getString(6).toLowerCase(java.util.Locale.ROOT))));
+        return socialLoginMapper.listUsableButtons().stream()
+                .map(row -> new Button(row.instanceKey(), row.displayName(), row.iconUrl(),
+                        row.backgroundColor(), row.textColor(),
+                        java.util.Objects.requireNonNullElse(brand(clients, row.instanceKey()),
+                                row.providerType().toLowerCase(java.util.Locale.ROOT))))
+                .toList();
     }
 
     @Transactional
     public void save(List<Button> buttons) {
-        jdbc.queryForObject("SELECT singleton FROM social_login_policy FOR UPDATE", Boolean.class);
+        socialLoginMapper.lockPolicyForUpdate();
         var keys = new HashSet<String>();
         for (var button : buttons) {
             if (button == null || !button.valid() || !keys.add(button.key())) {
@@ -93,11 +93,8 @@ public class SocialLoginService {
         }
         int order = 0;
         for (var button : buttons) {
-            jdbc.update("""
-                    UPDATE social_login_provider SET sort_order = ?, display_name = ?, icon_url = ?,
-                    background_color = ?, text_color = ? WHERE instance_key = ?
-                    """, order++, button.name().strip(), button.iconUrl(), button.backgroundColor(),
-                    button.textColor(), button.key());
+            socialLoginMapper.updateProviderButton(order++, button.name().strip(), button.iconUrl(),
+                    button.backgroundColor(), button.textColor(), button.key());
         }
     }
 }

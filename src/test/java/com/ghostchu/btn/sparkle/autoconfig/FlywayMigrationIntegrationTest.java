@@ -170,8 +170,12 @@ class FlywayMigrationIntegrationTest {
     @Test
     void socialLoginDraftRequiresVerificationAndProtectsCredentials() throws Exception {
         configureFlyway().dataSource(url, username, password).load().migrate();
-        var jdbc = new JdbcTemplate(new DriverManagerDataSource(url, username, password));
-        var catalog = new com.ghostchu.btn.sparkle.service.SocialCatalog(jdbc, mock(), JacksonConfig.objectMapper);
+        var ds = new DriverManagerDataSource(url, username, password);
+        var jdbc = new JdbcTemplate(ds);
+        var catalog = new com.ghostchu.btn.sparkle.service.SocialCatalog(
+                mybatisMapper(ds, "mapper/SocialLoginMapper.xml",
+                        com.ghostchu.btn.sparkle.mapper.SocialLoginMapper.class),
+                mock(), JacksonConfig.objectMapper);
         for (String invalid : List.of("http://site.test", "https://site.test/path", "https://user@site.test",
                 "https://site.test?x", "https://site.test:65536", "https://site.test#fragment")) {
             assertThrows(org.springframework.web.server.ResponseStatusException.class, () -> catalog.saveOrigin(invalid));
@@ -201,9 +205,10 @@ class FlywayMigrationIntegrationTest {
     }
 
     @Test
-    void socialLoginRequiresExplicitBindingAndKeepsIdenticalIdsSeparate() {
+    void socialLoginRequiresExplicitBindingAndKeepsIdenticalIdsSeparate() throws Exception {
         configureFlyway().dataSource(url, username, password).load().migrate();
-        var jdbc = new JdbcTemplate(new DriverManagerDataSource(url, username, password));
+        var ds = new DriverManagerDataSource(url, username, password);
+        var jdbc = new JdbcTemplate(ds);
         var users = mock(com.ghostchu.btn.sparkle.mapper.UserMapper.class);
         var admin = new com.ghostchu.btn.sparkle.entity.User().setId(42L).setRoles(new String[]{"admin"});
         when(users.selectForUpdate(42L)).thenReturn(admin);
@@ -213,7 +218,10 @@ class FlywayMigrationIntegrationTest {
         var client = org.springframework.security.config.oauth2.client.CommonOAuth2Provider.GITHUB
                 .getBuilder("backup").clientId("test").clientSecret("test").build();
         var clients = new org.springframework.security.oauth2.client.registration.InMemoryClientRegistrationRepository(client);
-        var service = new com.ghostchu.btn.sparkle.service.SocialBindingService(jdbc, clients, users, deletion);
+        var service = new com.ghostchu.btn.sparkle.service.SocialBindingService(
+                mybatisMapper(ds, "mapper/SocialLoginMapper.xml",
+                        com.ghostchu.btn.sparkle.mapper.SocialLoginMapper.class),
+                clients, users, deletion);
         var principal = mock(org.springframework.security.oauth2.core.user.OAuth2User.class);
         when(principal.getAttributes()).thenReturn(java.util.Map.of("id", "123"));
         jdbc.update("INSERT INTO user_rel(platform, platform_user_id, bind_user_id) VALUES ('github','123',51)");
@@ -296,7 +304,7 @@ class FlywayMigrationIntegrationTest {
     }
 
     @Test
-    void addsSmtpAuditSettingsAndRetainsOnlyRecentDeliveries() {
+    void addsSmtpAuditSettingsAndRetainsOnlyRecentDeliveries() throws Exception {
         configureFlyway().dataSource(url, username, password).target("93").load().migrate();
         configureFlyway().dataSource(url, username, password).target("94").load().migrate();
         var jdbc = new JdbcTemplate(new DriverManagerDataSource(url, username, password));
@@ -305,7 +313,9 @@ class FlywayMigrationIntegrationTest {
         assertEquals("", jdbc.queryForObject("SELECT config_value FROM app_config_entries WHERE config_key = ?",
                 String.class, MailAuditService.BCC_ADDRESS_KEY));
 
-        var audit = new MailAuditService(mock(DatabaseConfigService.class), jdbc);
+        var audit = new MailAuditService(mock(DatabaseConfigService.class),
+                mybatisMapper(new DriverManagerDataSource(url, username, password),
+                        "mapper/MailAuditMapper.xml", com.ghostchu.btn.sparkle.mapper.MailAuditMapper.class));
         var now = OffsetDateTime.now(ZoneOffset.UTC);
         audit.recordSent(now.minusDays(31), "sender@example.test", "first@example.test", "Expired", false);
         audit.recordSent(now, "sender@example.test", "first@example.test", "Older record", false);
@@ -659,7 +669,7 @@ class FlywayMigrationIntegrationTest {
 
     @Test
     @SuppressWarnings("unchecked")
-    void btnBypassConflictsRetryAtomicallyAndNotifyAgainAfterResolution() {
+    void btnBypassConflictsRetryAtomicallyAndNotifyAgainAfterResolution() throws Exception {
         configureFlyway().dataSource(url, username, password).load().migrate();
         var dataSource = new DriverManagerDataSource(url, username, password);
         var jdbc = new JdbcTemplate(dataSource);
@@ -697,7 +707,9 @@ class FlywayMigrationIntegrationTest {
                 .thenThrow(new IllegalStateException("Simulated temporary delivery failure")).thenReturn(enabled);
         var messaging = messageService(dataSource, users, preferences);
         var alerts = new BtnBypassConflictAlertService(moduleConfig, redis, new ObjectMapper(),
-                new RulePreviewService(List.of(), List.of(), List.of(), manualRules), apps, users, messaging, jdbc);
+                new RulePreviewService(List.of(), List.of(), List.of(), manualRules), apps, users, messaging,
+                mybatisMapper(dataSource, "mapper/BtnRiskAlertMapper.xml",
+                        com.ghostchu.btn.sparkle.mapper.BtnRiskAlertMapper.class));
         var transaction = new TransactionTemplate(new DataSourceTransactionManager(dataSource));
         Runnable scan = () -> transaction.executeWithoutResult(status -> alerts.scan());
 
@@ -722,7 +734,7 @@ class FlywayMigrationIntegrationTest {
     }
 
     @Test
-    void btnGeoIpRiskUsesLateReceiptsAndRetriesDeliveryWithIndependentFamilyCooldowns() {
+    void btnGeoIpRiskUsesLateReceiptsAndRetriesDeliveryWithIndependentFamilyCooldowns() throws Exception {
         configureFlyway().dataSource(url, username, password).load().migrate();
         var dataSource = new DriverManagerDataSource(url, username, password);
         var jdbc = new JdbcTemplate(dataSource);
@@ -753,7 +765,9 @@ class FlywayMigrationIntegrationTest {
         when(preferences.preference(11L, NotificationCategory.ACCOUNT_SECURITY))
                 .thenThrow(new IllegalStateException("Simulated delivery failure")).thenReturn(enabled);
         var risk = new BtnAppGeoIpRiskService(config, btn, apps, users, messageService(dataSource, users, preferences),
-                jdbc, new DataSourceTransactionManager(dataSource));
+                mybatisMapper(dataSource, "mapper/BtnRiskAlertMapper.xml",
+                        com.ghostchu.btn.sparkle.mapper.BtnRiskAlertMapper.class),
+                new DataSourceTransactionManager(dataSource));
 
         OffsetDateTime time = OffsetDateTime.now(ZoneOffset.UTC).minusMinutes(1);
         var us = new BtnAppGeoIpRiskService.Region(4, "US", "WA");
@@ -880,7 +894,9 @@ class FlywayMigrationIntegrationTest {
         when(prefs.preference(12L, NotificationCategory.ACCOUNT_SECURITY)).thenReturn(
                 new NotificationPreference(NotificationCategory.ACCOUNT_SECURITY, false, false, true),
                 new NotificationPreference(NotificationCategory.ACCOUNT_SECURITY, true, true, true));
-        var risk = new BtnReportVolumeService(btn, null, null, null, messageService(dataSource, null, prefs), jdbc,
+        var risk = new BtnReportVolumeService(btn, null, null, null, messageService(dataSource, null, prefs),
+                mybatisMapper(dataSource, "mapper/BtnRiskAlertMapper.xml",
+                        com.ghostchu.btn.sparkle.mapper.BtnRiskAlertMapper.class),
                 new DataSourceTransactionManager(dataSource), heartbeatMapper(dataSource),
                 mock(SparkleMqService.class), new TaskStatusService(new MockEnvironment()));
         assertThrows(IllegalStateException.class, risk::scanHeartbeatIps);
@@ -993,6 +1009,18 @@ class FlywayMigrationIntegrationTest {
         }
     }
 
+    private <T> T mybatisMapper(DriverManagerDataSource dataSource, String resource, Class<T> mapperClass) throws Exception {
+        var configuration = new Configuration(new Environment("test-" + mapperClass.getSimpleName(),
+                new SpringManagedTransactionFactory(), dataSource));
+        configuration.setMapUnderscoreToCamelCase(true);
+        configuration.getTypeHandlerRegistry().register(InetAddressTypeHandler.class);
+        configuration.getTypeHandlerRegistry().register(UUID.class, com.ghostchu.btn.sparkle.converter.UuidTypeHandler.class);
+        try (var input = getClass().getClassLoader().getResourceAsStream(resource)) {
+            new XMLMapperBuilder(input, configuration, resource, configuration.getSqlFragments()).parse();
+        }
+        return new SqlSessionTemplate(new SqlSessionFactoryBuilder().build(configuration)).getMapper(mapperClass);
+    }
+
     private UserAppsHeartbeatMapper heartbeatMapper(DriverManagerDataSource dataSource) throws Exception {
         var configuration = new Configuration(new Environment("heartbeat-alerts",
                 new SpringManagedTransactionFactory(), dataSource));
@@ -1060,7 +1088,9 @@ class FlywayMigrationIntegrationTest {
                 }
             };
             var risk = new BtnReportVolumeService(btn, redis, apps, users, messageService(dataSource, users, preferences),
-                    jdbc, new DataSourceTransactionManager(dataSource), heartbeatMapper(dataSource), mq,
+                    mybatisMapper(dataSource, "mapper/BtnRiskAlertMapper.xml",
+                            com.ghostchu.btn.sparkle.mapper.BtnRiskAlertMapper.class),
+                    new DataSourceTransactionManager(dataSource), heartbeatMapper(dataSource), mq,
                     new TaskStatusService(new MockEnvironment()));
 
             jdbc.update("""
@@ -1111,7 +1141,9 @@ class FlywayMigrationIntegrationTest {
             try {
                 transport.start();
                 var live = new BtnReportVolumeService(btn, redis, apps, users, messageService(dataSource, users, preferences),
-                        jdbc, new DataSourceTransactionManager(dataSource), heartbeatMapper(dataSource), transport,
+                        mybatisMapper(dataSource, "mapper/BtnRiskAlertMapper.xml",
+                                com.ghostchu.btn.sparkle.mapper.BtnRiskAlertMapper.class),
+                        new DataSourceTransactionManager(dataSource), heartbeatMapper(dataSource), transport,
                         new TaskStatusService(new MockEnvironment()));
                 live.afterSingletonsInstantiated();
                 live.record(Module.SWARM, 21, 9);

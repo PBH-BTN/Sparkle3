@@ -1,13 +1,13 @@
 package com.ghostchu.btn.sparkle.security;
 
 import com.ghostchu.btn.sparkle.entity.User;
+import com.ghostchu.btn.sparkle.mapper.SocialLoginMapper;
 import com.ghostchu.btn.sparkle.service.IUserService;
 import com.ghostchu.btn.sparkle.service.mail.SmtpMailService;
 import jakarta.servlet.http.HttpSession;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.data.redis.core.RedisTemplate;
 import org.springframework.http.HttpStatus;
-import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
@@ -24,15 +24,15 @@ public class SocialRegistration {
     private static final String PREFIX = "sparkle:social:registration:";
     private final RedisTemplate<String, String> redis;
     private final IUserService users;
-    private final JdbcTemplate jdbc;
+    private final SocialLoginMapper socialLoginMapper;
     private final SmtpMailService mail;
     private final SecureRandom random = new SecureRandom();
 
     public SocialRegistration(@Qualifier("stringStringRedisTemplate") RedisTemplate<String, String> redis,
-                              IUserService users, JdbcTemplate jdbc, SmtpMailService mail) {
+                              IUserService users, SocialLoginMapper socialLoginMapper, SmtpMailService mail) {
         this.redis = redis;
         this.users = users;
-        this.jdbc = jdbc;
+        this.socialLoginMapper = socialLoginMapper;
         this.mail = mail;
     }
 
@@ -77,9 +77,9 @@ public class SocialRegistration {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN);
         }
         var identity = pending.identity();
-        if (!Boolean.TRUE.equals(jdbc.queryForObject("""
-                SELECT usable AND allow_registration AND active_version = ? FROM social_login_provider WHERE instance_key = ? FOR SHARE
-                """, Boolean.class, pending.version(), identity.instance()))) throw new ResponseStatusException(HttpStatus.CONFLICT);
+        if (!Boolean.TRUE.equals(socialLoginMapper.canRegister(identity.instance(), pending.version()))) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT);
+        }
         return users.registerIdentity(identity, nickname.strip(), "/img/anonymous-user.png", nickname.strip(), email);
     }
 }

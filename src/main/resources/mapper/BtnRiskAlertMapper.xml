@@ -1,0 +1,132 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.ghostchu.btn.sparkle.mapper.BtnRiskAlertMapper">
+
+    <select id="tryAdvisoryXactLock" resultType="boolean">
+        SELECT pg_try_advisory_xact_lock(hashtextextended(#{lockName}, 0))
+    </select>
+
+    <select id="acquireAdvisoryXactLock" resultType="boolean">
+        SELECT pg_advisory_xact_lock(hashtextextended(#{lockName}, 0)) IS NOT NULL
+    </select>
+
+    <insert id="insertGeoIpObservationsBatch">
+        INSERT INTO btn_app_geoip_observations (application_id, observed_at, address_family, country, province)
+        VALUES
+        <foreach collection="items" item="item" separator=",">
+            (#{item.applicationId}, #{item.observedAt}, #{item.addressFamily}, #{item.country}, #{item.province})
+        </foreach>
+    </insert>
+
+    <select id="scanGeoIpObservationBatch" resultType="com.ghostchu.btn.sparkle.mapper.BtnRiskAlertMapper$GeoIpObservationRow">
+        WITH pending AS MATERIALIZED (
+            SELECT id, application_id, observed_at
+            FROM btn_app_geoip_observations
+            WHERE NOT processed
+            ORDER BY id
+            LIMIT #{batchSize}
+        ), bounds AS (
+            SELECT application_id, MIN(observed_at) AS first_pending, MAX(observed_at) AS last_pending
+            FROM pending
+            GROUP BY application_id
+        ), edges AS (
+            SELECT h.application_id,
+                   h.address_family,
+                   h.country,
+                   h.province,
+                   CASE WHEN h.observed_at &lt; b.first_pending
+                        THEN MAX(h.observed_at)
+                        ELSE MIN(h.observed_at)
+                   END AS observed_at
+            FROM bounds b
+            JOIN btn_app_geoip_observations h ON h.application_id = b.application_id
+            WHERE (h.observed_at &gt;= b.first_pending - #{windowMillis} * INTERVAL '1 millisecond'
+                   AND h.observed_at &lt; b.first_pending)
+               OR (h.observed_at &gt; b.last_pending
+                   AND h.observed_at &lt;= b.last_pending + #{windowMillis} * INTERVAL '1 millisecond')
+            GROUP BY h.application_id, h.address_family, h.country, h.province,
+                     h.observed_at &lt; b.first_pending
+        )
+        SELECT h.id,
+               h.application_id,
+               h.observed_at,
+               h.address_family,
+               h.country,
+               h.province,
+               (p.id IS NOT NULL) AS pending
+        FROM bounds b
+        JOIN btn_app_geoip_observations h
+          ON h.application_id = b.application_id
+         AND h.observed_at BETWEEN b.first_pending AND b.last_pending
+        LEFT JOIN pending p ON p.id = h.id
+        UNION ALL
+        SELECT 0, application_id, observed_at, address_family, country, province, false
+        FROM edges
+        ORDER BY application_id, observed_at, id
+    </select>
+
+    <update id="markGeoIpObservationsProcessed">
+        UPDATE btn_app_geoip_observations
+        SET processed = true
+        WHERE id IN
+        <foreach collection="ids" item="id" open="(" separator="," close=")">
+            #{id}
+        </foreach>
+    </update>
+
+    <insert id="reserveGeoIpDelivery">
+        INSERT INTO btn_app_geoip_deliveries (application_id, recipient_id, address_family, last_alert_at)
+        VALUES (#{appId}, #{recipientId}, #{family}, #{now})
+        ON CONFLICT (application_id, recipient_id, address_family)
+        DO UPDATE SET last_alert_at = EXCLUDED.last_alert_at
+        WHERE btn_app_geoip_deliveries.last_alert_at &lt;= #{cooldownCutoff}
+    </insert>
+
+    <delete id="cleanupGeoIpObservationsBatch">
+        WITH expired AS (
+            SELECT ctid FROM btn_app_geoip_observations
+            WHERE observed_at &lt; #{cutoff}
+            LIMIT #{limit} FOR UPDATE SKIP LOCKED
+        )
+        DELETE FROM btn_app_geoip_observations h
+        USING expired e
+        WHERE h.ctid = e.ctid
+    </delete>
+
+    <delete id="cleanupGeoIpDeliveriesBatch">
+        WITH expired AS (
+            SELECT ctid FROM btn_app_geoip_deliveries
+            WHERE last_alert_at &lt; #{cutoff}
+            LIMIT #{limit} FOR UPDATE SKIP LOCKED
+        )
+        DELETE FROM btn_app_geoip_deliveries d
+        USING expired e
+        WHERE d.ctid = e.ctid
+    </delete>
+
+    <select id="listBypassAlertCheckpoints" resultType="com.ghostchu.btn.sparkle.mapper.BtnRiskAlertMapper$BypassAlertCheckpointRow">
+        SELECT recipient_id, application_id, match_fingerprint
+        FROM btn_bypass_conflict_alerts
+    </select>
+
+    <delete id="deleteBypassAlertCheckpointsBatch">
+        DELETE FROM btn_bypass_conflict_alerts
+        WHERE (recipient_id, application_id, match_fingerprint) IN
+        <foreach collection="items" item="item" open="(" separator="," close=")">
+            (#{item.recipientId}, #{item.applicationId}, #{item.matchFingerprint})
+        </foreach>
+    </delete>
+
+    <insert id="insertBypassAlertCheckpointsBatch">
+        INSERT INTO btn_bypass_conflict_alerts (recipient_id, application_id, match_fingerprint)
+        VALUES
+        <foreach collection="items" item="item" separator=",">
+            (#{item.recipientId}, #{item.applicationId}, #{item.matchFingerprint})
+        </foreach>
+    </insert>
+
+    <select id="existsUserMessageByDispatchId" resultType="boolean">
+        SELECT EXISTS (SELECT 1 FROM user_messages WHERE dispatch_id = #{dispatchId})
+    </select>
+
+</mapper>

@@ -1,8 +1,8 @@
 package com.ghostchu.btn.sparkle.service;
 
+import com.ghostchu.btn.sparkle.mapper.SocialLoginMapper;
 import com.ghostchu.btn.sparkle.service.SocialLoginService.Button;
 import org.junit.jupiter.api.Test;
-import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.util.List;
@@ -29,15 +29,15 @@ class SocialLoginServiceTest {
 
     @Test
     void reorderingRequiresCompleteListAndPreservesInstanceKeys() {
-        var jdbc = mock(JdbcTemplate.class);
-        var service = spy(new SocialLoginService(jdbc, mock()));
+        var mapper = mock(SocialLoginMapper.class);
+        var service = spy(new SocialLoginService(mapper, mock()));
         var a = new Button("a", "A", null, null, null, null);
         var b = new Button("b", "B", null, null, null, null);
         doReturn(List.of(a, b)).when(service).buttons();
         assertThrows(ResponseStatusException.class, () -> service.save(List.of(a)));
         assertThrows(ResponseStatusException.class, () -> service.save(List.of(a, a)));
         service.save(List.of(b, a));
-        verify(jdbc).update(contains("sort_order"), eq(0), eq("B"), isNull(), isNull(), isNull(), eq("b"));
-        verify(jdbc).update(contains("sort_order"), eq(1), eq("A"), isNull(), isNull(), isNull(), eq("a"));
+        verify(mapper).updateProviderButton(0, "B", null, null, null, "b");
+        verify(mapper).updateProviderButton(1, "A", null, null, null, "a");
     }
 }

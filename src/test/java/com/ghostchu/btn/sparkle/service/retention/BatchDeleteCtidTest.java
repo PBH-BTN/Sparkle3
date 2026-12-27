@@ -2,6 +2,7 @@ package com.ghostchu.btn.sparkle.service.retention;
 
 import com.baomidou.mybatisplus.extension.plugins.inner.BlockAttackInnerInterceptor;
 import com.ghostchu.btn.sparkle.mapper.AdminStorageMapper;
+import com.ghostchu.btn.sparkle.mapper.DataRetentionMapper;
 import com.ghostchu.btn.sparkle.mapper.SwarmTrackerMapper;
 import com.ghostchu.btn.sparkle.mapper.UserAppsHeartbeatMapper;
 import org.apache.ibatis.annotations.Delete;
@@ -9,8 +10,6 @@ import org.apache.ibatis.annotations.Update;
 import org.apache.ibatis.builder.xml.XMLMapperBuilder;
 import org.apache.ibatis.session.Configuration;
 import org.junit.jupiter.api.Test;
-import org.mockito.ArgumentCaptor;
-import org.springframework.jdbc.core.JdbcTemplate;
 
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
@@ -77,24 +76,35 @@ class BatchDeleteCtidTest {
     }
 
     @Test
-    void swarmWindowBatchDeleteUsesCtid() {
-        JdbcTemplate jdbc = mock(JdbcTemplate.class);
-        when(jdbc.update(anyString(), any(Object[].class))).thenReturn(10);
-        var executor = new DataRetentionCleanupExecutor(jdbc);
+    void swarmWindowBatchDeleteUsesCtid() throws Exception {
+        Configuration configuration = new Configuration();
+        try (var input = getClass().getClassLoader().getResourceAsStream("mapper/DataRetentionMapper.xml")) {
+            new XMLMapperBuilder(input, configuration, "mapper/DataRetentionMapper.xml", configuration.getSqlFragments()).parse();
+        }
         OffsetDateTime now = OffsetDateTime.now(ZoneOffset.UTC);
+        Map<String, Object> params = Map.of(
+                "windowStart", now.minusDays(10),
+                "windowEnd", now.minusDays(9),
+                "cutoff", now.minusDays(3),
+                "limit", 5000
+        );
+        String sql = configuration.getMappedStatement("com.ghostchu.btn.sparkle.mapper.DataRetentionMapper.deleteSwarmTrackerWindowBatch")
+                .getBoundSql(params).getSql();
+        assertThat(sql)
+                .contains("SELECT ctid FROM public.swarm_tracker")
+                .contains("WHERE s.ctid = e.ctid");
 
-        executor.deleteSwarmTrackerWindowBatch(
+        DataRetentionMapper mapper = mock(DataRetentionMapper.class);
+        when(mapper.deleteSwarmTrackerWindowBatch(any(), any(), any(), any(), any(), any(Integer.class))).thenReturn(10);
+        var executor = new DataRetentionCleanupExecutor(mapper);
+        int deleted = executor.deleteSwarmTrackerWindowBatch(
                 now.minusDays(10),
                 now.minusDays(9),
                 now.minusDays(3),
                 RetentionFilterCompiler.CompiledPredicate.all(),
                 5000
         );
-
-        var captor = ArgumentCaptor.forClass(String.class);
-        verify(jdbc).update(captor.capture(), any(Object[].class));
-        assertThat(captor.getValue())
-                .contains("SELECT ctid FROM public.swarm_tracker")
-                .contains("WHERE s.ctid = e.ctid");
+        assertThat(deleted).isEqualTo(10);
+        verify(mapper).deleteSwarmTrackerWindowBatch(now.minusDays(10), now.minusDays(9), now.minusDays(3), null, List.of(), 5000);
     }
 }

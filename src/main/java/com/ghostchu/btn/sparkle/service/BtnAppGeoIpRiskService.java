@@ -4,6 +4,7 @@ import com.ghostchu.btn.sparkle.constants.NotificationCategory;
 import com.ghostchu.btn.sparkle.entity.User;
 import com.ghostchu.btn.sparkle.entity.Userapp;
 import com.ghostchu.btn.sparkle.exception.BusinessException;
+import com.ghostchu.btn.sparkle.mapper.BtnRiskAlertMapper;
 import com.ghostchu.btn.sparkle.security.AdminPolicy;
 import com.ghostchu.btn.sparkle.service.btn.BtnRuntimeConfigService;
 import com.ghostchu.btn.sparkle.service.retention.BatchDeleteExecutor;
@@ -13,7 +14,6 @@ import com.ghostchu.btn.sparkle.service.tasks.TaskGroup;
 import com.ghostchu.btn.sparkle.service.tasks.TaskScheduleType;
 import com.ghostchu.btn.sparkle.util.ipdb.IPGeoData;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -44,27 +44,27 @@ public class BtnAppGeoIpRiskService {
     private final IUserappService apps;
     private final IUserService users;
     private final UserMessageService messages;
-    private final JdbcTemplate jdbc;
+    private final BtnRiskAlertMapper riskAlertMapper;
     private final TransactionTemplate transactions;
     private final BatchDeleteExecutor batchDeleteExecutor;
 
     public BtnAppGeoIpRiskService(AnalyseModuleConfigService config, BtnRuntimeConfigService btn,
                                   IUserappService apps, IUserService users, UserMessageService messages,
-                                  JdbcTemplate jdbc, PlatformTransactionManager transactionManager) {
-        this(config, btn, apps, users, messages, jdbc, transactionManager, BatchDeleteExecutor.withDefaults());
+                                  BtnRiskAlertMapper riskAlertMapper, PlatformTransactionManager transactionManager) {
+        this(config, btn, apps, users, messages, riskAlertMapper, transactionManager, BatchDeleteExecutor.withDefaults());
     }
 
     @Autowired
     public BtnAppGeoIpRiskService(AnalyseModuleConfigService config, BtnRuntimeConfigService btn,
                                   IUserappService apps, IUserService users, UserMessageService messages,
-                                  JdbcTemplate jdbc, PlatformTransactionManager transactionManager,
+                                  BtnRiskAlertMapper riskAlertMapper, PlatformTransactionManager transactionManager,
                                   BatchDeleteExecutor batchDeleteExecutor) {
         this.config = config;
         this.btn = btn;
         this.apps = apps;
         this.users = users;
         this.messages = messages;
-        this.jdbc = jdbc;
+        this.riskAlertMapper = riskAlertMapper;
         this.transactions = new TransactionTemplate(transactionManager);
         this.batchDeleteExecutor = batchDeleteExecutor;
     }
@@ -78,16 +78,15 @@ public class BtnAppGeoIpRiskService {
         if (receipts.isEmpty()) {
             return;
         }
-        jdbc.batchUpdate("""
-                INSERT INTO btn_app_geoip_observations (application_id, observed_at, address_family, country, province)
-                VALUES (?, ?, ?, ?, ?)
-                """, receipts, 500, (statement, receipt) -> {
-            statement.setLong(1, receipt.applicationId());
-            statement.setObject(2, receipt.time());
-            statement.setInt(3, receipt.region().family());
-            statement.setString(4, receipt.region().country());
-            statement.setString(5, receipt.region().province());
-        });
+        for (int i = 0; i < receipts.size(); i += 500) {
+            List<BtnRiskAlertMapper.GeoIpObservationItem> chunk = receipts.subList(i, Math.min(i + 500, receipts.size()))
+                    .stream()
+                    .map(receipt -> new BtnRiskAlertMapper.GeoIpObservationItem(
+                            receipt.applicationId(), receipt.time(), receipt.region().family(),
+                            receipt.region().country(), receipt.region().province()))
+                    .toList();
+            riskAlertMapper.insertGeoIpObservationsBatch(chunk);
+        }
     }
 
     public void scan() {
@@ -122,45 +121,17 @@ public class BtnAppGeoIpRiskService {
 
     private int scanBatch(Duration window, int threshold, boolean splitFamilies, int cooldown,
                           List<Long> recipients, int batchSize) {
-        if (!Boolean.TRUE.equals(jdbc.queryForObject(
-                "SELECT pg_try_advisory_xact_lock(hashtextextended('sparkle:btn-app-geoip-risk', 0))", Boolean.class))) {
+        if (!riskAlertMapper.tryAdvisoryXactLock("sparkle:btn-app-geoip-risk")) {
             return 0;
         }
         // A qualifying window contains a pending receipt. Outside the pending time span, only the nearest
         // receipt for each region on each side can affect such a window.
-        List<BtnGeoIpWindow.Observation> rows = jdbc.query("""
-                WITH pending AS MATERIALIZED (
-                    SELECT id, application_id, observed_at FROM btn_app_geoip_observations
-                    WHERE NOT processed ORDER BY id LIMIT ?
-                ), bounds AS (
-                    SELECT application_id, MIN(observed_at) AS first_pending, MAX(observed_at) AS last_pending
-                    FROM pending GROUP BY application_id
-                ), edges AS (
-                    SELECT h.application_id, h.address_family, h.country, h.province,
-                           CASE WHEN h.observed_at < b.first_pending
-                                THEN MAX(h.observed_at) ELSE MIN(h.observed_at) END AS observed_at
-                    FROM bounds b
-                    JOIN btn_app_geoip_observations h ON h.application_id = b.application_id
-                    WHERE (h.observed_at >= b.first_pending - ? * INTERVAL '1 millisecond'
-                           AND h.observed_at < b.first_pending)
-                       OR (h.observed_at > b.last_pending
-                           AND h.observed_at <= b.last_pending + ? * INTERVAL '1 millisecond')
-                    GROUP BY h.application_id, h.address_family, h.country, h.province,
-                             h.observed_at < b.first_pending
-                )
-                SELECT h.id, h.application_id, h.observed_at, h.address_family, h.country, h.province,
-                       p.id IS NOT NULL AS pending
-                FROM bounds b
-                JOIN btn_app_geoip_observations h ON h.application_id = b.application_id
-                     AND h.observed_at BETWEEN b.first_pending AND b.last_pending
-                LEFT JOIN pending p ON p.id = h.id
-                UNION ALL
-                SELECT 0, application_id, observed_at, address_family, country, province, false FROM edges
-                ORDER BY application_id, observed_at, id
-                """, (result, index) -> new BtnGeoIpWindow.Observation(
-                result.getLong(1), result.getLong(2), result.getObject(3, OffsetDateTime.class),
-                result.getInt(4), result.getString(5), result.getString(6), result.getBoolean(7)),
-                batchSize, window.toMillis(), window.toMillis());
+        List<BtnGeoIpWindow.Observation> rows = riskAlertMapper.scanGeoIpObservationBatch(batchSize, window.toMillis())
+                .stream()
+                .map(row -> new BtnGeoIpWindow.Observation(
+                        row.id(), row.applicationId(), row.observedAt(),
+                        row.addressFamily(), row.country(), row.province(), row.pending()))
+                .toList();
         if (rows.isEmpty()) {
             return 0;
         }
@@ -174,9 +145,7 @@ public class BtnAppGeoIpRiskService {
         }
         notifyRecipients(hits, window, cooldown, recipients);
         var pending = rows.stream().filter(BtnGeoIpWindow.Observation::pending).map(BtnGeoIpWindow.Observation::id).toList();
-        jdbc.update("UPDATE btn_app_geoip_observations SET processed = true WHERE id = ANY (?)",
-                statement -> statement.setArray(1, statement.getConnection().createArrayOf("bigint",
-                        pending.toArray(Long[]::new))));
+        riskAlertMapper.markGeoIpObservationsProcessed(pending);
         return pending.size();
     }
 
@@ -214,13 +183,7 @@ public class BtnAppGeoIpRiskService {
     }
 
     private boolean reserveDelivery(long appId, long recipient, int family, OffsetDateTime now, int cooldown) {
-        return jdbc.update("""
-                INSERT INTO btn_app_geoip_deliveries (application_id, recipient_id, address_family, last_alert_at)
-                VALUES (?, ?, ?, ?)
-                ON CONFLICT (application_id, recipient_id, address_family)
-                DO UPDATE SET last_alert_at = EXCLUDED.last_alert_at
-                WHERE btn_app_geoip_deliveries.last_alert_at <= ?
-                """, appId, recipient, family, now, now.minusMinutes(cooldown)) == 1;
+        return riskAlertMapper.reserveGeoIpDelivery(appId, recipient, family, now, now.minusMinutes(cooldown)) == 1;
     }
 
     private void send(long recipient, Userapp app, User owner, List<BtnGeoIpWindow.Hit> hits, Duration window) {
@@ -261,22 +224,8 @@ public class BtnAppGeoIpRiskService {
         OffsetDateTime observationCutoff = now.minusDays(3);
         OffsetDateTime deliveryCutoff = now.minusDays(8);
         var result = batchDeleteExecutor.execute("btn-app-geoip-risk-cleanup", ctx -> {
-            ctx.deleteUntilExhausted(limit -> jdbc.update("""
-                    WITH expired AS (
-                        SELECT ctid FROM btn_app_geoip_observations WHERE observed_at < ?
-                        LIMIT ? FOR UPDATE SKIP LOCKED
-                    )
-                    DELETE FROM btn_app_geoip_observations h USING expired e WHERE h.ctid = e.ctid
-                    """, observationCutoff, limit));
-            ctx.deleteUntilExhausted(limit -> jdbc.update("""
-                    WITH expired AS (
-                        SELECT ctid
-                        FROM btn_app_geoip_deliveries WHERE last_alert_at < ?
-                        LIMIT ? FOR UPDATE SKIP LOCKED
-                    )
-                    DELETE FROM btn_app_geoip_deliveries d USING expired e
-                    WHERE d.ctid = e.ctid
-                    """, deliveryCutoff, limit));
+            ctx.deleteUntilExhausted(limit -> riskAlertMapper.cleanupGeoIpObservationsBatch(observationCutoff, limit));
+            ctx.deleteUntilExhausted(limit -> riskAlertMapper.cleanupGeoIpDeliveriesBatch(deliveryCutoff, limit));
         });
         if (result.alreadyRunning()) {
             MonitoredTaskOutcome.skipped("Location risk cleanup is already running");

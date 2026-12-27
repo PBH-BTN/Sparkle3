@@ -3,9 +3,9 @@ package com.ghostchu.btn.sparkle.service;
 import io.swagger.v3.oas.annotations.media.Schema;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.ghostchu.btn.sparkle.mapper.SocialLoginMapper;
 import com.ghostchu.btn.sparkle.security.SocialIdentity.Provider;
 import org.springframework.http.HttpStatus;
-import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.oauth2.client.registration.ClientRegistrationRepository;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -51,12 +51,12 @@ public class SocialCatalog {
             "graph.microsoft.com","oauth.telegram.org","discord.com","www.facebook.com","graph.facebook.com",
             "x.com","api.x.com","steamcommunity.com","open.weixin.qq.com","api.weixin.qq.com","graph.qq.com",
             "afdian.net","afdian.com","ifdian.net");
-    private final JdbcTemplate jdbc;
+    private final SocialLoginMapper socialLoginMapper;
     private final ClientRegistrationRepository clients;
     private final ObjectMapper json;
 
-    public SocialCatalog(JdbcTemplate jdbc, ClientRegistrationRepository clients, ObjectMapper json) {
-        this.jdbc = jdbc;
+    public SocialCatalog(SocialLoginMapper socialLoginMapper, ClientRegistrationRepository clients, ObjectMapper json) {
+        this.socialLoginMapper = socialLoginMapper;
         this.clients = clients;
         this.json = json;
     }
@@ -65,7 +65,7 @@ public class SocialCatalog {
     static ResponseStatusException conflict() { return new ResponseStatusException(HttpStatus.CONFLICT); }
 
     public String origin() {
-        String value = jdbc.queryForObject("SELECT callback_origin FROM social_login_policy WHERE singleton", String.class);
+        String value = socialLoginMapper.selectCallbackOrigin();
         if (value == null) value = System.getenv("SPARKLE_SOCIAL_ORIGIN");
         if (value == null || value.isBlank()) throw conflict();
         return normalizeOrigin(value);
@@ -88,7 +88,7 @@ public class SocialCatalog {
     public String saveOrigin(String value) {
         String origin = normalizeOrigin(value);
         lock();
-        jdbc.update("UPDATE social_login_policy SET callback_origin = ? WHERE singleton", origin);
+        socialLoginMapper.updateCallbackOrigin(origin);
         return origin;
     }
 
@@ -124,12 +124,10 @@ public class SocialCatalog {
 
     public String secret(Version v) {
         if (!v.configured()) return "";
-        return jdbc.queryForObject("""
-                SELECT c.client_secret, c.encrypted_credentials FROM social_login_provider_config c JOIN social_login_provider p
-                ON c.provider_id = p.id WHERE p.instance_key = ? AND c.version = ?
-                """, (rs, row) -> rs.getString(1) != null ? rs.getString(1)
-                : new String(decryptLegacy(v.key(), v.version(), rs.getBytes(2)), StandardCharsets.UTF_8),
-                v.key(), v.version());
+        var row = socialLoginMapper.selectProviderSecret(v.key(), v.version());
+        if (row == null) throw conflict();
+        return row.clientSecret() != null ? row.clientSecret()
+                : new String(decryptLegacy(v.key(), v.version(), row.encryptedCredentials()), StandardCharsets.UTF_8);
     }
 
     private Map<String,String> read(String value) {
@@ -138,17 +136,11 @@ public class SocialCatalog {
     }
 
     public List<Version> versions(String key) {
-        return jdbc.query("""
-                SELECT p.instance_key, p.provider_type, p.display_name, p.callback_path, c.version,
-                       c.version = p.active_version, c.verified_at IS NOT NULL,
-                       (c.client_secret IS NOT NULL OR c.encrypted_credentials IS NOT NULL), c.settings::text
-                FROM social_login_provider p JOIN social_login_provider_config c ON p.id = c.provider_id
-                WHERE p.archived_at IS NULL AND c.settings->>'source' = 'managed'
-                  AND (?::text IS NULL OR p.instance_key = ?)
-                ORDER BY p.instance_key, c.version DESC LIMIT 1000
-                """, (rs, i) -> new Version(rs.getString(1), Provider.valueOf(rs.getString(2)),
-                rs.getString(3), rs.getString(4), rs.getInt(5), rs.getBoolean(6), rs.getBoolean(7),
-                rs.getBoolean(8), read(rs.getString(9))), key, key);
+        return socialLoginMapper.listCatalogVersions(key).stream()
+                .map(row -> new Version(row.instanceKey(), Provider.valueOf(row.providerType()),
+                        row.displayName(), row.callbackPath(), row.version(), row.active(), row.verified(),
+                        row.configured(), read(row.settingsJson())))
+                .toList();
     }
 
     public Version version(String key, int version) {
@@ -157,16 +149,11 @@ public class SocialCatalog {
     }
 
     public Impact impact(String key) {
-        return jdbc.queryForObject("""
-                SELECT count(*), count(*) FILTER (WHERE NOT EXISTS (
-                  SELECT 1 FROM user_rel other JOIN social_login_provider p ON other.platform=p.instance_key
-                  WHERE other.bind_user_id=r.bind_user_id AND other.platform <> r.platform
-                    AND other.platform_user_id <> '0' AND p.usable))
-                FROM user_rel r WHERE r.platform = ? AND r.platform_user_id <> '0'
-                """, (rs,i) -> new Impact(rs.getLong(1),rs.getLong(2)),key);
+        var row = socialLoginMapper.selectProviderImpact(key);
+        return new Impact(row.bound(), row.stranded());
     }
 
-    private void lock() { jdbc.queryForObject("SELECT singleton FROM social_login_policy FOR UPDATE", Boolean.class); }
+    private void lock() { socialLoginMapper.lockPolicyForUpdate(); }
 
     @Transactional
     public int save(Draft d) {
@@ -201,10 +188,9 @@ public class SocialCatalog {
         if (map.getOrDefault("subject","").isBlank()) throw invalid();
         lock();
         var old = versions(d.key());
-        if (old.isEmpty() && Boolean.TRUE.equals(jdbc.queryForObject("""
-                SELECT EXISTS(SELECT 1 FROM social_login_provider WHERE instance_key=? OR callback_path=?)
-                    OR EXISTS(SELECT 1 FROM user_rel WHERE platform=?)
-                """, Boolean.class, d.key(), d.callback(), d.key()))) throw conflict();
+        if (old.isEmpty() && socialLoginMapper.existsProviderOrPlatformConflict(d.key(), d.callback())) {
+            throw conflict();
+        }
         if (!old.isEmpty()) {
             var prev = old.getFirst();
             if (prev.type() != d.type() || !prev.callback().equals(d.callback())) throw conflict();
@@ -216,26 +202,19 @@ public class SocialCatalog {
         String secret = d.secret();
         if ((secret == null || secret.isBlank()) && !old.isEmpty()) secret = secret(old.getFirst());
         if (secret != null && secret.isBlank()) secret = null;
-        if (old.isEmpty()) jdbc.update("""
-                INSERT INTO social_login_provider(instance_key,provider_type,display_name,callback_path)
-                VALUES (?,?,?,?)
-                """, d.key(), d.type().name(), d.name().strip(), d.callback());
+        if (old.isEmpty()) {
+            socialLoginMapper.insertManagedProvider(d.key(), d.type().name(), d.name().strip(), d.callback());
+        }
         String encoded;
         try { encoded = json.writeValueAsString(map); } catch (Exception failure) { throw invalid(); }
-        jdbc.update("""
-                INSERT INTO social_login_provider_config(provider_id,version,settings,client_secret)
-                SELECT id,?,?::jsonb,? FROM social_login_provider WHERE instance_key=? AND archived_at IS NULL
-                """, next, encoded, secret, d.key());
+        socialLoginMapper.insertManagedProviderConfig(d.key(), next, encoded, secret);
         return next;
     }
 
     @Transactional
     public void verified(Version v) {
         lock();
-        jdbc.update("""
-                UPDATE social_login_provider_config c SET verified_at=now() FROM social_login_provider p
-                WHERE p.id=c.provider_id AND p.instance_key=? AND c.version=? AND p.archived_at IS NULL
-                """,v.key(),v.version());
+        socialLoginMapper.markConfigVerified(v.key(), v.version());
     }
 
     @Transactional
@@ -244,17 +223,17 @@ public class SocialCatalog {
         Version v = version(key,number);
         if (!v.verified() || number <= 0) throw conflict();
         secret(v);
-        if (jdbc.update("""
-                UPDATE social_login_provider SET active_version=?, allow_registration=?
-                WHERE instance_key=? AND archived_at IS NULL AND NOT enabled
-                """, v.version(), Boolean.parseBoolean(v.settings().get("registration")), key) != 1) throw conflict();
+        if (socialLoginMapper.publishProviderVersion(
+                key, v.version(), Boolean.parseBoolean(v.settings().get("registration"))) != 1) {
+            throw conflict();
+        }
     }
 
     @Transactional
     public void archive(String key) {
         lock();
-        if (versions(key).isEmpty() || impact(key).bound() > 0 || jdbc.update("""
-                UPDATE social_login_provider SET archived_at=now() WHERE instance_key=? AND NOT enabled
-                """,key) != 1) throw conflict();
+        if (versions(key).isEmpty() || impact(key).bound() > 0 || socialLoginMapper.archiveProvider(key) != 1) {
+            throw conflict();
+        }
     }
 }

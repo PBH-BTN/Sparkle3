@@ -5,9 +5,9 @@ import com.ghostchu.btn.sparkle.controller.admin.dto.RetentionRuleModels.FilterN
 import com.ghostchu.btn.sparkle.controller.admin.dto.RetentionRuleModels.SaveRetentionRuleRequest;
 import com.ghostchu.btn.sparkle.controller.admin.dto.RetentionRuleModels.TargetType;
 import com.ghostchu.btn.sparkle.exception.BusinessException;
+import com.ghostchu.btn.sparkle.mapper.DataRetentionMapper;
 import com.ghostchu.btn.sparkle.security.AdminPolicy;
 import org.junit.jupiter.api.Test;
-import org.springframework.jdbc.core.JdbcTemplate;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.mock;
@@ -25,7 +25,7 @@ class DataRetentionRuleServiceTest {
 
     @Test
     void rejectsOutOfBoundsRetentionDurationOrBlankName() {
-        var service = new DataRetentionRuleService(mock(JdbcTemplate.class), new ObjectMapper());
+        var service = new DataRetentionRuleService(mock(DataRetentionMapper.class), new ObjectMapper());
         assertThrows(BusinessException.class, () -> service.create(
                 new SaveRetentionRuleRequest(TargetType.BAN_HISTORY, "   ", true, 0, 86_400_000L, FilterNode.matchAll()),
                 1L

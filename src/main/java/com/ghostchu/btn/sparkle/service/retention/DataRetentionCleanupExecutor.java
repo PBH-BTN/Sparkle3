@@ -4,11 +4,11 @@ import com.ghostchu.btn.sparkle.controller.admin.dto.RetentionRuleModels.FilterN
 import com.ghostchu.btn.sparkle.controller.admin.dto.RetentionRuleModels.RetentionRuleView;
 import com.ghostchu.btn.sparkle.controller.admin.dto.RetentionRuleModels.TargetType;
 import com.ghostchu.btn.sparkle.mapper.AdminStorageMapper.SqlRelation;
+import com.ghostchu.btn.sparkle.mapper.DataRetentionMapper;
 import com.ghostchu.btn.sparkle.service.retention.RetentionFilterCompiler.CompiledPredicate;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.dao.DataAccessException;
-import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Component;
 
 import java.time.OffsetDateTime;
@@ -33,7 +33,7 @@ import java.util.List;
 public class DataRetentionCleanupExecutor {
     private static final long FALLBACK_WINDOW_DAYS = 1;
 
-    private final JdbcTemplate jdbc;
+    private final DataRetentionMapper dataRetentionMapper;
 
     public record CleanupSummary(long deletedRows, int droppedChunks, int skippedCompressedChunks) {
         public boolean hasWork() {
@@ -198,8 +198,7 @@ public class DataRetentionCleanupExecutor {
         }
         log.info("Decompressing ban_history chunk {} ({}..{}) for conditional retention cleanup",
                 qualifiedChunk, chunk.rangeStart(), chunk.rangeEnd());
-        jdbc.queryForObject("SELECT decompress_chunk(?::regclass, if_compressed => true)::text",
-                String.class, qualifiedChunk);
+        dataRetentionMapper.decompressChunk(qualifiedChunk);
         try {
             return context.deleteUntilExhausted(limit ->
                     deleteChunkByCtidBatch(qualifiedChunk, cutoff, predicate, limit)
@@ -207,8 +206,7 @@ public class DataRetentionCleanupExecutor {
         } finally {
             try {
                 log.info("Recompressing ban_history chunk {} after conditional retention cleanup", qualifiedChunk);
-                jdbc.queryForObject("SELECT compress_chunk(?::regclass, if_not_compressed => true)::text",
-                        String.class, qualifiedChunk);
+                dataRetentionMapper.compressChunk(qualifiedChunk);
             } catch (Exception exception) {
                 log.warn("Unable to recompress ban_history chunk {} immediately (compression policy will retry): {}",
                         qualifiedChunk, exception.getMessage());
@@ -217,17 +215,9 @@ public class DataRetentionCleanupExecutor {
     }
 
     private boolean chunkHasMatchingRow(String qualifiedChunk, OffsetDateTime cutoff, CompiledPredicate predicate) {
-        StringBuilder sql = new StringBuilder("SELECT 1 FROM ")
-                .append(qualifiedChunk)
-                .append(" WHERE populate_time <= ?");
-        List<Object> args = new ArrayList<>(predicate.parameters().size() + 1);
-        args.add(cutoff);
-        if (!predicate.matchAll()) {
-            sql.append(" AND (").append(predicate.sql()).append(')');
-            args.addAll(predicate.parameters());
-        }
-        sql.append(" LIMIT 1");
-        return !jdbc.queryForList(sql.toString(), Integer.class, args.toArray()).isEmpty();
+        String predicateSql = toMyBatisPredicate(predicate);
+        return dataRetentionMapper.chunkHasMatchingRow(
+                qualifiedChunk, cutoff, predicateSql, predicate.parameters()) != null;
     }
 
     public int deleteChunkByCtidBatch(
@@ -239,20 +229,9 @@ public class DataRetentionCleanupExecutor {
         if (predicate.matchNone()) {
             return 0;
         }
-        StringBuilder sql = new StringBuilder("WITH expired AS (SELECT ctid FROM ")
-                .append(qualifiedChunk)
-                .append(" WHERE populate_time <= ?");
-        List<Object> args = new ArrayList<>(predicate.parameters().size() + 2);
-        args.add(cutoff);
-        if (!predicate.matchAll()) {
-            sql.append(" AND (").append(predicate.sql()).append(')');
-            args.addAll(predicate.parameters());
-        }
-        sql.append(" LIMIT ?) DELETE FROM ")
-                .append(qualifiedChunk)
-                .append(" h USING expired e WHERE h.ctid = e.ctid");
-        args.add(limit);
-        return jdbc.update(sql.toString(), args.toArray());
+        String predicateSql = toMyBatisPredicate(predicate);
+        return dataRetentionMapper.deleteChunkByCtidBatch(
+                qualifiedChunk, cutoff, predicateSql, predicate.parameters(), limit);
     }
 
     public int deleteBanHistoryWindowBatch(
@@ -265,28 +244,9 @@ public class DataRetentionCleanupExecutor {
         if (predicate.matchNone()) {
             return 0;
         }
-        StringBuilder sql = new StringBuilder("""
-                WITH expired AS (
-                    SELECT ctid FROM public.ban_history
-                    WHERE populate_time >= ? AND populate_time < ? AND populate_time <= ?
-                """);
-        List<Object> args = new ArrayList<>(predicate.parameters().size() + 4);
-        args.add(windowStart);
-        args.add(windowEnd);
-        args.add(cutoff);
-        if (!predicate.matchAll()) {
-            sql.append(" AND (").append(predicate.sql()).append(')');
-            args.addAll(predicate.parameters());
-        }
-        sql.append("""
-                 LIMIT ?
-                )
-                DELETE FROM public.ban_history h
-                USING expired e
-                WHERE h.ctid = e.ctid
-                """);
-        args.add(limit);
-        return jdbc.update(sql.toString(), args.toArray());
+        String predicateSql = toMyBatisPredicate(predicate);
+        return dataRetentionMapper.deleteBanHistoryWindowBatch(
+                windowStart, windowEnd, cutoff, predicateSql, predicate.parameters(), limit);
     }
 
     public int deleteSwarmTrackerWindowBatch(
@@ -299,36 +259,32 @@ public class DataRetentionCleanupExecutor {
         if (predicate.matchNone()) {
             return 0;
         }
-        StringBuilder sql = new StringBuilder("""
-                WITH expired AS (
-                    SELECT ctid FROM public.swarm_tracker
-                    WHERE last_time_seen >= ? AND last_time_seen < ? AND last_time_seen <= ?
-                """);
-        List<Object> args = new ArrayList<>(predicate.parameters().size() + 4);
-        args.add(windowStart);
-        args.add(windowEnd);
-        args.add(cutoff);
-        if (!predicate.matchAll()) {
-            sql.append(" AND (").append(predicate.sql()).append(')');
-            args.addAll(predicate.parameters());
+        String predicateSql = toMyBatisPredicate(predicate);
+        return dataRetentionMapper.deleteSwarmTrackerWindowBatch(
+                windowStart, windowEnd, cutoff, predicateSql, predicate.parameters(), limit);
+    }
+
+    private static String toMyBatisPredicate(CompiledPredicate predicate) {
+        if (predicate.matchAll()) {
+            return null;
         }
-        sql.append("""
-                 LIMIT ?
-                 FOR UPDATE SKIP LOCKED
-                )
-                DELETE FROM public.swarm_tracker s
-                USING expired e
-                WHERE s.ctid = e.ctid
-                """);
-        args.add(limit);
-        return jdbc.update(sql.toString(), args.toArray());
+        String raw = predicate.sql();
+        StringBuilder out = new StringBuilder(raw.length() + 16);
+        int idx = 0;
+        for (int i = 0; i < raw.length(); i++) {
+            char c = raw.charAt(i);
+            if (c == '?') {
+                out.append("#{args[").append(idx++).append("]}");
+            } else {
+                out.append(c);
+            }
+        }
+        return out.toString();
     }
 
     private int dropBanHistoryChunksBefore(OffsetDateTime cutoff) {
         try {
-            List<String> dropped = jdbc.queryForList("""
-                    SELECT drop_chunks('public.ban_history'::regclass, older_than => CAST(? AS timestamptz))::text
-                    """, String.class, cutoff);
+            List<String> dropped = dataRetentionMapper.dropBanHistoryChunksBefore(cutoff);
             return dropped.size();
         } catch (DataAccessException exception) {
             log.debug("Skipping drop_chunks for ban_history (not a hypertable or unavailable): {}",
@@ -339,22 +295,15 @@ public class DataRetentionCleanupExecutor {
 
     private List<HypertableChunk> findBanHistoryChunks(OffsetDateTime cutoff) {
         try {
-            return jdbc.query("""
-                    SELECT chunk_schema, chunk_name, range_start, range_end, is_compressed
-                    FROM timescaledb_information.chunks
-                    WHERE hypertable_schema = 'public'
-                      AND hypertable_name = 'ban_history'
-                      AND range_start <= ?
-                    ORDER BY is_compressed ASC, range_start ASC
-                    """,
-                    (rs, rowNum) -> new HypertableChunk(
-                            rs.getString("chunk_schema"),
-                            rs.getString("chunk_name"),
-                            rs.getObject("range_start", OffsetDateTime.class),
-                            rs.getObject("range_end", OffsetDateTime.class),
-                            rs.getBoolean("is_compressed")
-                    ),
-                    cutoff);
+            return dataRetentionMapper.findBanHistoryChunks(cutoff).stream()
+                    .map(row -> new HypertableChunk(
+                            row.chunkSchema(),
+                            row.chunkName(),
+                            row.rangeStart(),
+                            row.rangeEnd(),
+                            row.compressed()
+                    ))
+                    .toList();
         } catch (DataAccessException exception) {
             log.debug("Falling back to daily time windows for ban_history cleanup: {}",
                     exception.getMostSpecificCause().getMessage());
@@ -363,11 +312,7 @@ public class DataRetentionCleanupExecutor {
     }
 
     private List<TimeWindow> buildDailyWindows(String qualifiedTable, String timeColumn, OffsetDateTime cutoff) {
-        OffsetDateTime oldest = jdbc.queryForObject(
-                "SELECT MIN(" + timeColumn + ") FROM " + qualifiedTable + " WHERE " + timeColumn + " <= ?",
-                OffsetDateTime.class,
-                cutoff
-        );
+        OffsetDateTime oldest = dataRetentionMapper.selectMinTimestamp(qualifiedTable, timeColumn, cutoff);
         if (oldest == null || oldest.isAfter(cutoff)) {
             return List.of();
         }

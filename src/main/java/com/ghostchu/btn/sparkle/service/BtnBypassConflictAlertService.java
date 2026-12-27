@@ -9,13 +9,14 @@ import com.ghostchu.btn.sparkle.controller.ui.dto.RulePreviewModels.RulePreviewE
 import com.ghostchu.btn.sparkle.entity.User;
 import com.ghostchu.btn.sparkle.entity.Userapp;
 import com.ghostchu.btn.sparkle.exception.BusinessException;
+import com.ghostchu.btn.sparkle.mapper.BtnRiskAlertMapper;
+import com.ghostchu.btn.sparkle.mapper.BtnRiskAlertMapper.BypassAlertCheckpointRow;
 import com.ghostchu.btn.sparkle.security.AdminPolicy;
 import com.ghostchu.btn.sparkle.service.tasks.MonitoredTaskOutcome;
 import com.google.common.hash.Hashing;
 import inet.ipaddr.IPAddress;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.data.redis.core.RedisTemplate;
-import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -23,6 +24,7 @@ import java.math.BigInteger;
 import java.nio.charset.StandardCharsets;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
+import java.util.ArrayList;
 import java.util.EnumMap;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -47,7 +49,7 @@ public class BtnBypassConflictAlertService {
     private final IUserappService apps;
     private final IUserService users;
     private final UserMessageService messages;
-    private final JdbcTemplate jdbc;
+    private final BtnRiskAlertMapper riskAlertMapper;
 
     public BtnBypassConflictAlertService(
             AnalyseModuleConfigService config,
@@ -57,7 +59,7 @@ public class BtnBypassConflictAlertService {
             IUserappService apps,
             IUserService users,
             UserMessageService messages,
-            JdbcTemplate jdbc
+            BtnRiskAlertMapper riskAlertMapper
     ) {
         this.config = config;
         this.redis = redis;
@@ -66,7 +68,7 @@ public class BtnBypassConflictAlertService {
         this.apps = apps;
         this.users = users;
         this.messages = messages;
-        this.jdbc = jdbc;
+        this.riskAlertMapper = riskAlertMapper;
     }
 
     @Transactional
@@ -79,9 +81,7 @@ public class BtnBypassConflictAlertService {
         }
 
         // Serialize scans across instances. Inbox inserts and checkpoint changes commit together.
-        if (!Boolean.TRUE.equals(jdbc.queryForObject(
-                "SELECT pg_try_advisory_xact_lock(hashtextextended('sparkle:btn-bypass-conflict-alert', 0))",
-                Boolean.class))) {
+        if (!riskAlertMapper.tryAdvisoryXactLock("sparkle:btn-bypass-conflict-alert")) {
             MonitoredTaskOutcome.skipped("Another instance is scanning");
             return;
         }
@@ -98,10 +98,8 @@ public class BtnBypassConflictAlertService {
                 .toList();
         Map<Long, Set<Match>> matches = recipients.isEmpty() || snapshot.isEmpty()
                 ? Map.of() : match(snapshot, rules.ipDenyEntries(true, true));
-        var delivered = new HashSet<>(jdbc.query("""
-                SELECT recipient_id, application_id, match_fingerprint FROM btn_bypass_conflict_alerts
-                """, (rs, row) -> new Checkpoint(rs.getLong(1), rs.getLong(2), rs.getString(3))));
-        Set<Checkpoint> inserted = new HashSet<>();
+        var delivered = new HashSet<>(riskAlertMapper.listBypassAlertCheckpoints());
+        Set<BypassAlertCheckpointRow> inserted = new HashSet<>();
         var observedAt = OffsetDateTime.now(ZoneOffset.UTC);
 
         List<Userapp> applications = matches.isEmpty() ? List.of() : apps.listByIds(matches.keySet());
@@ -116,28 +114,28 @@ public class BtnBypassConflictAlertService {
             }
             for (long recipient : recipients) {
                 List<Match> newMatches = matches.get(app.getId()).stream()
-                        .filter(hit -> !delivered.remove(new Checkpoint(recipient, app.getId(), hit.fingerprint())))
+                        .filter(hit -> !delivered.remove(new BypassAlertCheckpointRow(recipient, app.getId(), hit.fingerprint())))
                         .toList();
                 if (newMatches.isEmpty()) {
                     continue;
                 }
                 send(recipient, app, owner, newMatches, observedAt);
                 for (Match hit : newMatches) {
-                    inserted.add(new Checkpoint(recipient, app.getId(), hit.fingerprint()));
+                    inserted.add(new BypassAlertCheckpointRow(recipient, app.getId(), hit.fingerprint()));
                 }
             }
         }
         if (!delivered.isEmpty()) {
-            jdbc.batchUpdate("""
-                    DELETE FROM btn_bypass_conflict_alerts
-                    WHERE recipient_id = ? AND application_id = ? AND match_fingerprint = ?
-                    """, delivered, 500, Checkpoint::bind);
+            List<BypassAlertCheckpointRow> toDelete = new ArrayList<>(delivered);
+            for (int i = 0; i < toDelete.size(); i += 500) {
+                riskAlertMapper.deleteBypassAlertCheckpointsBatch(toDelete.subList(i, Math.min(i + 500, toDelete.size())));
+            }
         }
         if (!inserted.isEmpty()) {
-            jdbc.batchUpdate("""
-                    INSERT INTO btn_bypass_conflict_alerts (recipient_id, application_id, match_fingerprint)
-                    VALUES (?, ?, ?)
-                    """, inserted, 500, Checkpoint::bind);
+            List<BypassAlertCheckpointRow> toInsert = new ArrayList<>(inserted);
+            for (int i = 0; i < toInsert.size(); i += 500) {
+                riskAlertMapper.insertBypassAlertCheckpointsBatch(toInsert.subList(i, Math.min(i + 500, toInsert.size())));
+            }
         } else {
             MonitoredTaskOutcome.skipped("No new BTN Bypass conflicts to deliver");
         }
@@ -227,12 +225,4 @@ public class BtnBypassConflictAlertService {
     }
 
     record Match(String fingerprint, String address, String source) {}
-
-    private record Checkpoint(long recipientId, long applicationId, String fingerprint) {
-        static void bind(java.sql.PreparedStatement statement, Checkpoint checkpoint) throws java.sql.SQLException {
-            statement.setLong(1, checkpoint.recipientId());
-            statement.setLong(2, checkpoint.applicationId());
-            statement.setString(3, checkpoint.fingerprint());
-        }
-    }
 }
