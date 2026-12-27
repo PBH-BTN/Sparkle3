@@ -152,6 +152,7 @@ function triggerLabel(trigger: string | null) {
 }
 
 const taskSettingsPaths: Record<string, string> = {
+  'mq-btn-catalog-import': '/admin/bt-extensions',
   'bt-extensions': '/admin/bt-extensions',
   'heartbeat-cleanup': '/admin/btn/retention',
   'swarm-data-retention': '/admin/btn/retention',

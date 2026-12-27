@@ -1568,6 +1568,7 @@ export interface LoginVersion extends LoginConfig {
 
 export interface BtExtensionSettings {
   catalog: boolean
+  fillName: boolean
   visible: boolean
   enabled: boolean
   minutes: number

@@ -649,7 +649,9 @@ export default {
     used: '请先从规则中移除这个标签。', noRules: '还没有规则。先创建标签，再添加匹配条件。',
   },
   btExtensions: {
-    catalog: '拉取 SQLite 并补全公开种子名称和大小',
+    catalog: '导入 SQLite 并补全种子大小',
+    fillName: '补全缺失的种子名称',
+    importHelp: '关闭名称补全不影响下方的自动分类。关闭 SQLite 导入后，待处理批次也会跳过。',
     chart: 'BT 扩展协议支持次数', sources: '封禁、种群与蜜罐合计 · UTC',
     visible: '在首页显示图表', enabled: '允许节点宣告并接收握手',
     minutes: '拉取间隔（分钟）', seconds: '宣告间隔（秒）',
@@ -2006,6 +2008,7 @@ export default {
           name: '封禁记录条件保留清理',
           description: '按自定义筛选规则分段删除超过对应保留时长的封禁记录。',
         },
+        'mq-btn-catalog-import': { name: '种子导入消费（RocketMQ）', description: '按当前开关补全已有种子的元数据并应用分类规则。' },
         'bt-extensions': { name: 'BT 扩展协议分析', description: '汇总封禁和种群记录，从各采集节点拉取扩展协议计数。' },
         'heartbeat-cleanup': {
           name: '用户应用心跳清理',

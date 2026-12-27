@@ -7,7 +7,7 @@ import { adminApi } from '@/api/admin'
 import type { BtExtensionSettings } from '@/api/adminTypes'
 
 const { t } = useI18n()
-const form = ref<BtExtensionSettings>({ visible: false, enabled: false, catalog: true, minutes: 5, seconds: 10, trackers: [], nodes: [] })
+const form = ref<BtExtensionSettings>({ visible: false, enabled: false, catalog: true, fillName: true, minutes: 5, seconds: 10, trackers: [], nodes: [] })
 const loaded = ref(false)
 const existing = ref(new Set<string>())
 const trackers = ref('')
@@ -58,6 +58,9 @@ onMounted(load)
         <a-form-item :label="t('btExtensions.visible')"><a-switch v-model="form.visible" /></a-form-item>
         <a-form-item :label="t('btExtensions.enabled')"><a-switch v-model="form.enabled" /></a-form-item>
         <a-form-item :label="t('btExtensions.catalog')"><a-switch v-model="form.catalog" /></a-form-item>
+        <a-form-item :label="t('btExtensions.fillName')" :extra="t('btExtensions.importHelp')">
+          <a-switch v-model="form.fillName" />
+        </a-form-item>
         <div class="intervals">
           <a-form-item :label="t('btExtensions.minutes')">
             <a-input-number v-model="form.minutes" :min="1" :max="60" :precision="0" />

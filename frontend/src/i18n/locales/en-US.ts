@@ -662,7 +662,9 @@ export default {
     used: 'Remove this tag from the rules first.', noRules: 'No rules yet. Create tags, then add matching conditions.',
   },
   btExtensions: {
-    catalog: 'Import SQLite catalogs to fill missing public torrent names and sizes',
+    catalog: 'Import SQLite catalogs and fill missing sizes',
+    fillName: 'Fill missing torrent names',
+    importHelp: 'Classification below works independently of name updates. Turning off SQLite imports also skips pending batches.',
     chart: 'BT extension observations', sources: 'Bans, swarm and honeypots · UTC',
     visible: 'Show chart on homepage', enabled: 'Allow nodes to announce and accept handshakes',
     minutes: 'Poll interval (minutes)', seconds: 'Announce interval (seconds)',
@@ -2032,6 +2034,7 @@ export default {
           name: 'Ban history conditional retention cleanup',
           description: 'Deletes ban history records past custom rule retention durations in bounded batches.',
         },
+        'mq-btn-catalog-import': { name: 'Torrent catalog consumer (RocketMQ)', description: 'Apply the current metadata and classification settings to queued catalog batches.' },
         'bt-extensions': { name: 'BT extension analysis', description: 'Aggregate ban and swarm observations and collect extension counts from each node.' },
         'heartbeat-cleanup': {
           name: 'Application heartbeat cleanup',
