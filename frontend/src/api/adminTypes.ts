@@ -1583,6 +1583,12 @@ export interface BtExtensionSettings {
   dhtPeers: number
   trackerPeers: number
   handshakeConcurrency: number
+  metadataDialSeconds: number
+  metadataPieceSeconds: number
+  metadataTotalSeconds: number
+  trackerTimeoutSeconds: number
+  dhtAnnounceSeconds: number
+  handshakeTimeoutSeconds: number
 }
 
 export interface AdminTorrentItem {

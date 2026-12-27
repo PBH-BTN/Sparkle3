@@ -25,6 +25,12 @@ const form = ref<BtExtensionSettings>({
   dhtPeers: 16,
   trackerPeers: 16,
   handshakeConcurrency: 256,
+  metadataDialSeconds: 5,
+  metadataPieceSeconds: 10,
+  metadataTotalSeconds: 60,
+  trackerTimeoutSeconds: 8,
+  dhtAnnounceSeconds: 30,
+  handshakeTimeoutSeconds: 8,
 })
 const loaded = ref(false)
 const existing = ref(new Set<string>())
@@ -109,6 +115,24 @@ onMounted(load)
           </a-form-item>
           <a-form-item label="单次 Tracker 宣告尝试 Peer 数">
             <a-input-number v-model="form.trackerPeers" :min="1" :max="256" :precision="0" />
+          </a-form-item>
+          <a-form-item label="Metadata 连接超时（秒）">
+            <a-input-number v-model="form.metadataDialSeconds" :min="1" :max="60" :precision="0" />
+          </a-form-item>
+          <a-form-item label="Metadata 单片读取超时（秒）">
+            <a-input-number v-model="form.metadataPieceSeconds" :min="1" :max="120" :precision="0" />
+          </a-form-item>
+          <a-form-item label="Metadata 总抓取超时（秒）">
+            <a-input-number v-model="form.metadataTotalSeconds" :min="5" :max="600" :precision="0" />
+          </a-form-item>
+          <a-form-item label="Tracker 宣告超时（秒）">
+            <a-input-number v-model="form.trackerTimeoutSeconds" :min="1" :max="60" :precision="0" />
+          </a-form-item>
+          <a-form-item label="DHT 宣告收集 Peer 超时（秒）">
+            <a-input-number v-model="form.dhtAnnounceSeconds" :min="5" :max="300" :precision="0" />
+          </a-form-item>
+          <a-form-item label="入站 TCP 握手超时（秒）">
+            <a-input-number v-model="form.handshakeTimeoutSeconds" :min="1" :max="60" :precision="0" />
           </a-form-item>
         </div>
         <a-form-item :label="t('btExtensions.trackers')" :extra="t('btExtensions.hint')">

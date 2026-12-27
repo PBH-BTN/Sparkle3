@@ -49,7 +49,9 @@ public class BtExtensionService {
         return new BtExtensionSettings(s.visible(), s.enabled(), s.catalog(), s.fillName(), s.minutes(), s.seconds(), s.trackers(),
                 s.nodes().stream().map(node -> new Node(node.url(), null)).toList(),
                 s.metadataWorkers(), s.metadataQueue(), s.announceConcurrency(), s.announceQueue(),
-                s.observedQueue(), s.dhtPeers(), s.trackerPeers(), s.handshakeConcurrency());
+                s.observedQueue(), s.dhtPeers(), s.trackerPeers(), s.handshakeConcurrency(),
+                s.metadataDialSeconds(), s.metadataPieceSeconds(), s.metadataTotalSeconds(),
+                s.trackerTimeoutSeconds(), s.dhtAnnounceSeconds(), s.handshakeTimeoutSeconds());
     }
 
     @Transactional(rollbackFor = Exception.class)
@@ -63,7 +65,13 @@ public class BtExtensionService {
                 || s.observedQueue() < 64 || s.observedQueue() > 65536
                 || s.dhtPeers() < 1 || s.dhtPeers() > 256
                 || s.trackerPeers() < 1 || s.trackerPeers() > 256
-                || s.handshakeConcurrency() < 1 || s.handshakeConcurrency() > 8192)
+                || s.handshakeConcurrency() < 1 || s.handshakeConcurrency() > 8192
+                || s.metadataDialSeconds() < 1 || s.metadataDialSeconds() > 60
+                || s.metadataPieceSeconds() < 1 || s.metadataPieceSeconds() > 120
+                || s.metadataTotalSeconds() < 5 || s.metadataTotalSeconds() > 600
+                || s.trackerTimeoutSeconds() < 1 || s.trackerTimeoutSeconds() > 60
+                || s.dhtAnnounceSeconds() < 5 || s.dhtAnnounceSeconds() > 300
+                || s.handshakeTimeoutSeconds() < 1 || s.handshakeTimeoutSeconds() > 60)
             throw invalid();
         for (String tracker : s.trackers()) validateUrl(tracker, true);
         var tokens = new HashMap<String, String>();
@@ -80,7 +88,9 @@ public class BtExtensionService {
         String value = JSON.writeValueAsString(new BtExtensionSettings(s.visible(), s.enabled(), s.catalog(), s.fillName(), s.minutes(),
                 s.seconds(), s.trackers(), nodes,
                 s.metadataWorkers(), s.metadataQueue(), s.announceConcurrency(), s.announceQueue(),
-                s.observedQueue(), s.dhtPeers(), s.trackerPeers(), s.handshakeConcurrency()));
+                s.observedQueue(), s.dhtPeers(), s.trackerPeers(), s.handshakeConcurrency(),
+                s.metadataDialSeconds(), s.metadataPieceSeconds(), s.metadataTotalSeconds(),
+                s.trackerTimeoutSeconds(), s.dhtAnnounceSeconds(), s.handshakeTimeoutSeconds()));
         config.updateSensitive(KEY, value, operator);
         nextPoll = 0;
     }
@@ -171,6 +181,12 @@ public class BtExtensionService {
         payload.put("dhtPeers", s.dhtPeers());
         payload.put("trackerPeers", s.trackerPeers());
         payload.put("handshakeConcurrency", s.handshakeConcurrency());
+        payload.put("metadataDialSeconds", s.metadataDialSeconds());
+        payload.put("metadataPieceSeconds", s.metadataPieceSeconds());
+        payload.put("metadataTotalSeconds", s.metadataTotalSeconds());
+        payload.put("trackerTimeoutSeconds", s.trackerTimeoutSeconds());
+        payload.put("dhtAnnounceSeconds", s.dhtAnnounceSeconds());
+        payload.put("handshakeTimeoutSeconds", s.handshakeTimeoutSeconds());
         return JSON.writeValueAsBytes(payload);
     }
 
