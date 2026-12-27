@@ -107,6 +107,7 @@ public class SpaController {
             "/admin/user-contact-emails",
             "/admin/ai-moderation",
             "/admin/content-moderation",
+            "/admin/torrents",
             "/admin/ip-query-comments",
             "/admin/exports",
             "/admin/database-config",

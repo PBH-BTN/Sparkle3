@@ -1493,6 +1493,7 @@ export default {
         'userapps': '用户应用',
         'auto-accounts': '自动账户',
         'community-groups': '社区群组',
+        'torrents': '种子列表',
         'ip-query-comments': '评论管理',
         'comment-policy': '评论发布设置',
         'content-moderation': '词语过滤',

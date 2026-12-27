@@ -150,6 +150,22 @@ export const adminApi = {
     request<import('./adminTypes').BtExtensionSettings>('/api/admin/bt-extensions', {
       method: 'PUT', body: JSON.stringify(body),
     }, { notifyOnError: false }),
+  torrents: (params: { keyword?: string; tag?: string; privateTorrent?: boolean | null; page?: number; size?: number }) => {
+    const query = new URLSearchParams()
+    if (params.keyword) query.set('keyword', params.keyword)
+    if (params.tag) query.set('tag', params.tag)
+    if (params.privateTorrent !== undefined && params.privateTorrent !== null) {
+      query.set('privateTorrent', String(params.privateTorrent))
+    }
+    query.set('page', String(params.page ?? 1))
+    query.set('size', String(params.size ?? 20))
+    return request<import('./adminTypes').AdminTorrentPage>('/api/admin/torrents?' + query.toString())
+  },
+  updateTorrent: (id: number, body: import('./adminTypes').AdminTorrentUpdateRequest) =>
+    request<import('./adminTypes').AdminTorrentItem>(`/api/admin/torrents/${id}`, {
+      method: 'PUT',
+      body: JSON.stringify(body),
+    }, { notifyOnError: false }),
   clientFeatures: () => request<ClientFeatures>('/api/admin/client-features'),
   saveClientFeatures: (body: ClientFeatures) =>
     request<ClientFeatures>('/api/admin/client-features', { method: 'PUT', body: JSON.stringify(body) }, { notifyOnError: false }),

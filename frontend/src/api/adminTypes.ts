@@ -1577,6 +1577,32 @@ export interface BtExtensionSettings {
   nodes: { url: string; token: string | null }[]
 }
 
+export interface AdminTorrentItem {
+  id: number
+  torrentIdentifier: string
+  infoHash: string | null
+  torrentName: string | null
+  size: number | null
+  privateTorrent: boolean | null
+  lastSeenAt: string | null
+  tags: string[]
+}
+
+export interface AdminTorrentPage {
+  records: AdminTorrentItem[]
+  current: number
+  size: number
+  total: number
+  availableTags: string[]
+}
+
+export interface AdminTorrentUpdateRequest {
+  torrentName: string | null
+  size: number | null
+  privateTorrent: boolean | null
+  tags: string[]
+}
+
 export interface BtClassifierRule {
   enabled: boolean
   any: string[]

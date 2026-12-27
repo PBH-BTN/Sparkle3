@@ -155,6 +155,16 @@ export const adminPages: AdminPage[] = [
     }
   },
   {
+    'id': 'torrents',
+    'category': 'content',
+    'path': '/admin/torrents',
+    'name': 'admin-torrents',
+    'label': 'admin.organization.pages.torrents',
+    'view': 'AdminTorrentsView',
+    'moderator': false,
+    'props': {}
+  },
+  {
     'id': 'ip-query-comments',
     'category': 'content',
     'path': '/admin/ip-query-comments',

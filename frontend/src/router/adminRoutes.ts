@@ -36,6 +36,7 @@ const views: Record<string, NonNullable<RouteRecordRaw['component']>> = {
   AdminRuntimeSettingsView: () => import('@/views/admin/AdminRuntimeSettingsView.vue'),
   AdminStorageView: () => import('@/views/admin/AdminStorageView.vue'),
   AdminTaskStatusView: () => import('@/views/admin/AdminTaskStatusView.vue'),
+  AdminTorrentsView: () => import('@/views/admin/AdminTorrentsView.vue'),
   AdminUserAppsView: () => import('@/views/admin/AdminUserAppsView.vue'),
   AdminUserContactEmailsView: () => import('@/views/admin/AdminUserContactEmailsView.vue'),
   AdminUsersView: () => import('@/views/admin/AdminUsersView.vue'),

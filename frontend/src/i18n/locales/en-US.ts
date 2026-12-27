@@ -1517,6 +1517,7 @@ export default {
         'userapps': 'User applications',
         'auto-accounts': 'Automatic accounts',
         'community-groups': 'Community groups',
+        'torrents': 'Torrents',
         'ip-query-comments': 'Comments',
         'comment-policy': 'Comment publishing',
         'content-moderation': 'Word filtering',

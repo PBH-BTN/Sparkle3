@@ -1,0 +1,86 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.ghostchu.btn.sparkle.mapper.AdminTorrentMapper">
+
+    <sql id="filters">
+        <where>
+            <if test="keyword != null and keyword != ''">
+                AND (
+                    t.id::text = #{keyword}
+                    OR t.torrent_name ILIKE '%' || #{keyword} || '%'
+                    OR t.torrent_identifier ILIKE '%' || #{keyword} || '%'
+                    OR t.info_hash ILIKE '%' || #{keyword} || '%'
+                )
+            </if>
+            <if test="tag != null and tag != ''">
+                AND c.tags @&gt; to_jsonb(ARRAY[#{tag}]::text[])
+            </if>
+            <if test="privateTorrent != null">
+                <choose>
+                    <when test="privateTorrent">
+                        AND t.private_torrent IS TRUE
+                    </when>
+                    <otherwise>
+                        AND (t.private_torrent IS FALSE OR t.private_torrent IS NULL)
+                    </otherwise>
+                </choose>
+            </if>
+        </where>
+    </sql>
+
+    <select id="search" resultType="com.ghostchu.btn.sparkle.controller.admin.dto.AdminTorrentModels$Row">
+        SELECT t.id,
+               t.torrent_identifier,
+               t.info_hash,
+               t.torrent_name,
+               t.size,
+               t.private_torrent,
+               t.last_seen_at,
+               c.tags::text AS tags_json
+        FROM torrent t
+        LEFT JOIN bt_torrent_classification c ON c.torrent_id = t.id
+        <include refid="filters"/>
+        ORDER BY t.last_seen_at DESC NULLS LAST, t.id DESC
+        LIMIT #{limit} OFFSET #{offset}
+    </select>
+
+    <select id="count" resultType="long">
+        SELECT count(*)
+        FROM torrent t
+        LEFT JOIN bt_torrent_classification c ON c.torrent_id = t.id
+        <include refid="filters"/>
+    </select>
+
+    <select id="findById" resultType="com.ghostchu.btn.sparkle.controller.admin.dto.AdminTorrentModels$Row">
+        SELECT t.id,
+               t.torrent_identifier,
+               t.info_hash,
+               t.torrent_name,
+               t.size,
+               t.private_torrent,
+               t.last_seen_at,
+               c.tags::text AS tags_json
+        FROM torrent t
+        LEFT JOIN bt_torrent_classification c ON c.torrent_id = t.id
+        WHERE t.id = #{id}
+    </select>
+
+    <update id="updateTorrent">
+        UPDATE torrent
+        SET torrent_name = #{torrentName},
+            size = #{size},
+            private_torrent = #{privateTorrent}
+        WHERE id = #{id}
+    </update>
+
+    <insert id="upsertTags">
+        INSERT INTO bt_torrent_classification (torrent_id, tags)
+        VALUES (#{torrentId}, CAST(#{tagsJson} AS jsonb))
+        ON CONFLICT (torrent_id) DO UPDATE SET tags = excluded.tags
+    </insert>
+
+    <delete id="deleteTags">
+        DELETE FROM bt_torrent_classification WHERE torrent_id = #{torrentId}
+    </delete>
+
+</mapper>
