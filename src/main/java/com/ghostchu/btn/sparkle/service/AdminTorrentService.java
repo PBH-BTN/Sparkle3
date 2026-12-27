@@ -1,6 +1,6 @@
 package com.ghostchu.btn.sparkle.service;
 
-import com.ghostchu.btn.sparkle.constant.RedisKeyConstant;
+import com.ghostchu.btn.sparkle.constants.RedisKeyConstant;
 import com.ghostchu.btn.sparkle.controller.admin.dto.AdminTorrentModels.Item;
 import com.ghostchu.btn.sparkle.controller.admin.dto.AdminTorrentModels.Page;
 import com.ghostchu.btn.sparkle.controller.admin.dto.AdminTorrentModels.Row;
