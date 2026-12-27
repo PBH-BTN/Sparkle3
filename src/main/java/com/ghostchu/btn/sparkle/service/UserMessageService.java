@@ -252,6 +252,11 @@ public class UserMessageService {
             String content,
             boolean sendEmail
     ) throws BusinessException {
+        return publishSystemToUser(UUID.randomUUID(), recipientUserId, category, subject, content, sendEmail);
+    }
+
+    boolean publishSystemToUser(UUID dispatchId, long recipientUserId, NotificationCategory category,
+                                String subject, String content, boolean sendEmail) throws BusinessException {
         ValidatedMessage message = validate(subject, content);
         NotificationPreference preference = notificationPreferenceService.preference(
                 recipientUserId,
@@ -263,7 +268,6 @@ public class UserMessageService {
         if (!inboxVisible && !emailRequested) {
             return false;
         }
-        UUID dispatchId = UUID.randomUUID();
         insertMessage(
                 dispatchId,
                 false,

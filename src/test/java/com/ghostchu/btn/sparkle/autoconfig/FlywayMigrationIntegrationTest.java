@@ -29,6 +29,10 @@ import com.ghostchu.btn.sparkle.service.IpTagService;
 import com.ghostchu.btn.sparkle.service.IpTagCache;
 import com.ghostchu.btn.sparkle.service.IpTagRefreshListener;
 import com.ghostchu.btn.sparkle.controller.admin.AdminIpTagController;
+import com.ghostchu.btn.sparkle.mq.RocketMqProperties;
+import com.ghostchu.btn.sparkle.mq.SparkleMqService;
+import com.ghostchu.btn.sparkle.plugin.api.mq.MqMessage;
+import com.ghostchu.btn.sparkle.service.tasks.TaskStatusService;
 import com.ghostchu.btn.sparkle.security.AdminAccessInterceptor;
 import com.ghostchu.btn.sparkle.mapper.BanReplaySuspensionMapper;
 import com.ghostchu.btn.sparkle.mapper.ContentModerationMapper;
@@ -877,7 +881,8 @@ class FlywayMigrationIntegrationTest {
                 new NotificationPreference(NotificationCategory.ACCOUNT_SECURITY, false, false, true),
                 new NotificationPreference(NotificationCategory.ACCOUNT_SECURITY, true, true, true));
         var risk = new BtnReportVolumeService(btn, null, null, null, messageService(dataSource, null, prefs), jdbc,
-                new DataSourceTransactionManager(dataSource), heartbeatMapper(dataSource));
+                new DataSourceTransactionManager(dataSource), heartbeatMapper(dataSource),
+                mock(SparkleMqService.class), new TaskStatusService(new MockEnvironment()));
         assertThrows(IllegalStateException.class, risk::scanHeartbeatIps);
         assertTrue(jdbc.queryForObject("SELECT banned_at IS NULL FROM userapp WHERE id=21", Boolean.class));
         assertEquals(0, jdbc.queryForObject("SELECT count(*) FROM heartbeat_ip_suspensions", Integer.class));
@@ -998,7 +1003,7 @@ class FlywayMigrationIntegrationTest {
 
     @Test
     @EnabledIfEnvironmentVariable(named = "SPARKLE_BTN_VOLUME_TEST_REDIS_PORT", matches = "[0-9]+")
-    void btnReportVolumeCountsByModuleAndCheckpointsInboxDelivery() throws Exception {
+    void btnReportVolumeCountsByModuleAndDeduplicatesMqDelivery() throws Exception {
         configureFlyway().dataSource(url, username, password).load().migrate();
         var redisConfig = new RedisStandaloneConfiguration("127.0.0.1",
                 Integer.parseInt(System.getenv("SPARKLE_BTN_VOLUME_TEST_REDIS_PORT")));
@@ -1040,8 +1045,19 @@ class FlywayMigrationIntegrationTest {
             when(preferences.preference(10L, NotificationCategory.ACCOUNT_SECURITY)).thenReturn(enabled);
             when(preferences.preference(11L, NotificationCategory.ACCOUNT_SECURITY))
                     .thenThrow(new IllegalStateException("Simulated delivery failure")).thenReturn(enabled);
+            var pending = new java.util.ArrayDeque<MqMessage>();
+            var mq = new SparkleMqService(new RocketMqProperties()) {
+                boolean fail;
+
+                @Override
+                public void send(String topic, String tag, String key, byte[] body) {
+                    if (fail) throw new IllegalStateException("Broker unavailable");
+                    pending.add(new MqMessage(topic, tag, key, null, body, 0));
+                }
+            };
             var risk = new BtnReportVolumeService(btn, redis, apps, users, messageService(dataSource, users, preferences),
-                    jdbc, new DataSourceTransactionManager(dataSource), heartbeatMapper(dataSource));
+                    jdbc, new DataSourceTransactionManager(dataSource), heartbeatMapper(dataSource), mq,
+                    new TaskStatusService(new MockEnvironment()));
 
             jdbc.update("""
                     INSERT INTO userapp (id, app_id, app_secret, created_at, owner, comment)
@@ -1055,39 +1071,56 @@ class FlywayMigrationIntegrationTest {
                     (21, '192.0.2.4', now() - interval '2 days', now() - interval '25 hours'),
                     (22, '192.0.2.1', now(), now())
                     """);
-            String stream = "sparkle:{btn-report-volume:heartbeat}:alerts";
-            redis.opsForStream().add(stream, Map.of("application", "21", "count", "31",
-                    "threshold", "30", "window", "60000", "observed_at", "1000"));
             risk.scanHeartbeatIps();
-            assertEquals(1L, redis.opsForStream().size(stream));
             risk.record(Module.BAN_HISTORY, 21, 4);
             risk.record(Module.SWARM, 21, 100);
-            risk.deliver();
-            assertEquals(0, jdbc.queryForObject("SELECT count(*) FROM user_messages", Integer.class));
-            String checkpoint = jdbc.queryForObject(
-                    "SELECT stream_id FROM btn_report_volume_cursors WHERE module='heartbeat'", String.class);
+            assertTrue(pending.isEmpty());
             when(btn.longValue("heartbeat", "volumeRiskLookbackMs")).thenReturn(86_400_000L);
             risk.scanHeartbeatIps();
             risk.scanHeartbeatIps();
-            assertEquals(1L, redis.opsForStream().size(stream));
-            risk.deliver();
+            assertEquals(1, pending.size());
+            var heartbeat = pending.remove();
+            assertThrows(IllegalStateException.class, () -> risk.consume(heartbeat));
             assertEquals(0, jdbc.queryForObject("SELECT count(*) FROM user_messages", Integer.class));
-            assertEquals(1L, redis.opsForStream().size(stream));
-            assertEquals(checkpoint, jdbc.queryForObject(
-                    "SELECT stream_id FROM btn_report_volume_cursors WHERE module='heartbeat'", String.class));
-            risk.deliver();
+            risk.consume(heartbeat);
+            risk.consume(heartbeat);
+            mq.fail = true;
             risk.record(Module.BAN_HISTORY, 21, 4);
-            risk.deliver();
+            mq.fail = false;
+            risk.record(Module.BAN_HISTORY, 21, 1);
+            risk.consume(pending.remove());
             when(btn.booleanValue("syncSwarm", "volumeRiskEnabled")).thenReturn(true);
             when(btn.text("syncSwarm", "volumeRiskRecipientUids")).thenReturn("11");
             when(users.listByIds(List.of(11L))).thenReturn(List.of(
                     new User().setId(11L).setRoles(new String[]{"user", "moderator"})));
             when(btn.longValue("syncSwarm", "volumeRiskThreshold")).thenReturn(20L);
             when(btn.reportingWindowMillis("syncSwarm")).thenReturn(120_000L);
-            risk.record(Module.SWARM, 21, 9);
-            risk.record(Module.SWARM, 21, 12);
-            risk.deliver();
-            risk.deliver();
+            assertTrue(pending.isEmpty());
+            var props = new RocketMqProperties();
+            String namesrv = System.getenv("SPARKLE_ROCKETMQ_TEST_NAMESRV");
+            props.setEnabled(namesrv != null && !namesrv.isBlank());
+            if (props.isEnabled()) props.setNamesrvAddr(namesrv);
+            String prefix = "sparkle_test_" + UUID.randomUUID().toString().replace("-", "") + "_";
+            props.setTopicPrefix(prefix);
+            props.setProducerGroup(prefix + "producer");
+            var transport = new SparkleMqService(props);
+            try {
+                transport.start();
+                var live = new BtnReportVolumeService(btn, redis, apps, users, messageService(dataSource, users, preferences),
+                        jdbc, new DataSourceTransactionManager(dataSource), heartbeatMapper(dataSource), transport,
+                        new TaskStatusService(new MockEnvironment()));
+                live.afterSingletonsInstantiated();
+                live.record(Module.SWARM, 21, 9);
+                live.record(Module.SWARM, 21, 12);
+                live.record(Module.SWARM, 21, 30);
+                long deadline = System.nanoTime() + java.time.Duration.ofSeconds(30).toNanos();
+                while (System.nanoTime() < deadline && jdbc.queryForObject(
+                        "SELECT count(*) FROM user_messages", Integer.class) < 4) {
+                    Thread.sleep(100);
+                }
+            } finally {
+                transport.shutdown();
+            }
             assertEquals(List.of(10L, 10L, 11L, 11L), jdbc.queryForList("""
                     SELECT recipient_user_id FROM user_messages WHERE inbox_visible AND NOT email_requested
                     ORDER BY recipient_user_id
@@ -1101,7 +1134,7 @@ class FlywayMigrationIntegrationTest {
                     SELECT content FROM user_messages WHERE recipient_user_id=11 ORDER BY id DESC LIMIT 1
                     """, String.class);
             assertTrue(swarmBody.contains("Swarm") && swarmBody.contains("PT2M"));
-            assertEquals(3, jdbc.queryForObject("SELECT count(*) FROM btn_report_volume_cursors", Integer.class));
+            assertEquals(3, jdbc.queryForObject("SELECT count(DISTINCT dispatch_id) FROM user_messages", Integer.class));
         } finally {
             redisFactory.destroy();
         }

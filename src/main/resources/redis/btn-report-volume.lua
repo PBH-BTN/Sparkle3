@@ -35,17 +35,9 @@ local first = beforeWindow or redis.call('ZRANGE', KEYS[1], 0, 0)[1]
 local firstTime, firstTotal = split(first)
 local count = total - firstTotal
 
-local status = 0
-if count > threshold and redis.call('EXISTS', KEYS[3]) == 0 then
-    if redis.call('XLEN', KEYS[4]) < tonumber(ARGV[5]) then
-        redis.call('XADD', KEYS[4], '*', 'application', ARGV[4],
-                'count', string.format('%.0f', count), 'threshold', ARGV[2],
-                'window', ARGV[1], 'observed_at', string.format('%.0f', now))
-        redis.call('PSETEX', KEYS[3], window, '1')
-        status = 1
-    else
-        status = -1
-    end
+local status = ''
+if count > threshold and redis.call('SET', KEYS[3], ARGV[4], 'NX', 'PX', window) then
+    status = string.format('%.0f:%.0f', count, now)
 end
 
 -- Once the retained suffix alone exceeds the threshold, older points cannot affect
