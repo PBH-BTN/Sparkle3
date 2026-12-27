@@ -6,6 +6,7 @@ import com.ghostchu.btn.sparkle.entity.SwarmTracker;
 import com.ghostchu.btn.sparkle.entity.Userapp;
 import com.ghostchu.btn.sparkle.entity.Torrent;
 import com.ghostchu.btn.sparkle.mapper.TorrentMapper;
+import com.ghostchu.btn.sparkle.security.SwarmVisibility;
 import com.ghostchu.btn.sparkle.service.IpTagService;
 import com.ghostchu.btn.sparkle.service.TorrentDetailsService;
 import com.ghostchu.btn.sparkle.controller.ui.swarmtracker.SwarmTrackerApiController;
@@ -29,6 +30,22 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 class SwarmTrackerApiControllerTest {
+    @Test
+    void tagsFollowCurrentAccessEvenWhenTheSameTorrentIsRequestedAgain() {
+        var torrents = mock(TorrentMapper.class);
+        var access = mock(SwarmVisibility.class);
+        when(access.currentViewer()).thenReturn(true, false);
+        when(torrents.selectList(any())).thenReturn(List.of(new Torrent().setId(10L)));
+        when(torrents.findTags(List.of(10L))).thenReturn(List.of(
+                new TorrentMapper.TagRow(10L, "one"), new TorrentMapper.TagRow(10L, "two")));
+        var service = new TorrentDetailsService(torrents, access);
+        service.populate(List.of(10L), id -> id, (id, details) ->
+                org.junit.jupiter.api.Assertions.assertEquals(List.of("one", "two"), details.tags()));
+        service.populate(List.of(10L), id -> id, (id, details) ->
+                org.junit.jupiter.api.Assertions.assertNull(details.tags()));
+        org.mockito.Mockito.verify(torrents).findTags(any());
+    }
+
     @Test
     void unknownInfoHashReturnsAnEmptyResultWithoutSearchingAllTorrents() throws Exception {
         var tracker = mock(ISwarmTrackerService.class);
@@ -70,7 +87,7 @@ class SwarmTrackerApiControllerTest {
         when(torrents.selectList(any())).thenReturn(List.of(new Torrent().setId(10L)
                 .setTorrentIdentifier("anonymous-id").setSize(9007199254740993L)
                 .setInfoHash("hidden").setTorrentName("hidden")));
-        ReflectionTestUtils.setField(controller, "torrentDetails", new TorrentDetailsService(torrents));
+        ReflectionTestUtils.setField(controller, "torrentDetails", new TorrentDetailsService(torrents, mock(SwarmVisibility.class)));
         ReflectionTestUtils.setField(controller, "ipTags", mock(IpTagService.class));
         ReflectionTestUtils.setField(controller, "swarmTrackerService", tracker);
         ReflectionTestUtils.setField(controller, "torrentService", mock(ITorrentService.class));
@@ -82,6 +99,7 @@ class SwarmTrackerApiControllerTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.records[0].torrentDetails.identifier").value("anonymous-id"))
                 .andExpect(jsonPath("$.records[0].torrentDetails.size").value("9007199254740993"))
+                .andExpect(jsonPath("$.records[0].torrentDetails.tags").doesNotHaveJsonPath())
                 .andExpect(jsonPath("$.records[0].torrentDetails.infoHash").doesNotExist())
                 .andExpect(jsonPath("$.records[0].torrentDetails.torrentName").doesNotExist())
                 .andExpect(jsonPath("$.records[1].torrentDetails").doesNotExist())

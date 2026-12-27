@@ -1,6 +1,13 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
 <mapper namespace="com.ghostchu.btn.sparkle.mapper.TorrentMapper">
+    <select id="findTags" resultType="com.ghostchu.btn.sparkle.mapper.TorrentMapper$TagRow">
+        SELECT torrent_id, jsonb_array_elements_text(tags) AS tag
+        FROM bt_torrent_classification
+        WHERE torrent_id IN
+        <foreach collection="ids" item="id" open="(" separator="," close=")">#{id}</foreach>
+    </select>
+
     <select id="countTimeStatistics" resultType="com.ghostchu.btn.sparkle.service.dto.UniversalCountDto">
         SELECT COUNT(*) AS days30,
                COUNT(*) FILTER (WHERE last_seen_at >= #{now}::timestamptz - INTERVAL '336 hours') AS days14,

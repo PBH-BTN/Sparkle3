@@ -45,8 +45,8 @@ public class QueryIpServiceImpl {
 
     public @NotNull IpQueryResult queryForDisplay(String peerIp, Userapp app) {
         var result = queryIp(peerIp, app);
-        torrentDetails.populate(result.getBans().getRecords(), BanHistoryDto::getTorrent, BanHistoryDto::setTorrentDetails);
-        torrentDetails.populate(result.getSwarms().getRecords(), SwarmTrackerDto::getTorrent, SwarmTrackerDto::setTorrentDetails);
+        torrentDetails.populate(result.getBans().getRecords(), BanHistoryDto::getTorrent, BanHistoryDto::setTorrentDetails, app);
+        torrentDetails.populate(result.getSwarms().getRecords(), SwarmTrackerDto::getTorrent, SwarmTrackerDto::setTorrentDetails, app);
         return result;
     }
 

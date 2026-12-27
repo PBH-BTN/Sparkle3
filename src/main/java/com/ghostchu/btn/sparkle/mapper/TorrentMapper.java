@@ -19,6 +19,10 @@ import java.util.List;
  * @since 2025-11-29
  */
 public interface TorrentMapper extends BaseMapper<Torrent> {
+    record TagRow(long torrentId, String tag) {}
+
+    List<TagRow> findTags(@Param("ids") List<Long> ids);
+
     @Nullable
     Torrent findTorrentByIdentifier(@NotNull String identifier);
 
