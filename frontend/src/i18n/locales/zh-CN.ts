@@ -652,7 +652,7 @@ export default {
     catalog: '导入 SQLite 并补全种子大小',
     fillName: '补全缺失的种子名称',
     importHelp: '关闭名称补全不影响下方的自动分类。关闭 SQLite 导入后，待处理批次也会跳过。',
-    chart: 'BT 扩展协议支持次数', sources: '封禁、种群与蜜罐合计 · UTC',
+    chart: 'BT 扩展协议支持概览', sources: '数据来源：BTN 用户上报 + BTN-BNSP',
     visible: '在首页显示图表', enabled: '允许节点宣告并接收握手',
     minutes: '拉取间隔（分钟）', seconds: '宣告间隔（秒）',
     trackers: '公开 Tracker 地址', hint: '每行一个。留空时仅在 DHT 宣告。',

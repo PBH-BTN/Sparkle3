@@ -665,7 +665,7 @@ export default {
     catalog: 'Import SQLite catalogs and fill missing sizes',
     fillName: 'Fill missing torrent names',
     importHelp: 'Classification below works independently of name updates. Turning off SQLite imports also skips pending batches.',
-    chart: 'BT extension observations', sources: 'Bans, swarm and honeypots · UTC',
+    chart: 'BT extension support overview', sources: 'Sources: BTN user reports + BTN-BNSP',
     visible: 'Show chart on homepage', enabled: 'Allow nodes to announce and accept handshakes',
     minutes: 'Poll interval (minutes)', seconds: 'Announce interval (seconds)',
     trackers: 'Public tracker URLs', hint: 'One per line. Leave blank for DHT only.',
