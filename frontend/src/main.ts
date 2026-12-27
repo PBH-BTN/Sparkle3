@@ -9,6 +9,7 @@ import './styles/main.css'
 import App from './App.vue'
 import router from './router'
 import { installChunkRecovery } from './router/chunkRecovery'
+import { scheduleChunkPreload } from './router/chunkPreload'
 import i18n from './i18n'
 
 init({
@@ -24,3 +25,7 @@ installChunkRecovery(router)
 app.use(router)
 app.use(i18n)
 app.mount('#app')
+
+if (import.meta.env.PROD) {
+  void router.isReady().then(scheduleChunkPreload, () => undefined)
+}

@@ -10,6 +10,28 @@ const sourcemapKey = process.env.FASTSTATS_SOURCEMAP_KEY
 export default defineConfig({
   plugins: [
     vue(),
+    {
+      name: 'sparkle-chunk-list',
+      apply: 'build',
+      transformIndexHtml: {
+        order: 'post',
+        handler(_, { bundle }) {
+          if (!bundle) return
+          const files = Object.keys(bundle).filter(file => /\.(js|css)$/.test(file))
+          const priority = (file: string) => {
+            if (/^assets\/Admin/.test(file)) return 2
+            return /View-/.test(file) ? 1 : 0
+          }
+          files.sort((a, b) => priority(a) - priority(b))
+          return [{
+            tag: 'script',
+            attrs: { type: 'application/json', id: 'chunk-list' },
+            children: JSON.stringify(files).replaceAll('<', '\\u003c'),
+            injectTo: 'body',
+          }]
+        },
+      },
+    },
     Components({
       resolvers: [
         ArcoResolver({
