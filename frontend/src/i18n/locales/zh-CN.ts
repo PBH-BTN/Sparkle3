@@ -1024,6 +1024,7 @@ export default {
     peer_filter_invalid: '请检查筛选条件后重试。',
   },
   torrentDetails: {
+    tags: '种子标签',
     identifier: '种子匿名识别符',
     size: '种子大小',
   },

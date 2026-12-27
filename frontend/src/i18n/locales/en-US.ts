@@ -1043,6 +1043,7 @@ export default {
     peer_filter_invalid: 'Check your filters and try again.',
   },
   torrentDetails: {
+    tags: 'Torrent tags',
     identifier: 'Anonymous torrent identifier',
     size: 'Torrent size',
   },

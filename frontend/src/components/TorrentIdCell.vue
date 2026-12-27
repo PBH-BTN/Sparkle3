@@ -19,6 +19,13 @@ const { formatBytes } = useFormatters()
         <dd>{{ details?.identifier || t('common.notAvailable') }}</dd>
         <dt class="muted">{{ t('torrentDetails.size') }}</dt>
         <dd>{{ details?.size == null ? t('common.notAvailable') : formatBytes(details.size) }}</dd>
+        <template v-if="details?.tags">
+          <dt class="muted">{{ t('torrentDetails.tags') }}</dt>
+          <dd class="torrent-tags">
+            <a-tag v-for="tag in details.tags" :key="tag" color="green">{{ tag }}</a-tag>
+            <span v-if="!details.tags.length">{{ t('common.notAvailable') }}</span>
+          </dd>
+        </template>
       </dl>
     </template>
   </a-popover>
@@ -40,6 +47,18 @@ const { formatBytes } = useFormatters()
 dd {
   margin: 0;
   overflow-wrap: anywhere;
+}
+.torrent-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  max-height: 10rem;
+  overflow-y: auto;
+}
+.torrent-tags :deep(.arco-tag) {
+  max-width: 100%;
+  white-space: normal;
+  height: auto;
 }
 @media (max-width: 540px) {
   .torrent-details {

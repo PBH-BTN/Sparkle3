@@ -710,6 +710,7 @@ export interface UserIpTagSubmitResult {
 }
 
 export interface TorrentDetails {
+  tags?: string[]
   identifier: string
   size: string | null
 }
