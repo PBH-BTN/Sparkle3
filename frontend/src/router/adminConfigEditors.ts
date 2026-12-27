@@ -1,5 +1,6 @@
 // Only fields exposed by a business form redirect there; other keys keep the advanced editor.
 const groups: Array<[string, string[], string]> = [
+  ['sparkle.bt-extensions.', ['credentials', 'classifier'], '/admin/bt-extensions'],
   ['sparkle.footer.', ['config'], '/admin/footer'],
   ['sparkle.homepage.', ['network-traffic-enabled', 'reported-staff-only', 'confirmed-staff-only', 'activity-staff-only', 'average-loss-staff-only', 'total-loss-staff-only'], '/admin/homepage-display'],
   ['sparkle.swarm-statistics-track.', ['enabled', 'window-days'], '/admin/traffic-statistics'],

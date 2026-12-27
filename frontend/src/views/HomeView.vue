@@ -14,6 +14,7 @@ import HomeStatisticsFilters from '@/components/HomeStatisticsFilters.vue'
 import HomeNetworkTraffic from '@/components/HomeNetworkTraffic.vue'
 import { uiApi } from '@/api'
 import type {
+  BtExtensionTrend,
   ChartDatum,
   DistributionChart,
   HomeCompanionStatisticsResponse,
@@ -76,6 +77,54 @@ const geoCityOption = computed<EChartsCoreOption>(() =>
 const ipVersionOption = computed<EChartsCoreOption>(() =>
   stackedAreaOption(networkStats.value?.ipVersions),
 )
+const extensions = ref<BtExtensionTrend>()
+const extensionLoading = ref(false)
+let extensionRequest = 0
+
+async function loadExtensions() {
+  if (!moduleEnabled('network-charts')) return
+  const id = ++extensionRequest
+  extensionLoading.value = true
+  try {
+    const data = await uiApi.btExtensions(selectedDays.value)
+    if (id === extensionRequest) extensions.value = data
+  } catch {
+    if (id === extensionRequest) extensions.value = undefined
+  } finally {
+    if (id === extensionRequest) extensionLoading.value = false
+  }
+}
+
+const extensionOption = computed<EChartsCoreOption>(() => {
+  const data = extensions.value
+  if (!data) return {}
+  const hourly = selectedDays.value === 1
+  const step = hourly ? 1 : 24
+  const length = hourly ? 24 : selectedDays.value
+  const start = (Math.floor(data.end / step) - length + 1) * step
+  const buckets = Array.from({ length }, (_, i) => {
+    const date = new Date((start + i * step) * 3600000).toISOString()
+    return hourly ? date.slice(11, 16) : date.slice(5, 10)
+  })
+  const lines = new Map<string, number[]>()
+  for (const { name, bucket, total } of data.points) {
+    const values = lines.get(name) ?? Array<number>(length).fill(0)
+    values[(bucket - start) / step] = total
+    lines.set(name, values)
+  }
+  const latest = (name: string) => lines.get(name)?.at(-1) ?? 0
+  return {
+    tooltip: { trigger: 'axis', confine: true },
+    grid: { top: 16, left: 8, right: 16, bottom: 48, containLabel: true },
+    legend: { type: 'scroll', bottom: 0, formatter: (name: string) => name + '  ' + latest(name).toLocaleString() },
+    xAxis: { type: 'category', boundaryGap: false, data: buckets },
+    yAxis: { type: 'value', minInterval: 1 },
+    series: [...lines].sort(([a], [b]) => latest(b) - latest(a)).map(([name, values]) => ({
+      type: 'line', name, data: values, showSymbol: false, lineStyle: { width: 1.5 },
+    })),
+  }
+})
+
 const companionVersionOption = computed<EChartsCoreOption>(() =>
   pieOption(companionStats.value?.companionVersions),
 )
@@ -128,7 +177,10 @@ async function loadHomeStats() {
   loading.value = true
   try {
     stats.value = await uiApi.home()
-    if (moduleEnabled('network-charts')) void loadNetworkStats()
+    if (moduleEnabled('network-charts')) {
+      void loadNetworkStats()
+      void loadExtensions()
+    }
     if (moduleEnabled('companion-charts')) void loadCompanionStats()
   } catch (error) {
     Message.error(errorMessage(error, t('common.requestFailed')))
@@ -170,6 +222,7 @@ async function loadCompanionStats() {
   }
 }
 
+watch(selectedDays, loadExtensions)
 watch([selectedDays, networkSource], loadNetworkStats)
 
 onMounted(() => {
@@ -366,7 +419,7 @@ onMounted(() => {
               <a-empty v-else :description="t('home.statistics.noData')" />
             </a-card>
           </a-col>
-          <a-col :span="24">
+          <a-col :xs="24" :lg="extensions?.visible ? 12 : 24">
             <a-card class="surface-card chart-card" :title="t('home.statistics.ipVersions')">
               <template #extra>
                 <a-tag color="orange">{{ t('home.statistics.addressStack') }}</a-tag>
@@ -378,6 +431,14 @@ onMounted(() => {
                 :loading="networkLoading"
                 :loading-text="t('common.loading')"
               />
+              <a-empty v-else :description="t('home.statistics.noData')" />
+            </a-card>
+          </a-col>
+          <a-col v-if="extensions?.visible" :xs="24" :lg="12">
+            <a-card class="surface-card chart-card" :title="t('btExtensions.chart')">
+              <div class="extension-sources">{{ t('btExtensions.sources') }}</div>
+              <EChart v-if="extensions.points.length" :option="extensionOption" height="296px"
+                :loading="extensionLoading" :loading-text="t('common.loading')" />
               <a-empty v-else :description="t('home.statistics.noData')" />
             </a-card>
           </a-col>
@@ -644,6 +705,12 @@ body[arco-theme='dark'] .hero-dot {
 
 .stats-card :deep(.arco-statistic-value) {
   font-size: 24px;
+}
+
+.extension-sources {
+  color: var(--color-text-3);
+  line-height: 24px;
+  font-size: 12px;
 }
 
 .chart-card :deep(.arco-card-body) {

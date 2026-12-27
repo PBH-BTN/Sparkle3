@@ -1565,3 +1565,32 @@ export interface LoginVersion extends LoginConfig {
   active: boolean
   configured: boolean
 }
+
+export interface BtExtensionSettings {
+  catalog: boolean
+  fillName: boolean
+  visible: boolean
+  enabled: boolean
+  minutes: number
+  seconds: number
+  trackers: string[]
+  nodes: { url: string; token: string | null }[]
+}
+
+export interface BtClassifierRule {
+  enabled: boolean
+  any: string[]
+  all: string[]
+  exclude: string[]
+  extensions: string[]
+  minMiB?: number | null
+  maxMiB?: number | null
+  tags: string[]
+  stop: boolean
+}
+
+export interface BtClassifier {
+  enabled: boolean
+  tags: string[]
+  rules: BtClassifierRule[]
+}

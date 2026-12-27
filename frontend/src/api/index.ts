@@ -79,6 +79,8 @@ function postQuery<T, Q = never>(url: string, body: unknown) {
 }
 
 export const uiApi = {
+  btExtensions: (days: number) =>
+    request<import('./types').BtExtensionTrend>(`/api/ui/statistics/bt-extensions?days=${days}`),
   exportOptions: (language: string) =>
     request<DataExportOptions>(`/api/ui/exports/options?language=${encodeURIComponent(language)}`),
   requestExport: (body: { category: DataExportCategory; filters: Record<string, unknown>; language: string }) =>

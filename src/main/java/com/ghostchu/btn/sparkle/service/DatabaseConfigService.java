@@ -168,6 +168,7 @@ public class DatabaseConfigService {
             throw new BusinessException(HttpStatus.BAD_REQUEST, "This setting has been retired");
         }
         validateValueType(row.getValueType(), value);
+        if (BtClassifierService.KEY.equals(key)) BtClassifierService.parse(value);
         if (CareerDeduplicationService.RETENTION_DAYS_KEY.equals(key)
                 && !CareerDeduplicationService.validRetentionDays(value)) {
             throw new BusinessException(HttpStatus.BAD_REQUEST,
@@ -296,7 +297,7 @@ public class DatabaseConfigService {
                 "sparkle.ai.moderation.worker-initial-delay-ms").contains(key)) {
             return false;
         }
-        return HOT_RELOAD_KEYS.contains(key)
+        return BtExtensionService.KEY.equals(key) || BtClassifierService.KEY.equals(key) || HOT_RELOAD_KEYS.contains(key)
                 || key.startsWith("sparkle.ping.")
                 || "sparkle.root-url".equals(key)
                 || "sparkle.chn-root-url".equals(key)
