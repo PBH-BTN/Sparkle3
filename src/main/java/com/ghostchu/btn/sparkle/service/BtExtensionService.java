@@ -47,13 +47,23 @@ public class BtExtensionService {
     public BtExtensionSettings read() {
         var s = settings();
         return new BtExtensionSettings(s.visible(), s.enabled(), s.catalog(), s.fillName(), s.minutes(), s.seconds(), s.trackers(),
-                s.nodes().stream().map(node -> new Node(node.url(), null)).toList());
+                s.nodes().stream().map(node -> new Node(node.url(), null)).toList(),
+                s.metadataWorkers(), s.metadataQueue(), s.announceConcurrency(), s.announceQueue(),
+                s.observedQueue(), s.dhtPeers(), s.trackerPeers(), s.handshakeConcurrency());
     }
 
     @Transactional(rollbackFor = Exception.class)
     public void save(BtExtensionSettings s, Long operator) throws BusinessException {
         if (s.minutes() < 1 || s.minutes() > 60 || s.seconds() < 5 || s.seconds() > 3600
-                || s.nodes() == null || s.trackers() == null)
+                || s.nodes() == null || s.trackers() == null
+                || s.metadataWorkers() < 1 || s.metadataWorkers() > 8192
+                || s.metadataQueue() < 16 || s.metadataQueue() > 65536
+                || s.announceConcurrency() < 1 || s.announceConcurrency() > 256
+                || s.announceQueue() < 16 || s.announceQueue() > 65536
+                || s.observedQueue() < 64 || s.observedQueue() > 65536
+                || s.dhtPeers() < 1 || s.dhtPeers() > 256
+                || s.trackerPeers() < 1 || s.trackerPeers() > 256
+                || s.handshakeConcurrency() < 1 || s.handshakeConcurrency() > 8192)
             throw invalid();
         for (String tracker : s.trackers()) validateUrl(tracker, true);
         var tokens = new HashMap<String, String>();
@@ -68,7 +78,9 @@ public class BtExtensionService {
             nodes.add(new Node(node.url(), token));
         }
         String value = JSON.writeValueAsString(new BtExtensionSettings(s.visible(), s.enabled(), s.catalog(), s.fillName(), s.minutes(),
-                s.seconds(), s.trackers(), nodes));
+                s.seconds(), s.trackers(), nodes,
+                s.metadataWorkers(), s.metadataQueue(), s.announceConcurrency(), s.announceQueue(),
+                s.observedQueue(), s.dhtPeers(), s.trackerPeers(), s.handshakeConcurrency()));
         config.updateSensitive(KEY, value, operator);
         nextPoll = 0;
     }
@@ -122,8 +134,7 @@ public class BtExtensionService {
         }
         try {
             if (poll) {
-                byte[] policy = JSON.writeValueAsBytes(Map.of("enabled", s.enabled(), "seconds", s.seconds(),
-                        "trackers", s.trackers()));
+                byte[] policy = policyPayload(s);
                 for (Node node : s.nodes()) {
                     try {
                         pull(node, policy, hour);
@@ -147,12 +158,27 @@ public class BtExtensionService {
         }
     }
 
+    private static byte[] policyPayload(BtExtensionSettings s) {
+        var payload = new LinkedHashMap<String, Object>();
+        payload.put("enabled", s.enabled());
+        payload.put("seconds", s.seconds());
+        payload.put("trackers", s.trackers());
+        payload.put("metadataWorkers", s.metadataWorkers());
+        payload.put("metadataQueue", s.metadataQueue());
+        payload.put("announceConcurrency", s.announceConcurrency());
+        payload.put("announceQueue", s.announceQueue());
+        payload.put("observedQueue", s.observedQueue());
+        payload.put("dhtPeers", s.dhtPeers());
+        payload.put("trackerPeers", s.trackerPeers());
+        payload.put("handshakeConcurrency", s.handshakeConcurrency());
+        return JSON.writeValueAsBytes(payload);
+    }
+
     public void pushPolicy() throws BusinessException {
         var s = settings();
         if (s.nodes().isEmpty()) return;
         long hour = Instant.now().getEpochSecond() / 3600;
-        byte[] policy = JSON.writeValueAsBytes(Map.of("enabled", s.enabled(), "seconds", s.seconds(),
-                "trackers", s.trackers()));
+        byte[] policy = policyPayload(s);
         var errors = new ArrayList<String>();
         for (Node node : s.nodes()) {
             try {

@@ -1575,6 +1575,14 @@ export interface BtExtensionSettings {
   seconds: number
   trackers: string[]
   nodes: { url: string; token: string | null }[]
+  metadataWorkers: number
+  metadataQueue: number
+  announceConcurrency: number
+  announceQueue: number
+  observedQueue: number
+  dhtPeers: number
+  trackerPeers: number
+  handshakeConcurrency: number
 }
 
 export interface AdminTorrentItem {

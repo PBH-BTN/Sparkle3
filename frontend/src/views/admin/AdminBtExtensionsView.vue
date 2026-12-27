@@ -8,7 +8,24 @@ import { notifyRequestError } from '@/api/http'
 import type { BtExtensionSettings } from '@/api/adminTypes'
 
 const { t } = useI18n()
-const form = ref<BtExtensionSettings>({ visible: false, enabled: false, catalog: true, fillName: true, minutes: 5, seconds: 10, trackers: [], nodes: [] })
+const form = ref<BtExtensionSettings>({
+  visible: false,
+  enabled: false,
+  catalog: true,
+  fillName: true,
+  minutes: 5,
+  seconds: 10,
+  trackers: [],
+  nodes: [],
+  metadataWorkers: 1024,
+  metadataQueue: 4096,
+  announceConcurrency: 1,
+  announceQueue: 256,
+  observedQueue: 4096,
+  dhtPeers: 16,
+  trackerPeers: 16,
+  handshakeConcurrency: 256,
+})
 const loaded = ref(false)
 const existing = ref(new Set<string>())
 const trackers = ref('')
@@ -68,6 +85,30 @@ onMounted(load)
           </a-form-item>
           <a-form-item :label="t('btExtensions.seconds')">
             <a-input-number v-model="form.seconds" :min="5" :max="3600" :precision="0" />
+          </a-form-item>
+          <a-form-item label="Metadata 抓取并发协程数">
+            <a-input-number v-model="form.metadataWorkers" :min="1" :max="8192" :precision="0" />
+          </a-form-item>
+          <a-form-item label="Metadata 抓取队列缓冲">
+            <a-input-number v-model="form.metadataQueue" :min="16" :max="65536" :precision="0" />
+          </a-form-item>
+          <a-form-item label="宣告并发协程数">
+            <a-input-number v-model="form.announceConcurrency" :min="1" :max="256" :precision="0" />
+          </a-form-item>
+          <a-form-item label="宣告队列缓冲">
+            <a-input-number v-model="form.announceQueue" :min="16" :max="65536" :precision="0" />
+          </a-form-item>
+          <a-form-item label="观测落库队列缓冲">
+            <a-input-number v-model="form.observedQueue" :min="64" :max="65536" :precision="0" />
+          </a-form-item>
+          <a-form-item label="入站握手并发协程数">
+            <a-input-number v-model="form.handshakeConcurrency" :min="1" :max="8192" :precision="0" />
+          </a-form-item>
+          <a-form-item label="单次 DHT 宣告尝试 Peer 数">
+            <a-input-number v-model="form.dhtPeers" :min="1" :max="256" :precision="0" />
+          </a-form-item>
+          <a-form-item label="单次 Tracker 宣告尝试 Peer 数">
+            <a-input-number v-model="form.trackerPeers" :min="1" :max="256" :precision="0" />
           </a-form-item>
         </div>
         <a-form-item :label="t('btExtensions.trackers')" :extra="t('btExtensions.hint')">
