@@ -3173,6 +3173,8 @@ export default {
       invalidTarget: 'Enter an internal path beginning with / or a valid HTTP(S) URL.',
       deleteConfirm: 'Delete this custom navigation item?',
       noData: 'No navigation items yet.',
+      plugin: 'Plugin',
+      pluginHint: 'The plugin sets the destination. Disabling this entry hides the link and keeps the plugin running.',
       builtInHint:
         'The route of a built-in item is fixed, but its label, icon, order, and enabled state can be changed.',
       labelZh: 'Chinese label',
@@ -3185,6 +3187,7 @@ export default {
       disable: 'Disable',
       disabled: 'Navigation item disabled.',
       icons: {
+        palette: 'Brush',
         home: 'Home',
         apps: 'Applications',
         ban: 'Ban history',

@@ -3117,6 +3117,8 @@ export default {
       invalidTarget: '请输入以 / 开头的站内路径，或有效的 HTTP(S) 地址。',
       deleteConfirm: '确定删除这个自定义导航项吗？',
       noData: '暂无导航项。',
+      plugin: '插件项',
+      pluginHint: '插件提供的目标地址固定。停用导航项只会隐藏入口，不会停用插件。',
       builtInHint: '内置导航项的路由地址固定，但可以修改名称、图标、顺序和启用状态。',
       labelZh: '中文名称',
       labelEn: '英文名称',
@@ -3127,6 +3129,7 @@ export default {
       disable: '停用',
       disabled: '导航项已停用。',
       icons: {
+        palette: '画笔',
         home: '首页',
         apps: '应用',
         ban: '封禁',

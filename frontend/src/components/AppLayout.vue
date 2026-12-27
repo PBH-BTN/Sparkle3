@@ -12,6 +12,7 @@ import { useI18n } from 'vue-i18n'
 import { Message } from '@arco-design/web-vue'
 import {
   IconApps,
+  IconBrush,
   IconBug,
   IconDashboard,
   IconDown,
@@ -57,13 +58,8 @@ const navigationIcons: Record<string, Component> = {
   link: IconLink,
   file: IconFile,
   dashboard: IconDashboard,
+  palette: IconBrush,
 }
-
-import { request } from '@/api/http'
-const pluginPages = ref<{ id: string; zh: string; en: string }[]>([])
-onMounted(async () => {
-  pluginPages.value = await request<typeof pluginPages.value>('/api/ui/plugins', {}, { notifyOnError: false }).catch(() => [])
-})
 
 const navItems = computed(() => [
   {
@@ -73,13 +69,6 @@ const navItems = computed(() => [
     label: t('nav.ipQuery'),
     icon: IconSearch,
   },
-  ...pluginPages.value.map(item => ({
-    id: 'plugin-' + item.id,
-    href: '/plugins/' + item.id,
-    openInNewTab: false,
-    label: locale.value.startsWith('en') ? item.en : item.zh,
-    icon: IconLink,
-  })),
   ...session.navigation.map((item) => ({
     id: item.id,
     href: item.href,

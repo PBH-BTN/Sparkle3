@@ -10,6 +10,9 @@ import com.ghostchu.btn.sparkle.controller.admin.dto.NavigationModels.PublicNavi
 import com.ghostchu.btn.sparkle.entity.NavigationItem;
 import com.ghostchu.btn.sparkle.exception.BusinessException;
 import com.ghostchu.btn.sparkle.mapper.NavigationItemMapper;
+import com.ghostchu.btn.sparkle.plugin.api.UserPagePlugin;
+import com.ghostchu.btn.sparkle.plugin.runtime.PluginManager;
+import com.ghostchu.btn.sparkle.plugin.runtime.PluginState;
 import lombok.extern.slf4j.Slf4j;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
@@ -23,6 +26,8 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 
 import java.net.URI;
 import java.time.Duration;
+import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -39,7 +44,7 @@ public class NavigationService {
     };
     private static final Set<String> ICONS = Set.of(
             "home", "apps", "ban", "search", "swarm", "ranking",
-            "rules", "link", "file", "dashboard"
+            "rules", "link", "file", "dashboard", "palette"
     );
     private final NavigationItemMapper navigationMapper;
     private final AdminConfigService adminConfigService;
@@ -48,6 +53,13 @@ public class NavigationService {
     @Nullable
     private final ObjectMapper objectMapper;
     private volatile boolean defaultsReady;
+    private static final String PLUGIN_PREFIX = "plugin-";
+    private PluginManager pluginManager;
+
+    @Autowired(required = false)
+    void setPluginManager(@org.springframework.context.annotation.Lazy PluginManager manager) {
+        this.pluginManager = manager;
+    }
 
     public NavigationService(NavigationItemMapper navigationMapper, AdminConfigService adminConfigService) {
         this(navigationMapper, adminConfigService, null, null);
@@ -68,12 +80,50 @@ public class NavigationService {
     }
 
     public @NotNull List<NavigationItemView> listAdmin() {
-        return loadAll();
+        // Redis stores preferences only. A plugin can be active on one node and absent on another.
+        var rows = new ArrayList<NavigationItemView>();
+        var saved = new LinkedHashMap<String, NavigationItemView>();
+        for (var row : loadAll()) {
+            if (row.id().startsWith(PLUGIN_PREFIX)) saved.put(row.id(), row);
+            else rows.add(row);
+        }
+        if (pluginManager != null) {
+            for (var plugin : pluginManager.listPlugins()) {
+                if (plugin.getState() != PluginState.ENABLED || !(plugin.getInstance() instanceof UserPagePlugin page)) {
+                    continue;
+                }
+                String pluginId = plugin.getDescriptor().id();
+                String id = PLUGIN_PREFIX + pluginId;
+                var row = saved.get(id);
+                if (row == null) {
+                    var menu = page.navigation();
+                    String icon = normalize(menu.icon()).toLowerCase(Locale.ROOT);
+                    navigationMapper.insertPluginDefault(new NavigationItem()
+                            .setId(id).setBuiltIn(true).setHref("/plugins/" + pluginId)
+                            .setLabelZh(limitLabel(menu.labelZh())).setLabelEn(limitLabel(menu.labelEn()))
+                            .setIcon(ICONS.contains(icon) ? icon : "link")
+                            .setSortOrder(Math.clamp(menu.order(), -10_000, 10_000))
+                            .setEnabled(true).setOpenInNewTab(false));
+                    row = toView(navigationMapper.selectById(id));
+                    invalidateCache();
+                }
+                rows.add(row);
+            }
+        }
+        rows.sort(Comparator.comparingInt(NavigationItemView::sortOrder)
+                .thenComparing(NavigationItemView::createdAt, Comparator.nullsLast(Comparator.naturalOrder()))
+                .thenComparing(NavigationItemView::id));
+        return List.copyOf(rows);
+    }
+
+    private String limitLabel(String label) {
+        String trimmed = label.strip();
+        return trimmed.substring(0, trimmed.offsetByCodePoints(0, Math.min(100, trimmed.codePointCount(0, trimmed.length()))));
     }
 
     public @NotNull List<PublicNavigationItem> listPublic() {
         boolean statisticsEnabled = adminConfigService.get().swarmStatisticsEnabled();
-        return loadAll().stream()
+        return listAdmin().stream()
                 .filter(NavigationItemView::enabled)
                 .filter(item -> statisticsEnabled || !RANKING_ID.equals(item.id()))
                 .map(item -> new PublicNavigationItem(

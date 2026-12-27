@@ -87,6 +87,7 @@ export interface TrafficSummary {
 }
 
 export type NavigationIcon =
+  | 'palette'
   | 'home'
   | 'apps'
   | 'ban'

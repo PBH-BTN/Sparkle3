@@ -26,7 +26,7 @@ public final class NavigationModels {
     public record NavigationItemView(
             @Schema(description = "Id.")
             String id,
-            @Schema(description = "Built In.")
+            @Schema(description = "Fixed destination, including plugin entries identified by the plugin- prefix.")
             boolean builtIn,
             @Schema(description = "Label Zh.")
             String labelZh,

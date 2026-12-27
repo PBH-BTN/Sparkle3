@@ -7,6 +7,9 @@ import com.ghostchu.btn.sparkle.controller.admin.dto.NavigationModels.Navigation
 import com.ghostchu.btn.sparkle.entity.NavigationItem;
 import com.ghostchu.btn.sparkle.mapper.NavigationItemMapper;
 import org.junit.jupiter.api.Test;
+import com.ghostchu.btn.sparkle.plugin.api.*;
+import com.ghostchu.btn.sparkle.plugin.runtime.*;
+import com.ghostchu.btn.sparkle.exception.BusinessException;
 import org.springframework.data.redis.core.RedisTemplate;
 import org.springframework.data.redis.core.ValueOperations;
 
@@ -20,6 +23,52 @@ import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
 class NavigationServiceTest {
+    @Test
+    void pluginEntriesKeepOverridesAndFollowPluginAvailability() throws Exception {
+        var mapper = mock(NavigationItemMapper.class);
+        var config = mock(AdminConfigService.class);
+        when(config.get()).thenReturn(mock(RuntimeConfigView.class));
+        var items = new LinkedHashMap<String, NavigationItem>();
+        when(mapper.selectById(anyString())).thenAnswer(call -> items.get(call.getArgument(0)));
+        when(mapper.insert(any(NavigationItem.class))).thenAnswer(call -> {
+            NavigationItem item = call.getArgument(0);
+            items.put(item.getId(), item);
+            return 1;
+        });
+        when(mapper.insertPluginDefault(any())).thenAnswer(call -> {
+            NavigationItem item = call.getArgument(0);
+            return items.putIfAbsent(item.getId(), item) == null ? 1 : 0;
+        });
+        when(mapper.selectList(any())).thenAnswer(call -> List.copyOf(items.values()));
+        var service = new NavigationService(mapper, config);
+        var manager = mock(PluginManager.class);
+        service.setPluginManager(manager);
+        var plugin = mock(ManagedPlugin.class);
+        var page = mock(UserPagePlugin.class);
+        when(plugin.getDescriptor()).thenReturn(new PluginDescriptor("pixelboard", "Board", "1", null,
+                null, "Board", null, null, null, null));
+        when(page.navigation()).thenReturn(new PluginMenuItem("board", "画板", "Board", "palette", 0));
+        when(plugin.getInstance()).thenReturn(page);
+        when(plugin.getState()).thenReturn(PluginState.ENABLED);
+        when(manager.listPlugins()).thenReturn(List.of(plugin));
+        String id = "plugin-pixelboard";
+        assertEquals(id, service.listPublic().getFirst().id());
+        assertEquals("palette", service.listAdmin().getFirst().icon());
+        var edit = new NavigationItemInput("绘画", "Draw", "/other", "home", 99, false, true);
+        assertEquals("/plugins/pixelboard", service.update(id, edit, 1L).href());
+        assertThrows(BusinessException.class, () -> service.delete(id));
+        assertTrue(service.listPublic().stream().noneMatch(i -> id.equals(i.id())));
+        when(plugin.getState()).thenReturn(PluginState.DISABLED);
+        assertTrue(service.listAdmin().stream().noneMatch(i -> id.equals(i.id())));
+        when(plugin.getState()).thenReturn(PluginState.ENABLED);
+        assertEquals("Draw", service.listAdmin().getLast().labelEn());
+        assertFalse(service.listAdmin().getLast().enabled());
+        service.update(id, new NavigationItemInput("绘画", "Draw", "/other", "home", 99, true, true), 1L);
+        assertEquals(id, service.listPublic().getLast().id());
+        when(manager.listPlugins()).thenReturn(List.of());
+        assertTrue(service.listPublic().stream().noneMatch(i -> id.equals(i.id())));
+    }
+
     @Test
     void banLadderIsIndependentOfSwarmRankingAndRespectsSavedVisibility() {
         var mapper = mock(NavigationItemMapper.class);

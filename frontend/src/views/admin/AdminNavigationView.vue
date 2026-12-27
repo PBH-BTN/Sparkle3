@@ -31,6 +31,7 @@ const iconOptions: NavigationIcon[] = [
   'link',
   'file',
   'dashboard',
+  'palette',
 ]
 
 const { t, locale } = useI18n()
@@ -226,7 +227,8 @@ onMounted(load)
           </a-tag>
         </template>
         <template #type="{ record }">
-          <a-tag :color="record.builtIn ? 'arcoblue' : 'purple'">
+          <a-tag v-if="record.id.startsWith('plugin-')" color="cyan">{{ t('admin.navigation.plugin') }}</a-tag>
+          <a-tag v-else :color="record.builtIn ? 'arcoblue' : 'purple'">
             {{
               record.builtIn
                 ? t('admin.navigation.builtIn')
@@ -294,7 +296,7 @@ onMounted(load)
 
       <a-form :model="editor" layout="vertical" @submit="save">
         <a-alert v-if="editingBuiltIn" type="info" class="built-in-hint">
-          {{ t('admin.navigation.builtInHint') }}
+          {{ editingId?.startsWith('plugin-') ? t('admin.navigation.pluginHint') : t('admin.navigation.builtInHint') }}
         </a-alert>
         <div class="editor-grid">
           <a-form-item :label="t('admin.navigation.labelZh')" required>
