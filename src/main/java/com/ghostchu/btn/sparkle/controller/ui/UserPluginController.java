@@ -39,7 +39,8 @@ public class UserPluginController {
         return plugins.listPlugins().stream().filter(p -> p.getState() == PluginState.ENABLED
                 && p.getInstance() instanceof UserPagePlugin).map(p -> {
                     var item = page(p.getDescriptor().id()).navigation();
-                    return Map.of("id", p.getDescriptor().id(), "zh", item.labelZh(), "en", item.labelEn());
+                    return Map.of("id", p.getDescriptor().id(), "zh", item.labelZh(), "en", item.labelEn(),
+                            "moderatorPage", page(p.getDescriptor().id()).moderatorPage());
                 }).toList();
     }
 

@@ -6,5 +6,9 @@ import java.util.Map;
 public interface UserPagePlugin extends SparklePlugin {
     record Viewer(long uid, boolean staff, boolean admin) {}
     PluginMenuItem navigation();
+
+    /** Optional staff page inside the user UI. Actions still require live role checks. */
+    default String moderatorPage() { return ""; }
+
     Object execute(Viewer viewer, String action, Map<String, Object> input);
 }
