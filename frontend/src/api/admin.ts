@@ -133,6 +133,11 @@ function queryString(values: object) {
 
 const tagPath = '/api/admin/ip-tags'
 export const adminApi = {
+  btExtensions: () => request<import('./adminTypes').BtExtensionSettings>('/api/admin/bt-extensions'),
+  saveBtExtensions: (body: import('./adminTypes').BtExtensionSettings) =>
+    request<import('./adminTypes').BtExtensionSettings>('/api/admin/bt-extensions', {
+      method: 'PUT', body: JSON.stringify(body),
+    }, { notifyOnError: false }),
   clientFeatures: () => request<ClientFeatures>('/api/admin/client-features'),
   saveClientFeatures: (body: ClientFeatures) =>
     request<ClientFeatures>('/api/admin/client-features', { method: 'PUT', body: JSON.stringify(body) }, { notifyOnError: false }),

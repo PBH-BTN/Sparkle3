@@ -579,6 +579,16 @@ export const adminPages: AdminPage[] = [
     }
   },
   {
+    'id': 'bt-extensions',
+    'category': 'applications',
+    'path': '/admin/bt-extensions',
+    'name': 'admin-bt-extensions',
+    'label': 'admin.organization.pages.bt-extensions',
+    'view': 'AdminBtExtensionsView',
+    'moderator': false,
+    'props': {}
+  },
+  {
     'id': 'flarum-integration',
     'category': 'applications',
     'path': '/admin/flarum-integration',

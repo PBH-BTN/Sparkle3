@@ -1144,3 +1144,9 @@ export interface LoginBinding {
   enabled: boolean
   bound: boolean
 }
+
+export interface BtExtensionTrend {
+  visible: boolean
+  end: number
+  points: { bucket: number; name: string; total: number }[]
+}

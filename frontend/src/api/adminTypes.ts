@@ -1565,3 +1565,13 @@ export interface LoginVersion extends LoginConfig {
   active: boolean
   configured: boolean
 }
+
+export interface BtExtensionSettings {
+  catalog: boolean
+  visible: boolean
+  enabled: boolean
+  minutes: number
+  seconds: number
+  trackers: string[]
+  nodes: { url: string; token: string | null }[]
+}

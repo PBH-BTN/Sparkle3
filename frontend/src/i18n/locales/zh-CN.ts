@@ -635,6 +635,17 @@ export default {
     pendingExpired: '本次 GitHub 授权已失效',
     backToLogin: '返回登录',
   },
+  btExtensions: {
+    catalog: '拉取 SQLite 并补全公开种子名称和大小',
+    chart: 'BT 扩展协议支持次数', sources: '封禁、种群与蜜罐合计 · UTC',
+    visible: '在首页显示图表', enabled: '允许节点宣告并接收握手',
+    minutes: '拉取间隔（分钟）', seconds: '宣告间隔（秒）',
+    trackers: '公开 Tracker 地址', hint: '每行一个，最多 8 个。留空时仅在 DHT 宣告。',
+    nodes: '采集节点', add: '添加节点', remove: '移除', url: '节点地址',
+    token: '访问令牌', keep: '留空保留原令牌', required: '至少 16 个字符',
+    help: '最多 16 个节点。地址仅填写 HTTPS 来源，本机可用 HTTP。保存后，下次拉取会将设置同步到节点。移除节点只会停止拉取。',
+    saved: '已保存扩展协议设置', failed: '保存失败，请检查节点地址、令牌和间隔。',
+  },
   home: {
     banTrends: {
       title: '封禁趋势',
@@ -1495,6 +1506,7 @@ export default {
         'membership-reconciliation': '同步与对账',
         'membership-policy': '支持与结算规则',
         'membership-providers': '会员平台接入',
+        'bt-extensions': 'BT 扩展协议分析',
         'flarum-integration': 'Flarum 集成',
         'community-integration': '社区平台接入',
         'tasks': '任务中心',
@@ -1981,6 +1993,7 @@ export default {
           name: '封禁记录条件保留清理',
           description: '按自定义筛选规则分段删除超过对应保留时长的封禁记录。',
         },
+        'bt-extensions': { name: 'BT 扩展协议分析', description: '汇总封禁和种群记录，从各采集节点拉取扩展协议计数。' },
         'heartbeat-cleanup': {
           name: '用户应用心跳清理',
           description: '分批删除超过保留期限的用户应用心跳记录。',

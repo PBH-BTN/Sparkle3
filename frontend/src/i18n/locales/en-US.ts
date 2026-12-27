@@ -648,6 +648,17 @@ export default {
     pendingExpired: 'This GitHub authorization has expired',
     backToLogin: 'Back to sign in',
   },
+  btExtensions: {
+    catalog: 'Import SQLite catalogs to fill missing public torrent names and sizes',
+    chart: 'BT extension observations', sources: 'Bans, swarm and honeypots · UTC',
+    visible: 'Show chart on homepage', enabled: 'Allow nodes to announce and accept handshakes',
+    minutes: 'Poll interval (minutes)', seconds: 'Announce interval (seconds)',
+    trackers: 'Public tracker URLs', hint: 'One per line, up to 8. Leave blank for DHT only.',
+    nodes: 'Collection nodes', add: 'Add node', remove: 'Remove', url: 'Node URL',
+    token: 'Access token', keep: 'Leave blank to keep the current token', required: 'At least 16 characters',
+    help: 'Add up to 16 HTTPS origins. HTTP is allowed on loopback. Nodes receive settings on the next poll. Removing a node only stops polling.',
+    saved: 'Extension settings saved', failed: 'Could not save. Check the node URLs, tokens and intervals.',
+  },
   home: {
     banTrends: {
       title: 'Ban trends',
@@ -1519,6 +1530,7 @@ export default {
         'membership-reconciliation': 'Sync and reconciliation',
         'membership-policy': 'Support and settlement rules',
         'membership-providers': 'Membership platforms',
+        'bt-extensions': 'BT extension analysis',
         'flarum-integration': 'Flarum integration',
         'community-integration': 'Community platform',
         'tasks': 'Task center',
@@ -2007,6 +2019,7 @@ export default {
           name: 'Ban history conditional retention cleanup',
           description: 'Deletes ban history records past custom rule retention durations in bounded batches.',
         },
+        'bt-extensions': { name: 'BT extension analysis', description: 'Aggregate ban and swarm observations and collect extension counts from each node.' },
         'heartbeat-cleanup': {
           name: 'Application heartbeat cleanup',
           description: 'Deletes expired user application heartbeat records in batches.',
