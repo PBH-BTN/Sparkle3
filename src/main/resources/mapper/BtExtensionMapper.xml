@@ -1,0 +1,79 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.ghostchu.btn.sparkle.mapper.BtExtensionMapper">
+    <select id="enrich" resultType="string" affectData="true" flushCache="true">
+        WITH incoming(identifier, hash, name, size) AS (
+            VALUES
+            <foreach collection="items" item="item" separator=",">
+                (#{item.identifier}, #{item.hash}, #{item.name}, #{item.size}::bigint)
+            </foreach>
+        ), targets AS (
+            SELECT t.id, i.name, i.size FROM torrent t
+            JOIN incoming i ON i.identifier = t.torrent_identifier
+            WHERE t.private_torrent IS NOT TRUE
+              AND (t.info_hash IS NULL OR t.info_hash = '' OR lower(t.info_hash) = i.hash)
+              AND (nullif(trim(t.torrent_name), '') IS NULL OR coalesce(t.size, 0) &lt;= 0)
+            ORDER BY t.id FOR UPDATE OF t
+        )
+        UPDATE torrent t SET
+            torrent_name = CASE WHEN nullif(trim(t.torrent_name), '') IS NULL THEN targets.name ELSE t.torrent_name END,
+            size = CASE WHEN coalesce(t.size, 0) &lt;= 0 THEN targets.size ELSE t.size END
+        FROM targets WHERE t.id = targets.id
+        RETURNING t.torrent_identifier
+    </select>
+
+    <select id="missing" resultType="long">
+        SELECT h FROM generate_series(#{hour} - 720, #{hour} - 2) h
+        WHERE NOT EXISTS (SELECT 1 FROM bt_extension_samples WHERE batch_id = 'local-' || h)
+        ORDER BY h DESC LIMIT 2
+    </select>
+
+    <insert id="collect" timeout="45">
+        WITH observations AS (
+            SELECT extensions FROM ban_history
+            WHERE populate_time >= to_timestamp(#{hour} * 3600)
+              AND populate_time &lt; to_timestamp((#{hour} + 1) * 3600)
+              AND jsonb_typeof(extensions) = 'array'
+            UNION ALL
+            SELECT extensions FROM swarm_tracker s
+            WHERE last_time_seen >= to_timestamp(#{hour} * 3600)
+              AND last_time_seen &lt; to_timestamp((#{hour} + 1) * 3600)
+              AND jsonb_typeof(extensions) = 'array'
+              AND NOT EXISTS (SELECT 1 FROM torrent t WHERE t.id = s.torrent_id AND t.private_torrent IS TRUE)
+        ), totals AS (
+            SELECT name, count(*) AS n FROM observations
+            CROSS JOIN LATERAL (
+                SELECT DISTINCT name FROM jsonb_array_elements_text(extensions) e(name)
+                WHERE name ~ '^[a-zA-Z0-9_.+-]{1,64}$'
+            ) names
+            GROUP BY name ORDER BY n DESC, name LIMIT 512
+        )
+        INSERT INTO bt_extension_samples(hour_utc, batch_id, counts)
+        SELECT #{hour}, 'local-' || #{hour}, coalesce(jsonb_object_agg(name,n), '{}'::jsonb) FROM totals
+        ON CONFLICT (batch_id) DO UPDATE SET counts = excluded.counts
+    </insert>
+
+    <insert id="receive">
+        INSERT INTO bt_extension_samples(hour_utc, batch_id, counts)
+        VALUES (#{hour}, #{id}, CAST(#{counts} AS jsonb))
+        ON CONFLICT (batch_id) DO NOTHING
+    </insert>
+
+    <select id="trend" resultType="com.ghostchu.btn.sparkle.controller.ui.dto.BtExtensionModels$Point">
+        WITH points AS (
+            SELECT hour_utc / #{width} * #{width} AS bucket, key AS name, sum(value::bigint)::bigint AS total
+            FROM bt_extension_samples CROSS JOIN LATERAL jsonb_each_text(counts)
+            WHERE hour_utc BETWEEN #{start} AND #{end}
+            GROUP BY 1, 2
+        )
+        SELECT bucket, name, total FROM points
+        WHERE name IN (SELECT name FROM points GROUP BY name ORDER BY sum(total) DESC, name LIMIT 20)
+        ORDER BY bucket, total DESC, name
+    </select>
+
+    <delete id="expire">
+        DELETE FROM bt_extension_samples WHERE batch_id IN (
+            SELECT batch_id FROM bt_extension_samples WHERE hour_utc &lt; #{before} LIMIT 2000
+        )
+    </delete>
+</mapper>

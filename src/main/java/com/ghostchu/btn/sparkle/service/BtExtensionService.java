@@ -1,0 +1,201 @@
+package com.ghostchu.btn.sparkle.service;
+
+import com.ghostchu.btn.sparkle.controller.admin.dto.BtExtensionSettings;
+import com.ghostchu.btn.sparkle.controller.admin.dto.BtExtensionSettings.Node;
+import com.ghostchu.btn.sparkle.controller.ui.dto.BtExtensionModels.Trend;
+import com.ghostchu.btn.sparkle.exception.BusinessException;
+import com.ghostchu.btn.sparkle.mapper.BtExtensionMapper;
+import com.ghostchu.btn.sparkle.service.tasks.MonitoredScheduledTask;
+import com.ghostchu.btn.sparkle.service.tasks.MonitoredTaskOutcome;
+import com.ghostchu.btn.sparkle.service.tasks.TaskGroup;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.http.HttpStatus;
+import org.springframework.scheduling.annotation.Scheduled;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import tools.jackson.databind.ObjectMapper;
+
+import java.io.IOException;
+import java.net.HttpURLConnection;
+import java.net.URI;
+import java.time.Instant;
+import java.util.*;
+import java.util.concurrent.ConcurrentHashMap;
+
+@Service
+@RequiredArgsConstructor
+@Slf4j
+public class BtExtensionService {
+    static final String KEY = "sparkle.bt-extensions.credentials";
+    private static final ObjectMapper JSON = new ObjectMapper();
+    private final DatabaseConfigService config;
+    private final BtExtensionMapper mapper;
+    private final BtCatalogImporter importer;
+    private final Map<Integer, Trend> cache = new ConcurrentHashMap<>();
+    private volatile long nextPoll;
+    private long nextRollup;
+
+    private BtExtensionSettings settings() {
+        String raw = config.getRawValues(List.of(KEY)).getOrDefault(KEY, "");
+        String override = config.getExternalOverride(KEY, raw);
+        if (override != null) raw = override;
+        return raw.isBlank() ? new BtExtensionSettings(false, true, true, 5, 10, List.of("udp://tracker.opentrackr.org:1337/announce"), List.of())
+                : JSON.readValue(raw, BtExtensionSettings.class);
+    }
+
+    public BtExtensionSettings read() {
+        var s = settings();
+        return new BtExtensionSettings(s.visible(), s.enabled(), s.catalog(), s.minutes(), s.seconds(), s.trackers(),
+                s.nodes().stream().map(node -> new Node(node.url(), null)).toList());
+    }
+
+    @Transactional(rollbackFor = Exception.class)
+    public void save(BtExtensionSettings s, Long operator) throws BusinessException {
+        if (s.minutes() < 1 || s.minutes() > 60 || s.seconds() < 5 || s.seconds() > 3600
+                || s.nodes() == null || s.nodes().size() > 16 || s.trackers() == null || s.trackers().size() > 8)
+            throw invalid();
+        for (String tracker : s.trackers()) validateUrl(tracker, true);
+        var tokens = new HashMap<String, String>();
+        settings().nodes().forEach(n -> tokens.put(n.url(), n.token()));
+        var nodes = new ArrayList<Node>();
+        var seen = new HashSet<String>();
+        for (Node node : s.nodes()) {
+            if (node == null) throw invalid();
+            validateUrl(node.url(), false);
+            String token = node.token() == null || node.token().isBlank() ? tokens.get(node.url()) : node.token();
+            if (!seen.add(node.url()) || token == null || !token.matches("[!-~]{16,256}")) throw invalid();
+            nodes.add(new Node(node.url(), token));
+        }
+        String value = JSON.writeValueAsString(new BtExtensionSettings(s.visible(), s.enabled(), s.catalog(), s.minutes(),
+                s.seconds(), s.trackers(), nodes));
+        if (value.length() > 4096) throw invalid();
+        config.updateSensitive(KEY, value, operator);
+        nextPoll = 0;
+    }
+
+    private static void validateUrl(String value, boolean tracker) throws BusinessException {
+        if (value == null || value.length() > 512) throw invalid();
+        try {
+            URI uri = URI.create(value);
+            if (uri.getHost() == null || uri.getUserInfo() != null || uri.getFragment() != null
+                    || uri.getQuery() != null || uri.getPort() > 65535 || uri.getPort() == 0) throw invalid();
+            if (tracker) {
+                if (!Set.of("http", "https", "udp").contains(uri.getScheme())) throw invalid();
+            } else if (!uri.getPath().isEmpty() || !("https".equals(uri.getScheme())
+                    || ("http".equals(uri.getScheme()) && Set.of("127.0.0.1", "[::1]", "localhost").contains(uri.getHost())))) {
+                throw invalid();
+            }
+        } catch (IllegalArgumentException | NullPointerException e) {
+            throw invalid();
+        }
+    }
+
+    private static BusinessException invalid() {
+        return new BusinessException(HttpStatus.BAD_REQUEST, "Check the node addresses, tokens and intervals.");
+    }
+
+    public Trend trend(int days) throws BusinessException {
+        if (!Set.of(1, 7, 14, 30).contains(days)) {
+            throw new BusinessException(HttpStatus.BAD_REQUEST, "Unsupported statistics window");
+        }
+        long hour = Instant.now().getEpochSecond() / 3600;
+        if (!settings().visible()) return new Trend(false, hour, List.of());
+        int width = days == 1 ? 1 : 24;
+        long start = (hour / width + 1) * width - days * 24L;
+        return cache.compute(days, (key, old) -> old != null && old.end() == hour ? old
+                : new Trend(true, hour, mapper.trend(start, hour, width)));
+    }
+
+    @Scheduled(cron = "15 * * * * *")
+    @MonitoredScheduledTask(id = "bt-extensions", group = TaskGroup.STATISTICS,
+            nameKey = "admin.tasks.items.bt-extensions.name",
+            descriptionKey = "admin.tasks.items.bt-extensions.description", expression = "15 * * * * *")
+    public void refresh() {
+        var s = settings();
+        long minute = Instant.now().getEpochSecond() / 60;
+        long hour = minute / 60;
+        boolean poll = !s.nodes().isEmpty() && minute >= nextPoll;
+        boolean rollup = s.visible() && minute >= nextRollup;
+        if (!poll && !rollup) {
+            MonitoredTaskOutcome.skipped("No update due");
+            return;
+        }
+        try {
+            if (poll) {
+                byte[] policy = JSON.writeValueAsBytes(Map.of("enabled", s.enabled(), "seconds", s.seconds(),
+                        "trackers", s.trackers()));
+                for (Node node : s.nodes()) {
+                    try {
+                        pull(node, policy, hour);
+                        if (s.catalog()) importer.download(node);
+                    } catch (Exception e) {
+                        log.warn("BTN-BNSP node {} failed ({})", s.nodes().indexOf(node) + 1, e.getClass().getSimpleName());
+                        MonitoredTaskOutcome.failure("BTN-BNSP collection failed");
+                    }
+                }
+                nextPoll = minute + s.minutes();
+            }
+            if (rollup) {
+                mapper.collect(hour);
+                mapper.collect(hour - 1);
+                mapper.missing(hour).forEach(mapper::collect);
+                nextRollup = minute + 10;
+            }
+            mapper.expire(hour - 720);
+        } finally {
+            cache.clear();
+        }
+    }
+
+    private record Batch(String id, long hour, Map<String, Long> counts) {}
+
+    void pull(Node node, byte[] policy, long hour) throws IOException {
+        byte[] body = post(node, "snapshot", policy);
+        if (body.length == 0) return;
+        Batch batch = JSON.readValue(body, Batch.class);
+        if (batch.id() == null || !batch.id().matches("[a-f0-9]{32}") || batch.hour() > hour + 1
+                || batch.hour() < 0 || batch.counts() == null || batch.counts().size() > 512
+                || batch.counts().entrySet().stream().anyMatch(e -> !e.getKey().matches("[a-zA-Z0-9_.+-]{1,64}")
+                || e.getValue() == null || e.getValue() < 1 || e.getValue() > Integer.MAX_VALUE))
+            throw new IOException("Invalid observations");
+        mapper.receive(batch.hour(), batch.id(), JSON.writeValueAsString(batch.counts()));
+    }
+
+    static HttpURLConnection connect(Node node, String path, byte[] body) throws IOException {
+        HttpURLConnection connection = (HttpURLConnection) URI.create(node.url() + "/v1/" + path).toURL().openConnection();
+        try {
+            connection.setInstanceFollowRedirects(false);
+            connection.setConnectTimeout(3000);
+            connection.setReadTimeout(5000);
+            connection.setRequestMethod("POST");
+            connection.setRequestProperty("Authorization", "Bearer " + node.token());
+            connection.setRequestProperty("Content-Type", "application/json");
+            connection.setDoOutput(true);
+            connection.setFixedLengthStreamingMode(body.length);
+            try (var out = connection.getOutputStream()) {
+                out.write(body);
+            }
+            return connection;
+        } catch (IOException e) {
+            connection.disconnect();
+            throw e;
+        }
+    }
+
+    private static byte[] post(Node node, String path, byte[] body) throws IOException {
+        HttpURLConnection connection = connect(node, path, body);
+        try {
+            int status = connection.getResponseCode();
+            if (status == 204) return new byte[0];
+            if (status != 200) throw new IOException("Collection failed");
+            try (var in = connection.getInputStream()) {
+                byte[] result = in.readNBytes(65537);
+                if (result.length > 65536) throw new IOException("Response too large");
+                return result;
+            }
+        } finally {
+            connection.disconnect();
+        }
+    }
+}

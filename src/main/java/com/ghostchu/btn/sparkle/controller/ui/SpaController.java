@@ -65,6 +65,7 @@ public class SpaController {
             "/admin/membership-reconciliation",
             "/admin/membership-policy",
             "/admin/membership-providers",
+            "/admin/bt-extensions",
             "/admin/flarum-integration",
             "/admin/community-integration",
             "/admin/homepage-statistics",

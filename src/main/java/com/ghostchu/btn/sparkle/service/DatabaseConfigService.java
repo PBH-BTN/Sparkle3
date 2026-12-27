@@ -296,7 +296,7 @@ public class DatabaseConfigService {
                 "sparkle.ai.moderation.worker-initial-delay-ms").contains(key)) {
             return false;
         }
-        return HOT_RELOAD_KEYS.contains(key)
+        return BtExtensionService.KEY.equals(key) || HOT_RELOAD_KEYS.contains(key)
                 || key.startsWith("sparkle.ping.")
                 || "sparkle.root-url".equals(key)
                 || "sparkle.chn-root-url".equals(key)
