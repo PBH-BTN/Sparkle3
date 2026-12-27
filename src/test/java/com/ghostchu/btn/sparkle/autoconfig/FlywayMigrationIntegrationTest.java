@@ -935,9 +935,8 @@ class FlywayMigrationIntegrationTest {
         factory.afterPropertiesSet();
         var redis = new RedisConfig().stringStringRedisTemplate(factory);
         redis.afterPropertiesSet();
-        var keys = List.of("sparkle:ip-tags:v1:192.0.2.1", "sparkle:ip-tags:v1:2001:db8::/32", "sparkle:ip-tags:v1:2001:db8::/64");
+        var keys = new java.util.ArrayList<String>();
         try {
-            redis.delete(keys);
             var events = new java.util.ArrayList<Object>();
             var service = new IpTagService(mapper, new IpTagCache(redis), events::add);
             var mvc = MockMvcBuilders.standaloneSetup(new AdminIpTagController(service, org.mockito.Mockito.mock(IpTagRefreshListener.class))).build();
@@ -969,6 +968,11 @@ class FlywayMigrationIntegrationTest {
             assertEquals(3, updated.ruleCount());
             assertTrue(updated.updatedAt() != null);
             var input = List.of("192.0.2.1", "2001:db8::/32", "2001:db8::/64");
+            String generation = redis.opsForValue().get("sparkle:ip-tags:v1:gen");
+            for (String address : input) {
+                keys.add("sparkle:ip-tags:v1:" + generation + ":" + address);
+            }
+            redis.delete(keys);
             var result = service.lookup(input);
             assertEquals(1, result.get("192.0.2.1").size());
             assertFalse(result.containsKey("2001:db8::/32"));
@@ -979,7 +983,7 @@ class FlywayMigrationIntegrationTest {
             }
             assertEquals(result, service.lookup(input));
         } finally {
-            redis.delete(keys);
+            if (!keys.isEmpty()) redis.delete(keys);
             factory.destroy();
         }
     }
