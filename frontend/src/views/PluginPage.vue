@@ -11,7 +11,7 @@ const { locale } = useI18n()
 const base = computed(() => '/api/ui/plugins/' + encodeURIComponent(String(route.params.pluginId)))
 const src = computed(() => base.value + '/assets/index.html?lang=' + locale.value
   + '&theme=' + (document.body.getAttribute('arco-theme') || 'light')
-  + '#' + encodeURIComponent(String(route.params.page || '')))
+  + (route.params.page ? '#' + encodeURIComponent(String(route.params.page)) : ''))
 
 async function receive(event: MessageEvent) {
   const target = frame.value?.contentWindow
@@ -23,11 +23,14 @@ async function receive(event: MessageEvent) {
   }
   await pluginRequest(target, String(route.params.pluginId), event)
 }
-onMounted(() => window.addEventListener('message', receive))
+onMounted(() => {
+  window.addEventListener('message', receive)
+  window.scrollTo(0, 0)
+})
 onBeforeUnmount(() => window.removeEventListener('message', receive))
 </script>
 
 <template>
   <iframe ref="frame" :src="src" :title="String(route.params.pluginId)" allowfullscreen
-    style="width:100%;height:calc(100dvh - 90px);border:0;display:block" />
+    style="scroll-margin-top:84px;width:100%;height:calc(100dvh - 90px);border:0;display:block" />
 </template>

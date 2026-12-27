@@ -6,6 +6,7 @@ import { IconArrowLeft, IconLock, IconMenu, IconSearch } from '@arco-design/web-
 import { useSessionStore } from '@/stores/session'
 import { useAdminPendingBadgesStore } from '@/stores/adminPendingBadges'
 import { adminCategories, adminPages } from '@/router/adminNavigation'
+import { request } from '@/api/http'
 import { adminApi } from '@/api/admin'
 import type { PluginListResponse, PluginMenuItem, PluginSummary } from '@/api/adminTypes'
 
@@ -18,12 +19,13 @@ const drawerVisible = ref(false)
 const categoryNav = ref<HTMLElement>()
 const sidebar = ref<HTMLElement>()
 const searchSelection = ref<string>()
+const moderatorPlugins = ref<{ id: string; zh: string; en: string; moderatorPage: string }[]>([])
 const installedPlugins = ref<PluginSummary[]>([])
 
 const isAdmin = computed(() => session.user?.admin === true)
 const pages = computed(() => adminPages.map((page) => ({ ...page, locked: !isAdmin.value && !page.moderator })))
 const categories = computed(() => adminCategories
-  .map((category) => ({ ...category, locked: pages.value.filter((page) => page.category === category.id).every((page) => page.locked) }))
+  .map((category) => ({ ...category, locked: !(category.id === 'plugins' && moderatorPlugins.value.length) && pages.value.filter((page) => page.category === category.id).every((page) => page.locked) }))
   .filter((category) => pages.value.some((page) => page.category === category.id)))
 
 const isPluginSubRoute = computed(() => route.path.startsWith('/admin/plugins/'))
@@ -100,6 +102,8 @@ const searchOptions = computed(() => {
 
 async function loadPlugins() {
   if (!isAdmin.value) {
+    moderatorPlugins.value = (await request<typeof moderatorPlugins.value>('/api/ui/plugins', {}, { notifyOnError: false })
+      .catch(() => [])).filter(item => !!item.moderatorPage)
     installedPlugins.value = []
     return
   }
@@ -125,6 +129,11 @@ function navigate(path: string) {
 }
 
 function selectCategory(category: string) {
+  if (!isAdmin.value && category === 'plugins') {
+    const plugin = moderatorPlugins.value[0]
+    if (plugin) navigate('/plugins/' + encodeURIComponent(plugin.id) + '/' + encodeURIComponent(plugin.moderatorPage))
+    return
+  }
   const available = pages.value.filter((page) => page.category === category && !page.locked)
   let remembered: string | null = null
   try { remembered = localStorage.getItem(`sparkle:admin:category:${category}`) } catch { /* Storage may be disabled. */ }
@@ -175,8 +184,9 @@ onBeforeUnmount(() => {
 })
 
 watch(isAdmin, (admin) => {
-  if (admin) void loadPlugins()
-  else installedPlugins.value = []
+  if (admin) moderatorPlugins.value = []
+  void loadPlugins()
+  if (!admin) installedPlugins.value = []
 })
 
 watch(() => route.path, async (path) => {
