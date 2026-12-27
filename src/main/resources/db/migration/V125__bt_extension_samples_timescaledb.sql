@@ -17,6 +17,16 @@ BEGIN
         DROP INDEX IF EXISTS public.bt_extension_samples_hour;
         ALTER TABLE public.bt_extension_samples RENAME TO bt_extension_samples_legacy;
     END IF;
+
+    IF EXISTS (
+        SELECT 1
+        FROM pg_constraint
+        WHERE conrelid = to_regclass('public.bt_extension_samples_legacy')
+          AND conname = 'bt_extension_samples_pkey'
+    ) THEN
+        ALTER TABLE public.bt_extension_samples_legacy
+            RENAME CONSTRAINT bt_extension_samples_pkey TO bt_extension_samples_legacy_pkey;
+    END IF;
 END $$;
 
 CREATE TABLE IF NOT EXISTS public.bt_extension_local_rollups (
@@ -93,7 +103,7 @@ WITH (timescaledb.continuous) AS
 SELECT
     time_bucket(INTERVAL '1 hour', bucket_time) AS bucket,
     extension_name,
-    SUM(sample_count)::bigint AS total_count
+    SUM(sample_count) AS total_count
 FROM public.bt_extension_samples
 GROUP BY bucket, extension_name
 WITH NO DATA;
