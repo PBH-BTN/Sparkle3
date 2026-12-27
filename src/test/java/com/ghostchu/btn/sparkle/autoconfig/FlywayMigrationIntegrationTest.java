@@ -2268,7 +2268,7 @@ class FlywayMigrationIntegrationTest {
         Flyway latest = configureFlyway().dataSource(url, username, password).validateOnMigrate(true).load();
         latest.migrate();
         latest.validate();
-        assertEquals("123", latest.info().current().getVersion().getVersion());
+        assertEquals("125", latest.info().current().getVersion().getVersion());
         verifyClientFeatures(url);
         try (var connection = connect(url, username, password);
              var statement = connection.createStatement();
@@ -2304,7 +2304,7 @@ class FlywayMigrationIntegrationTest {
                 .locations("classpath:db/migration").validateOnMigrate(true).load();
         latest.migrate();
         latest.validate();
-        assertEquals("123", latest.info().current().getVersion().getVersion());
+        assertEquals("125", latest.info().current().getVersion().getVersion());
         verifyClientFeatures(url);
         try (var connection = connect(url, username, password);
              var statement = connection.createStatement()) {
