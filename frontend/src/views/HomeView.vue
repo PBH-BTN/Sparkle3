@@ -114,7 +114,7 @@ const extensionOption = computed<EChartsCoreOption>(() => {
   }
   const latest = (name: string) => lines.get(name)?.at(-1) ?? 0
   return {
-    tooltip: { trigger: 'axis', confine: true },
+    tooltip: { trigger: 'axis', triggerOn: 'click', enterable: true, confine: true },
     grid: { top: 16, left: 8, right: 16, bottom: 48, containLabel: true },
     legend: { type: 'scroll', bottom: 0, formatter: (name: string) => name + '  ' + latest(name).toLocaleString() },
     xAxis: { type: 'category', boundaryGap: false, data: buckets },

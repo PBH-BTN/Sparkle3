@@ -44,7 +44,7 @@ export function formatAxisTooltip(params: unknown, valueFormatter?: (value: numb
   const headerHtml = header
     ? '<div style="display:flex;justify-content:space-between;gap:16px;margin-bottom:4px"><span>' + header + '</span><span style="opacity:0.75">(' + items.length + ')</span></div>'
     : ''
-  return headerHtml + '<div style="max-height:220px;overflow-y:auto;padding-right:6px">' + rows.join('') + '</div>'
+  return headerHtml + '<div tabindex="0" style="max-height:220px;overflow-y:auto;padding-right:6px">' + rows.join('') + '</div>'
 }
 
 export function formatItemTooltip(params: unknown, valueFormatter?: (value: number, dataIndex: number) => unknown): string {
