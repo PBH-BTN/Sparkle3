@@ -96,7 +96,7 @@ public class AbuseIpDbReportService {
         if (!settings.hasApiKey()) {
             return new TestConnectionResult(false, "API key is not configured", client.currentRateLimit());
         }
-        AbuseIpDbClient.CheckCallResult result = client.check("1.1.1.1", 1, settings.apiKey(), settings.timeoutMs());
+        AbuseIpDbClient.CheckCallResult result = client.check("1.1.1.1", 1, settings.apiKey(), settings.timeoutMs(), false);
         if (result.success()) {
             return new TestConnectionResult(true, "Connection succeeded", result.rateLimit());
         }

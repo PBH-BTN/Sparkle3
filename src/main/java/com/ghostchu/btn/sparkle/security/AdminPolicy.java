@@ -97,6 +97,18 @@ public final class AdminPolicy {
         if (read && "/api/admin/users/moderation".equals(path)) {
             return true;
         }
+        if (read && "/api/admin/abuseipdb/metadata".equals(path)) {
+            return true;
+        }
+        if (read && "/api/admin/abuseipdb/templates".equals(path)) {
+            return true;
+        }
+        if ("POST".equals(method) && "/api/admin/abuseipdb/templates/preview".equals(path)) {
+            return true;
+        }
+        if ("POST".equals(method) && "/api/admin/abuseipdb/reports/single".equals(path)) {
+            return true;
+        }
         return "POST".equals(method) && PATHS.match("/api/admin/users/moderation/{id}/ban", path);
     }
     private static boolean modulePath(String path, String module) {

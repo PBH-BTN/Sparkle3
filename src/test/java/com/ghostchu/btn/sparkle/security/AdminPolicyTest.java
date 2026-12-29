@@ -44,6 +44,23 @@ class AdminPolicyTest {
         assertFalse(AdminPolicy.canAccessModeratorModule("GET", "/api/admin/bt-extensions/classifier/torrents/1"));
         assertFalse(AdminPolicy.canAccessModeratorModule("GET", "/api/admin/afdian/message-license-import"));
         assertFalse(AdminPolicy.canAccessModeratorModule("POST", "/api/admin/afdian/message-license-import/match"));
+        assertTrue(AdminPolicy.canAccessModeratorModule("GET", "/api/admin/abuseipdb/metadata"));
+        assertTrue(AdminPolicy.canAccessModeratorModule("GET", "/api/admin/abuseipdb/templates"));
+        assertTrue(AdminPolicy.canAccessModeratorModule("POST", "/api/admin/abuseipdb/templates/preview"));
+        assertTrue(AdminPolicy.canAccessModeratorModule("POST", "/api/admin/abuseipdb/reports/single"));
+        assertFalse(AdminPolicy.canAccessModeratorModule("GET", "/admin/abuseipdb"));
+        assertFalse(AdminPolicy.canAccessModeratorModule("GET", "/api/admin/abuseipdb/settings"));
+        assertFalse(AdminPolicy.canAccessModeratorModule("PUT", "/api/admin/abuseipdb/settings"));
+        assertFalse(AdminPolicy.canAccessModeratorModule("POST", "/api/admin/abuseipdb/test-connection"));
+        assertFalse(AdminPolicy.canAccessModeratorModule("POST", "/api/admin/abuseipdb/templates"));
+        assertFalse(AdminPolicy.canAccessModeratorModule("PUT", "/api/admin/abuseipdb/templates/1"));
+        assertFalse(AdminPolicy.canAccessModeratorModule("DELETE", "/api/admin/abuseipdb/templates/1"));
+        assertFalse(AdminPolicy.canAccessModeratorModule("GET", "/api/admin/abuseipdb/policies"));
+        assertFalse(AdminPolicy.canAccessModeratorModule("POST", "/api/admin/abuseipdb/policies"));
+        assertFalse(AdminPolicy.canAccessModeratorModule("POST", "/api/admin/abuseipdb/reports/bulk"));
+        assertFalse(AdminPolicy.canAccessModeratorModule("POST", "/api/admin/abuseipdb/reports/bulk/preview"));
+        assertFalse(AdminPolicy.canAccessModeratorModule("GET", "/api/admin/abuseipdb/batches"));
+        assertFalse(AdminPolicy.canAccessModeratorModule("POST", "/api/admin/abuseipdb/batches/1/retry"));
     }
 
     @Test
