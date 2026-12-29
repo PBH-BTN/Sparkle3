@@ -64,7 +64,6 @@ public class SecurityConfig {
                                 .requestMatchers("/api/ui/footer", "/api/ui/social-login").permitAll()
                                 .requestMatchers("/mail-unsubscribe", "/api/ui/mail-unsubscribe").permitAll()
                                 .requestMatchers("/api/ui/notices").permitAll()
-                                .requestMatchers("/sig/**").permitAll()
                                 .requestMatchers("/api/integrations/flarum/**").permitAll()
                                 .requestMatchers("/api/integrations/memberships/**").permitAll()
                                 // AdminAccessInterceptor authorizes these routes against current database roles.
