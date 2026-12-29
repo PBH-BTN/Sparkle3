@@ -17,7 +17,7 @@ import java.util.Map;
 public class SignatureSettingsService {
     public static final String KEY_MODE = "sparkle.signature.mode";
     public static final String KEY_FIXED_IMAGE_URL = "sparkle.signature.fixed-image-url";
-    public static final String KEY_FIXED_CARD_TOKEN = "sparkle.signature.fixed-card-token";
+    public static final String KEY_FIXED_CARD_TOKEN = "sparkle.signature.fixed-card-code";
     public static final String KEY_CACHE_TTL_SECONDS = "sparkle.signature.cache-ttl-seconds";
     public static final String KEY_MAX_CARDS_PER_USER = "sparkle.signature.max-cards-per-user";
 

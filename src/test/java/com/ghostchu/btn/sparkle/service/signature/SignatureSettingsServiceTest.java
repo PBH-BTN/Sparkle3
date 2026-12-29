@@ -8,6 +8,7 @@ import org.springframework.http.HttpStatus;
 import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.Mockito.mock;
@@ -53,5 +54,19 @@ class SignatureSettingsServiceTest {
         assertEquals(SignatureGlobalMode.TRANSPARENT_PIXEL, updated.mode());
         verify(config).update(SignatureSettingsService.KEY_MODE, "TRANSPARENT_PIXEL", 1L);
         verify(config).update(SignatureSettingsService.KEY_CACHE_TTL_SECONDS, "1800", 1L);
+    }
+
+    @Test
+    void signatureSettingKeysAreNotClassifiedAsSensitive() {
+        DatabaseConfigService config = new DatabaseConfigService(
+                mock(com.ghostchu.btn.sparkle.mapper.AppConfigEntryMapper.class),
+                mock(org.springframework.core.env.Environment.class),
+                mock(org.springframework.data.redis.core.RedisTemplate.class)
+        );
+        assertFalse(config.isSensitiveKey(SignatureSettingsService.KEY_MODE));
+        assertFalse(config.isSensitiveKey(SignatureSettingsService.KEY_FIXED_IMAGE_URL));
+        assertFalse(config.isSensitiveKey(SignatureSettingsService.KEY_FIXED_CARD_TOKEN));
+        assertFalse(config.isSensitiveKey(SignatureSettingsService.KEY_CACHE_TTL_SECONDS));
+        assertFalse(config.isSensitiveKey(SignatureSettingsService.KEY_MAX_CARDS_PER_USER));
     }
 }

@@ -84,7 +84,7 @@ public class DatabaseConfigService {
             "sparkle.footer.config",
             "sparkle.signature.mode",
             "sparkle.signature.fixed-image-url",
-            "sparkle.signature.fixed-card-token",
+            "sparkle.signature.fixed-card-code",
             "sparkle.signature.cache-ttl-seconds",
             "sparkle.signature.max-cards-per-user"
     );
