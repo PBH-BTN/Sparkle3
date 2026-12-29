@@ -1,19 +1,19 @@
 <script setup lang="ts">
 import { onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { useRouter } from 'vue-router'
 import { Message, Modal } from '@arco-design/web-vue'
-import { IconDelete, IconEdit, IconPlus, IconRefresh } from '@arco-design/web-vue/es/icon'
+import { IconDelete, IconEdit, IconLink, IconPlus, IconRefresh } from '@arco-design/web-vue/es/icon'
 import PageHeader from '@/components/PageHeader.vue'
 import { adminSignatureApi } from '@/api/admin'
 import type {
-  AdminRendererNodeRequest,
-  AdminRendererNodeView,
   AdminSignatureSettings,
   AdminSignatureTemplateRequest,
   AdminSignatureTemplateView,
 } from '@/api/adminTypes'
 
 const { t } = useI18n()
+const router = useRouter()
 
 const settings = ref<AdminSignatureSettings>({
   mode: 'NORMAL',
@@ -24,18 +24,6 @@ const settings = ref<AdminSignatureSettings>({
 })
 const savingSettings = ref(false)
 const clearingCache = ref(false)
-
-const renderers = ref<AdminRendererNodeView[]>([])
-const rendererModalOpen = ref(false)
-const editingRendererId = ref<string | null>(null)
-const rendererForm = ref<AdminRendererNodeRequest>({
-  name: '',
-  baseUrl: '',
-  secretKey: '',
-  baseWeight: 100,
-  timeoutMs: 8000,
-  enabled: true,
-})
 
 const templates = ref<AdminSignatureTemplateView[]>([])
 const tplModalOpen = ref(false)
@@ -50,7 +38,7 @@ const tplForm = ref<AdminSignatureTemplateRequest>({
   width: 640,
   height: 180,
   scaleFactor: 1,
-  outputFormat: 'png',
+  outputFormat: 'webp',
   slots: [],
   htmlTemplate: '',
   cssContent: '',
@@ -60,13 +48,11 @@ const tplForm = ref<AdminSignatureTemplateRequest>({
 })
 
 async function loadAll() {
-  const [s, r, tpls] = await Promise.all([
+  const [s, tpls] = await Promise.all([
     adminSignatureApi.settings(),
-    adminSignatureApi.renderers(),
     adminSignatureApi.templates(),
   ])
   settings.value = s
-  renderers.value = r
   templates.value = tpls
 }
 
@@ -90,75 +76,6 @@ async function clearCache() {
   }
 }
 
-function openCreateRenderer() {
-  editingRendererId.value = null
-  rendererForm.value = {
-    name: '',
-    baseUrl: '',
-    secretKey: '',
-    baseWeight: 100,
-    timeoutMs: 8000,
-    enabled: true,
-  }
-  rendererModalOpen.value = true
-}
-
-function openEditRenderer(node: AdminRendererNodeView) {
-  editingRendererId.value = node.id
-  rendererForm.value = {
-    name: node.name,
-    baseUrl: node.baseUrl,
-    secretKey: '',
-    baseWeight: node.baseWeight,
-    timeoutMs: node.timeoutMs,
-    enabled: node.enabled,
-  }
-  rendererModalOpen.value = true
-}
-
-async function saveRenderer() {
-  if (editingRendererId.value) {
-    await adminSignatureApi.updateRenderer(editingRendererId.value, rendererForm.value)
-  } else {
-    await adminSignatureApi.createRenderer(rendererForm.value)
-  }
-  Message.success(t('admin.signatures.saved'))
-  rendererModalOpen.value = false
-  renderers.value = await adminSignatureApi.renderers()
-}
-
-function deleteRenderer(node: AdminRendererNodeView) {
-  Modal.confirm({
-    title: t('admin.signatures.deleteRenderer'),
-    content: node.name,
-    okButtonProps: { status: 'danger' },
-    onOk: async () => {
-      await adminSignatureApi.deleteRenderer(node.id)
-      renderers.value = await adminSignatureApi.renderers()
-    },
-  })
-}
-
-async function testRenderer(node: AdminRendererNodeView) {
-  const res = await adminSignatureApi.testRenderer(node.id)
-  if (res.reachable) {
-    Message.success(
-      t('admin.signatures.rendererHealthy', {
-        latency: res.latencyMs,
-        active: res.activeRenders,
-        max: res.maxConcurrency,
-        queue: res.queueDepth,
-      }),
-    )
-  } else {
-    Message.error(
-      t('admin.signatures.rendererUnreachable', {
-        error: res.error || `HTTP ${res.httpStatus}`,
-      }),
-    )
-  }
-}
-
 function openCreateTemplate() {
   editingTplId.value = null
   tplPreviewUri.value = null
@@ -169,7 +86,7 @@ function openCreateTemplate() {
     width: 640,
     height: 180,
     scaleFactor: 1,
-    outputFormat: 'png',
+    outputFormat: 'webp',
     slots: [],
     htmlTemplate: '<div class="card" id="s-title"></div>',
     cssContent: '.card { width:100%; height:100%; background:#0f172a; color:#fff; padding:20px; }',
@@ -201,7 +118,7 @@ function openEditTemplate(tpl: AdminSignatureTemplateView) {
     width: tpl.width,
     height: tpl.height,
     scaleFactor: tpl.scaleFactor,
-    outputFormat: tpl.outputFormat,
+    outputFormat: tpl.outputFormat || 'webp',
     slots: tpl.slots,
     htmlTemplate: tpl.htmlTemplate,
     cssContent: tpl.cssContent,
@@ -282,7 +199,14 @@ onMounted(loadAll)
     <PageHeader
       :title="t('admin.signatures.title')"
       :description="t('admin.signatures.description')"
-    />
+    >
+      <template #actions>
+        <a-button @click="router.push('/admin/external-renderers')">
+          <template #icon><IconLink /></template>
+          {{ t('admin.externalRenderers.title') }}
+        </a-button>
+      </template>
+    </PageHeader>
 
     <section class="surface-card">
       <a-tabs default-active-key="settings">
@@ -332,62 +256,6 @@ onMounted(loadAll)
           </a-form>
         </a-tab-pane>
 
-        <a-tab-pane key="renderers" :title="t('admin.signatures.tabs.renderers')">
-          <div class="tab-toolbar">
-            <a-button type="primary" @click="openCreateRenderer">
-              <template #icon><IconPlus /></template>
-              {{ t('admin.signatures.addRenderer') }}
-            </a-button>
-            <a-button @click="loadAll">
-              <template #icon><IconRefresh /></template>
-              {{ t('common.refresh') }}
-            </a-button>
-          </div>
-          <a-table :data="renderers" :pagination="false" row-key="id">
-            <template #columns>
-              <a-table-column :title="t('admin.signatures.rendererName')" data-index="name" />
-              <a-table-column :title="t('admin.signatures.baseUrl')" data-index="baseUrl" />
-              <a-table-column :title="t('admin.signatures.weight')">
-                <template #cell="{ record }">
-                  {{ record.effectiveWeight }} / {{ record.baseWeight }}
-                </template>
-              </a-table-column>
-              <a-table-column :title="t('admin.signatures.successRate')">
-                <template #cell="{ record }">
-                  <a-tag :color="record.inCooldown ? 'red' : record.successRate >= 0.9 ? 'green' : 'orange'">
-                    {{ (record.successRate * 100).toFixed(1) }}%
-                  </a-tag>
-                </template>
-              </a-table-column>
-              <a-table-column :title="t('admin.signatures.latency')">
-                <template #cell="{ record }">{{ record.ewmaLatencyMs.toFixed(0) }} ms</template>
-              </a-table-column>
-              <a-table-column :title="t('admin.signatures.status')">
-                <template #cell="{ record }">
-                  <a-tag v-if="!record.enabled" color="gray">{{ t('admin.signatures.disabled') }}</a-tag>
-                  <a-tag v-else-if="record.inCooldown" color="red">{{ t('admin.signatures.cooldown') }}</a-tag>
-                  <a-tag v-else color="green">{{ t('admin.signatures.active') }}</a-tag>
-                </template>
-              </a-table-column>
-              <a-table-column :title="t('common.actions')">
-                <template #cell="{ record }">
-                  <a-space>
-                    <a-button size="mini" @click="testRenderer(record)">
-                      {{ t('admin.signatures.test') }}
-                    </a-button>
-                    <a-button size="mini" @click="openEditRenderer(record)">
-                      <template #icon><IconEdit /></template>
-                    </a-button>
-                    <a-button size="mini" status="danger" @click="deleteRenderer(record)">
-                      <template #icon><IconDelete /></template>
-                    </a-button>
-                  </a-space>
-                </template>
-              </a-table-column>
-            </template>
-          </a-table>
-        </a-tab-pane>
-
         <a-tab-pane key="templates" :title="t('admin.signatures.tabs.templates')">
           <div class="tab-toolbar">
             <a-button type="primary" @click="openCreateTemplate">
@@ -402,6 +270,7 @@ onMounted(loadAll)
               <a-table-column :title="t('admin.signatures.size')">
                 <template #cell="{ record }">{{ record.width }} × {{ record.height }}</template>
               </a-table-column>
+              <a-table-column :title="t('admin.signatures.format')" data-index="outputFormat" />
               <a-table-column :title="t('admin.signatures.slotCount')">
                 <template #cell="{ record }">{{ record.slots.length }}</template>
               </a-table-column>
@@ -434,38 +303,6 @@ onMounted(loadAll)
     </section>
 
     <a-modal
-      v-model:visible="rendererModalOpen"
-      :title="editingRendererId ? t('admin.signatures.editRenderer') : t('admin.signatures.addRenderer')"
-      @ok="saveRenderer"
-    >
-      <a-form layout="vertical" :model="rendererForm">
-        <a-form-item :label="t('admin.signatures.rendererName')">
-          <a-input v-model="rendererForm.name" />
-        </a-form-item>
-        <a-form-item :label="t('admin.signatures.baseUrl')">
-          <a-input v-model="rendererForm.baseUrl" placeholder="http://127.0.0.1:8787" />
-        </a-form-item>
-        <a-form-item :label="t('admin.signatures.secret')">
-          <a-input-password
-            v-model="rendererForm.secretKey"
-            :placeholder="editingRendererId ? t('admin.signatures.secretKeepPlaceholder') : ''"
-          />
-        </a-form-item>
-        <div class="form-row">
-          <a-form-item :label="t('admin.signatures.weight')">
-            <a-input-number v-model="rendererForm.baseWeight" :min="1" :max="1000" />
-          </a-form-item>
-          <a-form-item :label="t('admin.signatures.timeoutMs')">
-            <a-input-number v-model="rendererForm.timeoutMs" :min="1000" :max="30000" />
-          </a-form-item>
-        </div>
-        <a-form-item :label="t('admin.signatures.enabled')">
-          <a-switch v-model="rendererForm.enabled" />
-        </a-form-item>
-      </a-form>
-    </a-modal>
-
-    <a-modal
       v-model:visible="tplModalOpen"
       :title="editingTplId ? t('admin.signatures.editTemplate') : t('admin.signatures.addTemplate')"
       width="min(920px, 95vw)"
@@ -492,6 +329,12 @@ onMounted(loadAll)
           </a-form-item>
           <a-form-item :label="t('admin.signatures.scaleFactor')">
             <a-input-number v-model="tplForm.scaleFactor" :min="0.5" :max="3" :step="0.5" />
+          </a-form-item>
+          <a-form-item :label="t('admin.signatures.format')">
+            <a-select v-model="tplForm.outputFormat" style="width: 110px">
+              <a-option value="webp">WebP</a-option>
+              <a-option value="png">PNG</a-option>
+            </a-select>
           </a-form-item>
           <a-form-item :label="t('admin.signatures.enabled')">
             <a-switch v-model="tplForm.enabled" />

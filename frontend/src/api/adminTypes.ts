@@ -1643,10 +1643,14 @@ export interface AdminSignatureSettings {
   maxCardsPerUser: number
 }
 
-export interface AdminRendererNodeView {
+export type ExternalRendererDeliveryMode = 'PROXY' | 'DIRECT_REDIRECT'
+
+export interface ExternalRendererNodeView {
   id: string
   name: string
   baseUrl: string
+  publicBaseUrl: string
+  deliveryMode: ExternalRendererDeliveryMode
   secretConfigured: boolean
   baseWeight: number
   timeoutMs: number
@@ -1661,20 +1665,25 @@ export interface AdminRendererNodeView {
   updatedAt: string
 }
 
-export interface AdminRendererNodeRequest {
+export interface ExternalRendererNodeRequest {
   name: string
   baseUrl: string
+  publicBaseUrl: string
+  deliveryMode: ExternalRendererDeliveryMode
   secretKey?: string
   baseWeight: number
   timeoutMs: number
   enabled: boolean
 }
 
-export interface AdminRendererTestResult {
+export interface ExternalRendererTestResult {
   reachable: boolean
   httpStatus: number
   latencyMs: number
   version: string | null
+  metadataStore: string | null
+  defaultFormat: string | null
+  cachedArtifacts: number
   activeRenders: number
   maxConcurrency: number
   queueDepth: number

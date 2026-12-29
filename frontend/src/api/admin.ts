@@ -971,6 +971,27 @@ export const loginCatalog = {
       { method: action === 'verify' ? 'POST' : 'PUT' }, { notifyOnError: false }),
 }
 
+export const adminExternalRendererApi = {
+  list: () => request<import('./adminTypes').ExternalRendererNodeView[]>('/api/admin/external-renderers'),
+  create: (data: import('./adminTypes').ExternalRendererNodeRequest) =>
+    request<import('./adminTypes').ExternalRendererNodeView>('/api/admin/external-renderers', {
+      method: 'POST',
+      body: JSON.stringify(data),
+    }),
+  update: (id: string, data: import('./adminTypes').ExternalRendererNodeRequest) =>
+    request<import('./adminTypes').ExternalRendererNodeView>(
+      `/api/admin/external-renderers/${encodeURIComponent(id)}`,
+      { method: 'PUT', body: JSON.stringify(data) },
+    ),
+  remove: (id: string) =>
+    request<void>(`/api/admin/external-renderers/${encodeURIComponent(id)}`, { method: 'DELETE' }),
+  test: (id: string) =>
+    request<import('./adminTypes').ExternalRendererTestResult>(
+      `/api/admin/external-renderers/${encodeURIComponent(id)}/test`,
+      { method: 'POST' },
+    ),
+}
+
 export const adminSignatureApi = {
   settings: () => request<import('./adminTypes').AdminSignatureSettings>('/api/admin/signatures/settings'),
   updateSettings: (data: import('./adminTypes').AdminSignatureSettings) =>
@@ -980,24 +1001,6 @@ export const adminSignatureApi = {
     }),
   clearCache: () =>
     request<{ deletedKeys: number }>('/api/admin/signatures/cache/clear', { method: 'POST' }),
-  renderers: () => request<import('./adminTypes').AdminRendererNodeView[]>('/api/admin/signatures/renderers'),
-  createRenderer: (data: import('./adminTypes').AdminRendererNodeRequest) =>
-    request<import('./adminTypes').AdminRendererNodeView>('/api/admin/signatures/renderers', {
-      method: 'POST',
-      body: JSON.stringify(data),
-    }),
-  updateRenderer: (id: string, data: import('./adminTypes').AdminRendererNodeRequest) =>
-    request<import('./adminTypes').AdminRendererNodeView>(
-      `/api/admin/signatures/renderers/${encodeURIComponent(id)}`,
-      { method: 'PUT', body: JSON.stringify(data) },
-    ),
-  deleteRenderer: (id: string) =>
-    request<void>(`/api/admin/signatures/renderers/${encodeURIComponent(id)}`, { method: 'DELETE' }),
-  testRenderer: (id: string) =>
-    request<import('./adminTypes').AdminRendererTestResult>(
-      `/api/admin/signatures/renderers/${encodeURIComponent(id)}/test`,
-      { method: 'POST' },
-    ),
   templates: () => request<import('./adminTypes').AdminSignatureTemplateView[]>('/api/admin/signatures/templates'),
   createTemplate: (data: import('./adminTypes').AdminSignatureTemplateRequest) =>
     request<import('./adminTypes').AdminSignatureTemplateView>('/api/admin/signatures/templates', {

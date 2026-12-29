@@ -609,6 +609,16 @@ export const adminPages: AdminPage[] = [
     'props': {}
   },
   {
+    'id': 'external-renderers',
+    'category': 'applications',
+    'path': '/admin/external-renderers',
+    'name': 'admin-external-renderers',
+    'label': 'admin.organization.pages.external-renderers',
+    'view': 'AdminExternalRenderersView',
+    'moderator': false,
+    'props': {}
+  },
+  {
     'id': 'flarum-integration',
     'category': 'applications',
     'path': '/admin/flarum-integration',
