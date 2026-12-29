@@ -81,7 +81,12 @@ public class DatabaseConfigService {
             "sparkle.analyse.mass-download-monitor.threshold-download",
             "sparkle.user-contact-email.subject-template",
             "sparkle.user-contact-email.content-template",
-            "sparkle.footer.config"
+            "sparkle.footer.config",
+            "sparkle.signature.mode",
+            "sparkle.signature.fixed-image-url",
+            "sparkle.signature.fixed-card-token",
+            "sparkle.signature.cache-ttl-seconds",
+            "sparkle.signature.max-cards-per-user"
     );
     private static final String TABLE = "app_config_entries";
     private static final Duration CONFIG_CACHE_TTL = Duration.ofMinutes(5);
