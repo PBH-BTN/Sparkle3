@@ -2,6 +2,7 @@ package com.ghostchu.btn.sparkle.controller.ui.dto;
 
 import io.swagger.v3.oas.annotations.media.Schema;
 
+import java.time.OffsetDateTime;
 import java.util.List;
 
 public final class FooterModels {
@@ -119,6 +120,8 @@ public final class FooterModels {
             FooterAudience timeAudience,
             @Schema(description = "Minimum audience allowed to see the visitor details.")
             FooterAudience loginAudience,
+            @Schema(description = "Minimum audience allowed to see build information (Git branch, commit hash and build time).")
+            FooterAudience buildInfoAudience,
             @Schema(description = "Visibility settings for individual performance metrics.")
             List<FooterMetricSetting> performanceMetrics,
             @Schema(description = "Up to 12 support buttons in display order. Each requires at least one localized image description and valid link and image URLs.")
@@ -211,6 +214,18 @@ public final class FooterModels {
     ) {
     }
 
+    public record FooterBuildInfoView(
+            @Schema(description = "Git branch name recorded when Sparkle was built.")
+            String branch,
+            @Schema(description = "Full Git commit hash recorded when Sparkle was built.")
+            String commit,
+            @Schema(description = "Abbreviated Git commit hash recorded when Sparkle was built.")
+            String commitShort,
+            @Schema(description = "Build timestamp in ISO-8601 UTC format.")
+            OffsetDateTime builtAt
+    ) {
+    }
+
     public record FooterResponse(
             @Schema(description = "Chinese disclaimer visible to this visitor.")
             String disclaimerZh,
@@ -226,6 +241,8 @@ public final class FooterModels {
             FooterPerformanceView performance,
             @Schema(description = "Details inferred from the current request when permitted by footer visibility settings.")
             VisitorView visitor,
+            @Schema(description = "Build metadata (Git branch, commit hash and build time) when permitted by footer visibility settings.")
+            FooterBuildInfoView buildInfo,
             @Schema(description = "Support buttons to render in display order.")
             List<FooterSupportButton> supportButtons,
             @Schema(description = "Composable right sidebar blocks to render in vertical display order.")

@@ -131,6 +131,7 @@ public class FooterConfigService {
                 FooterAudience.AUTHENTICATED,
                 FooterAudience.AUTHENTICATED,
                 FooterAudience.AUTHENTICATED,
+                FooterAudience.MODERATOR,
                 List.copyOf(metricSettings),
                 defaultSupportButtons(),
                 defaultRightSidebarBlocks()
@@ -218,6 +219,7 @@ public class FooterConfigService {
                 audience(config.columnsAudience(), FooterAudience.AUTHENTICATED),
                 audience(config.timeAudience(), FooterAudience.AUTHENTICATED),
                 audience(config.loginAudience(), FooterAudience.AUTHENTICATED),
+                audience(config.buildInfoAudience(), FooterAudience.MODERATOR),
                 normalizeMetricSettings(config.performanceMetrics()),
                 supportButtons,
                 rightSidebarBlocks
