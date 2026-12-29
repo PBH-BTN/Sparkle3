@@ -16,7 +16,7 @@ import com.ghostchu.btn.sparkle.security.SparkleUserDetails;
 import com.ghostchu.btn.sparkle.service.UserPrivacySettings;
 import com.ghostchu.btn.sparkle.service.signature.SignatureCardService;
 import com.ghostchu.btn.sparkle.service.signature.SignaturePrivacyWarning;
-import com.ghostchu.btn.sparkle.service.signature.SignatureRenderClient.RendererClientException;
+import com.ghostchu.btn.sparkle.service.renderer.ExternalRendererClient.RendererClientException;
 import com.ghostchu.btn.sparkle.service.signature.SignatureRenderService;
 import com.ghostchu.btn.sparkle.service.signature.SignatureSettingsService;
 import com.ghostchu.btn.sparkle.service.signature.SignatureSlotSchema;
@@ -180,8 +180,8 @@ public class UiSignatureController {
         }
 
         try {
-            byte[] png = renderService.renderDraftPreview(user, privacy, template, validated, stats, httpRequest);
-            String dataUri = "data:image/png;base64," + Base64.getEncoder().encodeToString(png);
+            byte[] img = renderService.renderDraftPreview(user, privacy, template, validated, stats, httpRequest);
+            String dataUri = "data:image/webp;base64," + Base64.getEncoder().encodeToString(img);
             return new SignaturePreviewResponse(dataUri, warnings);
         } catch (RendererClientException ex) {
             throw new BusinessException(HttpStatus.BAD_GATEWAY,

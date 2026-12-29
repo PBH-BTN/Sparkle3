@@ -1,28 +1,20 @@
 package com.ghostchu.btn.sparkle.controller.admin;
 
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
-import com.ghostchu.btn.sparkle.controller.admin.dto.AdminSignatureModels.AdminRendererNodeRequest;
-import com.ghostchu.btn.sparkle.controller.admin.dto.AdminSignatureModels.AdminRendererNodeView;
 import com.ghostchu.btn.sparkle.controller.admin.dto.AdminSignatureModels.AdminSignatureSettingsRequest;
 import com.ghostchu.btn.sparkle.controller.admin.dto.AdminSignatureModels.AdminSignatureSettingsView;
 import com.ghostchu.btn.sparkle.controller.admin.dto.AdminSignatureModels.AdminSignatureTemplateRequest;
 import com.ghostchu.btn.sparkle.controller.admin.dto.AdminSignatureModels.AdminSignatureTemplateView;
 import com.ghostchu.btn.sparkle.controller.admin.dto.AdminSignatureModels.ClearCacheResponse;
-import com.ghostchu.btn.sparkle.controller.admin.dto.AdminSignatureModels.RendererTestResult;
 import com.ghostchu.btn.sparkle.controller.admin.dto.AdminSignatureModels.TemplatePreviewResponse;
-import com.ghostchu.btn.sparkle.entity.SignatureRendererNodeEntity;
 import com.ghostchu.btn.sparkle.entity.SignatureTemplateEntity;
 import com.ghostchu.btn.sparkle.exception.BusinessException;
-import com.ghostchu.btn.sparkle.mapper.SignatureRendererNodeMapper;
 import com.ghostchu.btn.sparkle.mapper.SignatureTemplateMapper;
 import com.ghostchu.btn.sparkle.mapper.UserSignatureCardMapper;
 import com.ghostchu.btn.sparkle.security.SparkleUserDetails;
+import com.ghostchu.btn.sparkle.service.renderer.ExternalRendererClient.RendererClientException;
 import com.ghostchu.btn.sparkle.service.signature.SignatureBuiltInTemplates;
-import com.ghostchu.btn.sparkle.service.signature.SignatureRenderClient;
-import com.ghostchu.btn.sparkle.service.signature.SignatureRenderClient.RendererClientException;
-import com.ghostchu.btn.sparkle.service.signature.SignatureRenderClient.RendererTarget;
 import com.ghostchu.btn.sparkle.service.signature.SignatureRenderService;
-import com.ghostchu.btn.sparkle.service.signature.SignatureRendererLoadBalancer;
 import com.ghostchu.btn.sparkle.service.signature.SignatureSettingsService;
 import com.ghostchu.btn.sparkle.service.signature.SignatureSlotValidator;
 import io.swagger.v3.oas.annotations.Operation;
@@ -41,7 +33,6 @@ import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.math.BigDecimal;
-import java.net.URI;
 import java.time.OffsetDateTime;
 import java.util.Base64;
 import java.util.List;
@@ -49,13 +40,10 @@ import java.util.List;
 @RestController
 @RequestMapping("/api/admin/signatures")
 @RequiredArgsConstructor
-@Tag(name = "Admin Signature Cards", description = "Admin-only configuration for signature cards, fallback mode, renderer cluster, and templates.")
+@Tag(name = "Admin Signature Cards", description = "Admin-only configuration for signature cards, fallback mode, and templates.")
 public class AdminSignatureController {
     private final SignatureSettingsService settingsService;
     private final SignatureRenderService renderService;
-    private final SignatureRendererNodeMapper nodeMapper;
-    private final SignatureRendererLoadBalancer loadBalancer;
-    private final SignatureRenderClient renderClient;
     private final SignatureTemplateMapper templateMapper;
     private final UserSignatureCardMapper cardMapper;
     private final SignatureSlotValidator slotValidator;
@@ -90,108 +78,10 @@ public class AdminSignatureController {
                 updated.cacheTtlSeconds(), updated.maxCardsPerUser());
     }
 
-    @Operation(summary = "Clear all cached signature card images")
+    @Operation(summary = "Clear all cached signature card images from disk and Redis")
     @PostMapping("/cache/clear")
     public ClearCacheResponse clearCache() {
         return new ClearCacheResponse(renderService.clearAllImageCache());
-    }
-
-    @Operation(summary = "List remote signature renderer nodes with live load-balancer telemetry")
-    @GetMapping("/renderers")
-    public List<AdminRendererNodeView> listRenderers() {
-        return nodeMapper.selectList(
-                        new QueryWrapper<SignatureRendererNodeEntity>().orderByAsc("id"))
-                .stream()
-                .map(this::toRendererView)
-                .toList();
-    }
-
-    @Operation(summary = "Create a remote signature renderer node")
-    @PostMapping("/renderers")
-    @ResponseStatus(HttpStatus.CREATED)
-    public AdminRendererNodeView createRenderer(@RequestBody AdminRendererNodeRequest request)
-            throws BusinessException {
-        String name = requireNonBlank(request.name(), "Renderer name");
-        String baseUrl = validateRendererUrl(request.baseUrl());
-        String secret = requireNonBlank(request.secretKey(), "Renderer HMAC secret");
-        int weight = bounded(request.baseWeight(), 100, 1, 1000);
-        int timeoutMs = bounded(request.timeoutMs(), 8000, 1000, 30_000);
-        boolean enabled = request.enabled() == null || request.enabled();
-
-        OffsetDateTime now = OffsetDateTime.now();
-        SignatureRendererNodeEntity entity = new SignatureRendererNodeEntity()
-                .setName(name)
-                .setBaseUrl(baseUrl)
-                .setSecretKey(secret)
-                .setBaseWeight(weight)
-                .setTimeoutMs(timeoutMs)
-                .setEnabled(enabled)
-                .setCreatedAt(now)
-                .setUpdatedAt(now);
-        nodeMapper.insert(entity);
-        loadBalancer.invalidateNodes();
-        return toRendererView(entity);
-    }
-
-    @Operation(summary = "Update a remote signature renderer node")
-    @PutMapping("/renderers/{id}")
-    public AdminRendererNodeView updateRenderer(
-            @PathVariable("id") long id,
-            @RequestBody AdminRendererNodeRequest request
-    ) throws BusinessException {
-        SignatureRendererNodeEntity entity = nodeMapper.selectById(id);
-        if (entity == null) {
-            throw new BusinessException(HttpStatus.NOT_FOUND, "Renderer node not found");
-        }
-        entity.setName(requireNonBlank(request.name(), "Renderer name"))
-                .setBaseUrl(validateRendererUrl(request.baseUrl()))
-                .setBaseWeight(bounded(request.baseWeight(), entity.getBaseWeight(), 1, 1000))
-                .setTimeoutMs(bounded(request.timeoutMs(), entity.getTimeoutMs(), 1000, 30_000))
-                .setEnabled(request.enabled() == null ? entity.getEnabled() : request.enabled())
-                .setUpdatedAt(OffsetDateTime.now());
-        if (request.secretKey() != null && !request.secretKey().isBlank()) {
-            entity.setSecretKey(request.secretKey().trim());
-        }
-        nodeMapper.updateById(entity);
-        loadBalancer.invalidateNodes();
-        return toRendererView(entity);
-    }
-
-    @Operation(summary = "Delete a remote signature renderer node")
-    @DeleteMapping("/renderers/{id}")
-    @ResponseStatus(HttpStatus.NO_CONTENT)
-    public void deleteRenderer(@PathVariable("id") long id) throws BusinessException {
-        if (nodeMapper.deleteById(id) == 0) {
-            throw new BusinessException(HttpStatus.NOT_FOUND, "Renderer node not found");
-        }
-        loadBalancer.invalidateNodes();
-    }
-
-    @Operation(summary = "Probe a remote signature renderer node")
-    @PostMapping("/renderers/{id}/test")
-    public RendererTestResult testRenderer(@PathVariable("id") long id) throws BusinessException {
-        SignatureRendererNodeEntity entity = nodeMapper.selectById(id);
-        if (entity == null) {
-            throw new BusinessException(HttpStatus.NOT_FOUND, "Renderer node not found");
-        }
-        var result = renderClient.checkStatus(new RendererTarget(
-                entity.getId(),
-                entity.getName(),
-                entity.getBaseUrl(),
-                entity.getSecretKey(),
-                entity.getBaseWeight() == null ? 100 : entity.getBaseWeight(),
-                entity.getTimeoutMs() == null ? 8000 : entity.getTimeoutMs()
-        ));
-        return new RendererTestResult(
-                result.reachable(),
-                result.httpStatus(),
-                result.latencyMs(),
-                result.version(),
-                result.activeRenders(),
-                result.maxConcurrency(),
-                result.queueDepth(),
-                result.error()
-        );
     }
 
     @Operation(summary = "List all signature templates")
@@ -327,8 +217,8 @@ public class AdminSignatureController {
                 .setCssContent(request.cssContent() == null ? "" : request.cssContent())
                 .setJsContent(request.jsContent() == null ? "" : request.jsContent());
         try {
-            byte[] png = renderService.renderTemplateSamplePreview(draft);
-            return new TemplatePreviewResponse("data:image/png;base64," + Base64.getEncoder().encodeToString(png));
+            byte[] img = renderService.renderTemplateSamplePreview(draft);
+            return new TemplatePreviewResponse("data:image/webp;base64," + Base64.getEncoder().encodeToString(img));
         } catch (RendererClientException ex) {
             throw new BusinessException(HttpStatus.BAD_GATEWAY,
                     "Template preview failed: " + ex.getMessage());
@@ -348,28 +238,6 @@ public class AdminSignatureController {
             throw new BusinessException(HttpStatus.BAD_REQUEST, "Scale factor must be between 0.5 and 3.0");
         }
         slotValidator.validateSlotsSchema(request.slots());
-    }
-
-    private AdminRendererNodeView toRendererView(SignatureRendererNodeEntity entity) {
-        int weight = entity.getBaseWeight() == null ? 100 : entity.getBaseWeight();
-        var t = loadBalancer.telemetry(entity.getId(), weight);
-        return new AdminRendererNodeView(
-                Long.toString(entity.getId()),
-                entity.getName(),
-                entity.getBaseUrl(),
-                entity.getSecretKey() != null && !entity.getSecretKey().isBlank(),
-                weight,
-                entity.getTimeoutMs() == null ? 8000 : entity.getTimeoutMs(),
-                Boolean.TRUE.equals(entity.getEnabled()),
-                t.successRate(),
-                t.effectiveWeight(),
-                Long.toString(t.totalRequests()),
-                Long.toString(t.failedRequests()),
-                t.ewmaLatencyMs(),
-                t.inCooldown(),
-                t.cooldownUntilEpochMs(),
-                entity.getUpdatedAt()
-        );
     }
 
     private AdminSignatureTemplateView toTemplateView(SignatureTemplateEntity entity) {
@@ -401,35 +269,10 @@ public class AdminSignatureController {
         return value.trim();
     }
 
-    private static String validateRendererUrl(String raw) throws BusinessException {
-        String normalized = SignatureRenderClient.normalizeBaseUrl(raw);
-        if (normalized.isEmpty()) {
-            throw new BusinessException(HttpStatus.BAD_REQUEST, "Renderer base URL is required");
-        }
-        try {
-            URI uri = URI.create(normalized);
-            String scheme = uri.getScheme();
-            if (!"http".equalsIgnoreCase(scheme) && !"https".equalsIgnoreCase(scheme)) {
-                throw new BusinessException(HttpStatus.BAD_REQUEST, "Renderer base URL must use http or https");
-            }
-            if (uri.getHost() == null || uri.getHost().isBlank()) {
-                throw new BusinessException(HttpStatus.BAD_REQUEST, "Renderer base URL must include a host");
-            }
-            return normalized;
-        } catch (IllegalArgumentException ex) {
-            throw new BusinessException(HttpStatus.BAD_REQUEST, "Renderer base URL is invalid");
-        }
-    }
-
     private static String normalizeFormat(String raw) {
-        if ("webp".equalsIgnoreCase(raw)) {
-            return "webp";
+        if ("png".equalsIgnoreCase(raw)) {
+            return "png";
         }
-        return "png";
-    }
-
-    private static int bounded(Integer value, int fallback, int min, int max) {
-        if (value == null) return fallback;
-        return Math.max(min, Math.min(max, value));
+        return "webp";
     }
 }

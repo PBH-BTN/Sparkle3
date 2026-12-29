@@ -12,15 +12,19 @@ import java.time.OffsetDateTime;
 
 @Getter
 @Setter
-@TableName("signature_renderer_nodes")
+@TableName("external_renderer_nodes")
 @Accessors(chain = true)
-public class SignatureRendererNodeEntity {
+public class ExternalRendererNodeEntity {
     @TableId(value = "id", type = IdType.AUTO)
     private Long id;
     @TableField("name")
     private String name;
     @TableField("base_url")
     private String baseUrl;
+    @TableField("public_base_url")
+    private String publicBaseUrl;
+    @TableField("delivery_mode")
+    private String deliveryMode;
     @TableField("secret_key")
     private String secretKey;
     @TableField("base_weight")

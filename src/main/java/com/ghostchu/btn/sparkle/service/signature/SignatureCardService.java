@@ -37,6 +37,7 @@ public class SignatureCardService {
     private final SignatureVariableRegistry registry;
     private final SignatureSettingsService settingsService;
     private final SignatureStatsService statsService;
+    private final SignatureRefreshMqService refreshMqService;
     private final IUserService userService;
     private final UserPrivacyService privacyService;
 
@@ -146,6 +147,7 @@ public class SignatureCardService {
                 .setCreatedAt(now)
                 .setUpdatedAt(now);
         cardMapper.insert(entity);
+        enqueueWarmIfNonVisitor(entity.getId(), normalizedBindings);
         return entity;
     }
 
@@ -171,6 +173,7 @@ public class SignatureCardService {
                 .setConfigVersion((entity.getConfigVersion() == null ? 1 : entity.getConfigVersion()) + 1)
                 .setUpdatedAt(OffsetDateTime.now());
         cardMapper.updateById(entity);
+        enqueueWarmIfNonVisitor(entity.getId(), normalizedBindings);
         return entity;
     }
 
@@ -181,6 +184,7 @@ public class SignatureCardService {
                 .setConfigVersion((entity.getConfigVersion() == null ? 1 : entity.getConfigVersion()) + 1)
                 .setUpdatedAt(OffsetDateTime.now());
         cardMapper.updateById(entity);
+        enqueueWarmIfNonVisitor(entity.getId(), slotValidator.parseBindings(entity.getSlotBindings()));
         return entity;
     }
 
@@ -195,7 +199,7 @@ public class SignatureCardService {
         while (origin.endsWith("/")) {
             origin = origin.substring(0, origin.length() - 1);
         }
-        String imageUrl = origin + "/sig/" + card.getPublicToken() + ".png";
+        String imageUrl = origin + "/sig/" + card.getPublicToken() + ".webp";
         String clickUrl = origin + "/sig/" + card.getPublicToken() + "/click";
         String alt = card.getTitle() == null || card.getTitle().isBlank() ? "Sparkle Signature" : card.getTitle();
         String escapedAlt = escapeHtml(alt);
@@ -255,6 +259,23 @@ public class SignatureCardService {
         byte[] bytes = new byte[18];
         RANDOM.nextBytes(bytes);
         return Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
+    }
+
+    private void enqueueWarmIfNonVisitor(long cardId, Map<String, String> bindings) {
+        if (registry.usesVisitorVariables(bindings.values())) {
+            return;
+        }
+        if (org.springframework.transaction.support.TransactionSynchronizationManager.isSynchronizationActive()) {
+            org.springframework.transaction.support.TransactionSynchronizationManager.registerSynchronization(
+                    new org.springframework.transaction.support.TransactionSynchronization() {
+                        @Override
+                        public void afterCommit() {
+                            refreshMqService.enqueueCardRefresh(cardId);
+                        }
+                    });
+        } else {
+            refreshMqService.enqueueCardRefresh(cardId);
+        }
     }
 
     private static String escapeHtml(String value) {

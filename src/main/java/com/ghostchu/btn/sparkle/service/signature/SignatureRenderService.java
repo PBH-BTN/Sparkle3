@@ -7,8 +7,11 @@ import com.ghostchu.btn.sparkle.entity.UserSignatureCardEntity;
 import com.ghostchu.btn.sparkle.service.IUserService;
 import com.ghostchu.btn.sparkle.service.UserPrivacyService;
 import com.ghostchu.btn.sparkle.service.UserPrivacySettings;
-import com.ghostchu.btn.sparkle.service.signature.SignatureRenderClient.RenderPayload;
-import com.ghostchu.btn.sparkle.service.signature.SignatureRenderClient.RendererClientException;
+import com.ghostchu.btn.sparkle.service.renderer.ExternalRenderRequest;
+import com.ghostchu.btn.sparkle.service.renderer.ExternalRenderResult;
+import com.ghostchu.btn.sparkle.service.renderer.ExternalRendererClient.RendererClientException;
+import com.ghostchu.btn.sparkle.service.renderer.ExternalRendererService;
+import com.ghostchu.btn.sparkle.service.signature.SignatureDiskCache.CachedFile;
 import com.ghostchu.btn.sparkle.service.signature.SignatureVariableResolver.CardStatsSnapshot;
 import com.ghostchu.btn.sparkle.service.signature.SignatureVariableResolver.ResolvedSlotValue;
 import com.ghostchu.btn.sparkle.service.signature.SignatureVariableResolver.VisitorContext;
@@ -39,38 +42,45 @@ public class SignatureRenderService {
     public static final byte[] TRANSPARENT_PIXEL_PNG = Base64.getDecoder().decode(
             "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==");
     private static final int MAX_VISITOR_IMAGE_TTL_SECONDS = 300;
+    private static final double SOFT_REFRESH_RATIO = 0.20;
     private static final Map<String, String> DEFAULT_LABELS = buildDefaultLabels();
 
     private final RedisTemplate<String, String> redis;
+    private final SignatureDiskCache diskCache;
     private final SignatureSettingsService settingsService;
     private final SignatureVariableRegistry registry;
     private final SignatureSlotValidator slotValidator;
     private final SignatureVariableResolver resolver;
-    private final SignatureRendererLoadBalancer loadBalancer;
+    private final ExternalRendererService externalRenderer;
     private final SignatureStatsService statsService;
+    private final SignatureRefreshMqService refreshMqService;
     private final IUserService userService;
     private final UserPrivacyService privacyService;
 
-    private final ConcurrentHashMap<String, CompletableFuture<byte[]>> inFlightRenders = new ConcurrentHashMap<>();
+    private final ConcurrentHashMap<String, CompletableFuture<RenderOutcome>> inFlightRenders = new ConcurrentHashMap<>();
 
     public SignatureRenderService(
             @Qualifier("stringStringRedisTemplate") RedisTemplate<String, String> redis,
+            SignatureDiskCache diskCache,
             SignatureSettingsService settingsService,
             SignatureVariableRegistry registry,
             SignatureSlotValidator slotValidator,
             SignatureVariableResolver resolver,
-            SignatureRendererLoadBalancer loadBalancer,
+            ExternalRendererService externalRenderer,
             SignatureStatsService statsService,
+            SignatureRefreshMqService refreshMqService,
             IUserService userService,
             UserPrivacyService privacyService
     ) {
         this.redis = redis;
+        this.diskCache = diskCache;
         this.settingsService = settingsService;
         this.registry = registry;
         this.slotValidator = slotValidator;
         this.resolver = resolver;
-        this.loadBalancer = loadBalancer;
+        this.externalRenderer = externalRenderer;
         this.statsService = statsService;
+        this.refreshMqService = refreshMqService;
         this.userService = userService;
         this.privacyService = privacyService;
     }
@@ -80,6 +90,28 @@ public class SignatureRenderService {
             SignatureTemplateEntity template,
             List<UserSignatureCardEntity> allOwnerCards,
             @Nullable HttpServletRequest request
+    ) {
+        return resolveAndRender(card, template, allOwnerCards, request, true);
+    }
+
+    public void warmCardCache(
+            UserSignatureCardEntity card,
+            SignatureTemplateEntity template,
+            List<UserSignatureCardEntity> allOwnerCards
+    ) {
+        Map<String, String> bindings = slotValidator.parseBindings(card.getSlotBindings());
+        if (registry.usesVisitorVariables(bindings.values())) {
+            return;
+        }
+        resolveAndRender(card, template, allOwnerCards, null, false);
+    }
+
+    private RenderOutcome resolveAndRender(
+            UserSignatureCardEntity card,
+            SignatureTemplateEntity template,
+            List<UserSignatureCardEntity> allOwnerCards,
+            @Nullable HttpServletRequest request,
+            boolean allowCachedHit
     ) {
         User owner = userService.getById(card.getUserId());
         if (owner == null || !Boolean.TRUE.equals(card.getEnabled()) || !Boolean.TRUE.equals(template.getEnabled())) {
@@ -99,29 +131,37 @@ public class SignatureRenderService {
                     ? new VisitorContext("--", "--", "--", "--", "--", "--", "--", "--", "--", "DIRECT")
                     : resolver.extractVisitor(request);
             String visitorHash = SignatureVariableResolver.sha256Short(visitor.ip() + "|" + visitor.userAgent());
-            cacheKey = RedisKeyConstant.SIGNATURE_VISITOR_IMAGE_CACHE_PREFIX.getKey()
-                    + card.getId() + ":" + card.getConfigVersion() + ":" + template.getVersion()
+            cacheKey = "sig:v:" + card.getId() + ":" + card.getConfigVersion() + ":" + template.getVersion()
                     + ":" + privacyHash + ":" + visitorHash;
         } else {
-            cacheKey = RedisKeyConstant.SIGNATURE_IMAGE_CACHE_PREFIX.getKey()
-                    + card.getId() + ":" + card.getConfigVersion() + ":" + template.getVersion()
+            cacheKey = "sig:c:" + card.getId() + ":" + card.getConfigVersion() + ":" + template.getVersion()
                     + ":" + privacyHash;
         }
 
-        byte[] cached = readCachedBytes(cacheKey);
-        if (cached != null) {
-            return new RenderOutcome(cached, "image/png", visitorDependent, imageTtl,
-                    SignatureVariableResolver.sha256Short(Base64.getEncoder().encodeToString(cached)), false);
+        if (allowCachedHit) {
+            RenderOutcome redirectHit = readCachedRedirect(cacheKey, visitorDependent);
+            if (redirectHit != null) {
+                if (!visitorDependent && redirectHit.needsSoftRefresh()) {
+                    refreshMqService.enqueueCardRefresh(card.getId());
+                }
+                return redirectHit;
+            }
+            CachedFile diskHit = diskCache.get(cacheKey);
+            if (diskHit != null) {
+                if (!visitorDependent && diskHit.needsSoftRefresh()) {
+                    refreshMqService.enqueueCardRefresh(card.getId());
+                }
+                return new RenderOutcome(diskHit.bytes(), null, diskHit.contentType(),
+                        visitorDependent, diskHit.remainingSeconds(), diskHit.etag(), false, false);
+            }
         }
 
         // Single-flight request coalescing to prevent cache stampede under high concurrency.
-        CompletableFuture<byte[]> created = new CompletableFuture<>();
-        CompletableFuture<byte[]> existing = inFlightRenders.putIfAbsent(cacheKey, created);
+        CompletableFuture<RenderOutcome> created = new CompletableFuture<>();
+        CompletableFuture<RenderOutcome> existing = inFlightRenders.putIfAbsent(cacheKey, created);
         if (existing != null) {
             try {
-                byte[] bytes = existing.get();
-                return new RenderOutcome(bytes, "image/png", visitorDependent, imageTtl,
-                        SignatureVariableResolver.sha256Short(Base64.getEncoder().encodeToString(bytes)), false);
+                return existing.get();
             } catch (InterruptedException ex) {
                 Thread.currentThread().interrupt();
                 return RenderOutcome.transparentNoStore();
@@ -134,12 +174,24 @@ public class SignatureRenderService {
             CardStatsSnapshot stats = statsService.getCardStats(card, allOwnerCards);
             Map<String, ResolvedSlotValue> resolved = resolver.resolveSlots(
                     owner, privacy, bindings, stats, request, false);
-            RenderPayload payload = buildRenderPayload(template, card, resolved);
-            byte[] rendered = loadBalancer.renderWithFailover(payload);
-            writeCachedBytes(cacheKey, rendered, Duration.ofSeconds(imageTtl));
-            created.complete(rendered);
-            return new RenderOutcome(rendered, "image/png", visitorDependent, imageTtl,
-                    SignatureVariableResolver.sha256Short(Base64.getEncoder().encodeToString(rendered)), false);
+            ExternalRenderRequest renderReq = buildRenderRequest(template, card, resolved, cacheKey, imageTtl, true);
+            ExternalRenderResult result = externalRenderer.render(renderReq);
+
+            RenderOutcome outcome;
+            if (result.isRedirect() && result.redirectUrl() != null) {
+                int remaining = remainingSeconds(result.expiresAtEpochMs(), imageTtl);
+                writeCachedRedirect(cacheKey, result.redirectUrl(), result.contentType(), result.etag(),
+                        result.expiresAtEpochMs(), remaining);
+                outcome = new RenderOutcome(null, result.redirectUrl(), result.contentType(),
+                        visitorDependent, remaining, result.etag(), false, false);
+            } else {
+                byte[] bytes = result.imageBytes() == null ? TRANSPARENT_PIXEL_PNG : result.imageBytes();
+                diskCache.put(cacheKey, bytes, result.contentType(), result.etag(), imageTtl);
+                outcome = new RenderOutcome(bytes, null, result.contentType(),
+                        visitorDependent, imageTtl, result.etag(), false, false);
+            }
+            created.complete(outcome);
+            return outcome;
         } catch (RendererClientException ex) {
             log.warn("Unable to render signature card id={}: {}", card.getId(), ex.getMessage());
             created.completeExceptionally(ex);
@@ -163,23 +215,69 @@ public class SignatureRenderService {
     ) throws RendererClientException {
         Map<String, ResolvedSlotValue> resolved = resolver.resolveSlots(
                 owner, privacy, validatedBindings, stats, request, true);
-        RenderPayload payload = buildRenderPayload(template, null, resolved);
-        return loadBalancer.renderWithFailover(payload);
+        ExternalRenderRequest renderReq = buildRenderRequest(template, null, resolved, null, null, false);
+        return externalRenderer.renderBytes(renderReq);
     }
 
     public byte[] renderTemplateSamplePreview(SignatureTemplateEntity template) throws RendererClientException {
         List<SignatureSlotSchema> slots = slotValidator.parseSlotsSchema(template.getSlotsSchema());
         Map<String, ResolvedSlotValue> resolved = resolver.resolveSampleSlots(slots);
-        RenderPayload payload = buildRenderPayload(template, null, resolved);
-        return loadBalancer.renderWithFailover(payload);
+        ExternalRenderRequest renderReq = buildRenderRequest(template, null, resolved, null, null, false);
+        return externalRenderer.renderBytes(renderReq);
     }
 
     public long clearAllImageCache() {
-        long deleted = 0L;
+        long deleted = diskCache.clearAll();
+        deleted += deleteByPattern(RedisKeyConstant.SIGNATURE_REDIRECT_CACHE_PREFIX.getKey() + "*");
         deleted += deleteByPattern(RedisKeyConstant.SIGNATURE_IMAGE_CACHE_PREFIX.getKey() + "*");
         deleted += deleteByPattern(RedisKeyConstant.SIGNATURE_VISITOR_IMAGE_CACHE_PREFIX.getKey() + "*");
         deleted += deleteByPattern(RedisKeyConstant.SIGNATURE_DATA_CACHE_PREFIX.getKey() + "*");
         return deleted;
+    }
+
+    private @Nullable RenderOutcome readCachedRedirect(String cacheKey, boolean visitorDependent) {
+        String key = RedisKeyConstant.SIGNATURE_REDIRECT_CACHE_PREFIX.getKey() + cacheKey;
+        try {
+            String raw = redis.opsForValue().get(key);
+            if (raw == null || raw.isBlank()) return null;
+            String[] parts = raw.split("\n", 4);
+            if (parts.length < 4) return null;
+            long expiresAt = Long.parseLong(parts[0]);
+            long now = System.currentTimeMillis();
+            if (expiresAt <= now) return null;
+            int remaining = (int) Math.max(0L, (expiresAt - now) / 1000L);
+            long softRefreshAt = Long.parseLong(parts[1]);
+            String contentType = parts[2];
+            String redirectUrl = parts[3];
+            return new RenderOutcome(null, redirectUrl, contentType, visitorDependent,
+                    remaining, "\"redir\"", false, now >= softRefreshAt);
+        } catch (Exception ex) {
+            return null;
+        }
+    }
+
+    private void writeCachedRedirect(
+            String cacheKey,
+            String redirectUrl,
+            String contentType,
+            String etag,
+            long expiresAtMs,
+            int ttlSeconds
+    ) {
+        if (ttlSeconds <= 0) return;
+        long now = System.currentTimeMillis();
+        long safeExpires = expiresAtMs > now ? expiresAtMs : now + ttlSeconds * 1000L;
+        long softRefreshAt = safeExpires - Math.max(5_000L, (long) ((safeExpires - now) * SOFT_REFRESH_RATIO));
+        String value = safeExpires + "\n" + softRefreshAt + "\n" + contentType + "\n" + redirectUrl;
+        try {
+            redis.opsForValue().set(
+                    RedisKeyConstant.SIGNATURE_REDIRECT_CACHE_PREFIX.getKey() + cacheKey,
+                    value,
+                    Duration.ofSeconds(ttlSeconds)
+            );
+        } catch (Exception ex) {
+            log.debug("Failed to cache signature redirect URL for {}: {}", cacheKey, ex.getMessage());
+        }
     }
 
     private long deleteByPattern(String pattern) {
@@ -200,10 +298,13 @@ public class SignatureRenderService {
         }
     }
 
-    private RenderPayload buildRenderPayload(
+    private ExternalRenderRequest buildRenderRequest(
             SignatureTemplateEntity template,
             @Nullable UserSignatureCardEntity card,
-            Map<String, ResolvedSlotValue> resolvedSlots
+            Map<String, ResolvedSlotValue> resolvedSlots,
+            @Nullable String cacheKey,
+            @Nullable Integer ttlSeconds,
+            boolean allowDirectRedirect
     ) {
         Map<String, Object> data = new LinkedHashMap<>();
         data.put("slots", resolvedSlots);
@@ -216,8 +317,9 @@ public class SignatureRenderService {
                 "height", template.getHeight()
         ));
         double scale = template.getScaleFactor() == null ? 1.0 : template.getScaleFactor().doubleValue();
-        String format = template.getOutputFormat() == null ? "png" : template.getOutputFormat();
-        return new RenderPayload(
+        String format = template.getOutputFormat() == null || template.getOutputFormat().isBlank()
+                ? "webp" : template.getOutputFormat();
+        return new ExternalRenderRequest(
                 template.getHtmlTemplate(),
                 template.getCssContent() == null ? "" : template.getCssContent(),
                 template.getJsContent() == null ? "" : template.getJsContent(),
@@ -225,26 +327,17 @@ public class SignatureRenderService {
                 template.getHeight(),
                 scale,
                 format,
-                data
+                cacheKey,
+                ttlSeconds,
+                data,
+                allowDirectRedirect
         );
     }
 
-    private byte @Nullable [] readCachedBytes(String key) {
-        try {
-            String encoded = redis.opsForValue().get(key);
-            if (encoded == null || encoded.isBlank()) return null;
-            return Base64.getDecoder().decode(encoded);
-        } catch (Exception ex) {
-            return null;
-        }
-    }
-
-    private void writeCachedBytes(String key, byte[] bytes, Duration ttl) {
-        try {
-            redis.opsForValue().set(key, Base64.getEncoder().encodeToString(bytes), ttl);
-        } catch (Exception ex) {
-            log.debug("Failed to cache signature image key {}: {}", key, ex.getMessage());
-        }
+    private static int remainingSeconds(long expiresAtMs, int fallbackSeconds) {
+        if (expiresAtMs <= 0L) return fallbackSeconds;
+        long delta = (expiresAtMs - System.currentTimeMillis()) / 1000L;
+        return (int) Math.max(1L, Math.min(fallbackSeconds, delta));
     }
 
     private static Map<String, String> buildDefaultLabels() {
@@ -285,15 +378,17 @@ public class SignatureRenderService {
     }
 
     public record RenderOutcome(
-            byte[] imageBytes,
+            byte @Nullable [] imageBytes,
+            @Nullable String redirectUrl,
             String contentType,
             boolean visitorDependent,
             int maxAgeSeconds,
             String etag,
-            boolean fallback
+            boolean fallback,
+            boolean needsSoftRefresh
     ) {
         public static RenderOutcome transparentNoStore() {
-            return new RenderOutcome(TRANSPARENT_PIXEL_PNG, "image/png", true, 0, "\"transparent\"", true);
+            return new RenderOutcome(TRANSPARENT_PIXEL_PNG, null, "image/png", true, 0, "\"transparent\"", true, false);
         }
     }
 }

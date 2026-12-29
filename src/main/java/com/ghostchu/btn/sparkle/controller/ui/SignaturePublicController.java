@@ -39,7 +39,7 @@ public class SignaturePublicController {
     private final SignatureStatsService statsService;
 
     @Operation(summary = "Render a public signature card image")
-    @GetMapping({"/{token}.png", "/{token}"})
+    @GetMapping({"/{token}.webp", "/{token}.png", "/{token}"})
     public ResponseEntity<byte[]> renderImage(
             @PathVariable("token") String token,
             HttpServletRequest request
@@ -95,6 +95,13 @@ public class SignaturePublicController {
                 : outcome.visitorDependent()
                 ? CacheControl.noCache().cachePrivate()
                 : CacheControl.maxAge(outcome.maxAgeSeconds(), TimeUnit.SECONDS).cachePublic();
+
+        if (outcome.redirectUrl() != null && !outcome.redirectUrl().isBlank()) {
+            return ResponseEntity.status(HttpStatus.FOUND)
+                    .cacheControl(cacheControl)
+                    .location(URI.create(outcome.redirectUrl()))
+                    .build();
+        }
 
         return ResponseEntity.ok()
                 .contentType(MediaType.parseMediaType(outcome.contentType()))

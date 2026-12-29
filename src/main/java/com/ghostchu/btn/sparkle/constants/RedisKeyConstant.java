@@ -89,6 +89,8 @@ public enum RedisKeyConstant {
     SIGNATURE_IMAGE_CACHE_PREFIX("sparkle:sig:img:v1:"),
     SIGNATURE_VISITOR_IMAGE_CACHE_PREFIX("sparkle:sig:vimg:v1:"),
     SIGNATURE_DATA_CACHE_PREFIX("sparkle:sig:data:v1:"),
+    SIGNATURE_REDIRECT_CACHE_PREFIX("sparkle:sig:redir:v1:"),
+    SIGNATURE_REFRESH_LOCK_PREFIX("sparkle:sig:refresh:lock:v1:"),
     SIGNATURE_VIEWS_DELTA("sparkle:sig:stats:views:v1"),
     SIGNATURE_CLICKS_DELTA("sparkle:sig:stats:clicks:v1");
 

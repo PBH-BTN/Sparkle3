@@ -1,11 +1,10 @@
-package com.ghostchu.btn.sparkle.service.signature;
+package com.ghostchu.btn.sparkle.service.renderer;
 
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
-import com.ghostchu.btn.sparkle.entity.SignatureRendererNodeEntity;
-import com.ghostchu.btn.sparkle.mapper.SignatureRendererNodeMapper;
-import com.ghostchu.btn.sparkle.service.signature.SignatureRenderClient.RenderPayload;
-import com.ghostchu.btn.sparkle.service.signature.SignatureRenderClient.RendererClientException;
-import com.ghostchu.btn.sparkle.service.signature.SignatureRenderClient.RendererTarget;
+import com.ghostchu.btn.sparkle.entity.ExternalRendererNodeEntity;
+import com.ghostchu.btn.sparkle.mapper.ExternalRendererNodeMapper;
+import com.ghostchu.btn.sparkle.service.renderer.ExternalRendererClient.RendererClientException;
+import com.ghostchu.btn.sparkle.service.renderer.ExternalRendererClient.RendererTarget;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -20,13 +19,13 @@ import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicLong;
 
 /**
- * Selects remote signature renderer nodes using Laplace-smoothed success-rate-weighted
+ * Selects external renderer nodes using Laplace-smoothed success-rate-weighted
  * smooth round-robin (SWRR) with circuit-breaker cooldown and automatic failover.
  */
 @Slf4j
 @Service
 @RequiredArgsConstructor
-public class SignatureRendererLoadBalancer {
+public class ExternalRendererLoadBalancer {
     private static final int WINDOW_SIZE = 50;
     private static final double LAPLACE_PRIOR = 5.0;
     private static final int COOLDOWN_FAILURE_THRESHOLD = 3;
@@ -34,18 +33,18 @@ public class SignatureRendererLoadBalancer {
     private static final long MAX_COOLDOWN_MS = 60_000L;
     private static final long NODE_CACHE_TTL_MS = 10_000L;
 
-    private final SignatureRendererNodeMapper nodeMapper;
-    private final SignatureRenderClient renderClient;
+    private final ExternalRendererNodeMapper nodeMapper;
+    private final ExternalRendererClient renderClient;
 
     private final Map<Long, NodeRuntimeState> states = new ConcurrentHashMap<>();
     private final Object selectionLock = new Object();
     private volatile List<RendererTarget> cachedNodes = List.of();
     private volatile long cacheExpiresAt = 0L;
 
-    public byte[] renderWithFailover(RenderPayload payload) throws RendererClientException {
+    public ExternalRenderResult renderWithFailover(ExternalRenderRequest req) throws RendererClientException {
         List<RendererTarget> nodes = loadEnabledNodes();
         if (nodes.isEmpty()) {
-            throw new RendererClientException(503, "No signature renderer nodes are configured");
+            throw new RendererClientException(503, "No external renderer nodes are configured");
         }
         int maxAttempts = Math.min(3, nodes.size());
         Set<Long> attempted = new HashSet<>();
@@ -59,17 +58,22 @@ public class SignatureRendererLoadBalancer {
             attempted.add(target.id());
             long startedAt = System.currentTimeMillis();
             try {
-                byte[] image = renderClient.render(target, payload);
+                boolean useDirectRedirect = req.allowDirectRedirect()
+                        && target.deliveryMode() == ExternalRendererDeliveryMode.DIRECT_REDIRECT
+                        && req.cacheKey() != null && !req.cacheKey().isBlank();
+                ExternalRenderResult result = useDirectRedirect
+                        ? renderClient.renderAndStore(target, req)
+                        : renderClient.renderProxy(target, req);
                 recordSuccess(target.id(), System.currentTimeMillis() - startedAt);
-                return image;
+                return result;
             } catch (RendererClientException ex) {
                 recordFailure(target.id(), System.currentTimeMillis());
                 lastError = ex;
-                log.warn("Signature renderer node id={} name={} failed (HTTP {}): {}",
+                log.warn("External renderer node id={} name={} failed (HTTP {}): {}",
                         target.id(), target.name(), ex.statusCode(), ex.getMessage());
             }
         }
-        throw lastError != null ? lastError : new RendererClientException(503, "All renderer nodes failed");
+        throw lastError != null ? lastError : new RendererClientException(503, "All external renderer nodes failed");
     }
 
     public void invalidateNodes() {
@@ -113,7 +117,6 @@ public class SignatureRendererLoadBalancer {
                 }
             }
             if (candidates.isEmpty()) {
-                // All remaining nodes are in cooldown; probe the one expiring soonest.
                 if (cooledCandidates.isEmpty()) {
                     return null;
                 }
@@ -133,7 +136,6 @@ public class SignatureRendererLoadBalancer {
                 return candidates.getFirst();
             }
 
-            // Nginx-style Smooth Weighted Round-Robin using success-rate-scaled effective weight.
             int totalWeight = 0;
             RendererTarget best = null;
             NodeRuntimeState bestState = null;
@@ -194,8 +196,8 @@ public class SignatureRendererLoadBalancer {
         if (now < cacheExpiresAt) {
             return cachedNodes;
         }
-        List<SignatureRendererNodeEntity> entities = nodeMapper.selectList(
-                new QueryWrapper<SignatureRendererNodeEntity>()
+        List<ExternalRendererNodeEntity> entities = nodeMapper.selectList(
+                new QueryWrapper<ExternalRendererNodeEntity>()
                         .eq("enabled", true)
                         .orderByAsc("id"));
         List<RendererTarget> targets = entities.stream()
@@ -205,6 +207,9 @@ public class SignatureRendererLoadBalancer {
                         e.getId(),
                         e.getName(),
                         e.getBaseUrl(),
+                        e.getPublicBaseUrl() == null ? "" : e.getPublicBaseUrl(),
+                        ExternalRendererDeliveryMode.fromStringOrDefault(
+                                e.getDeliveryMode(), ExternalRendererDeliveryMode.PROXY),
                         e.getSecretKey(),
                         e.getBaseWeight() == null ? 100 : e.getBaseWeight(),
                         e.getTimeoutMs() == null ? 8000 : e.getTimeoutMs()

@@ -53,7 +53,7 @@ public class SignatureBuiltInTemplates {
                 .setWidth(tpl.width())
                 .setHeight(tpl.height())
                 .setScaleFactor(tpl.scaleFactor())
-                .setOutputFormat("png")
+                .setOutputFormat("webp")
                 .setSlotsSchema(validator.writeJson(tpl.slots()))
                 .setHtmlTemplate(tpl.html())
                 .setCssContent(tpl.css())

@@ -17,4 +17,5 @@ public final class SparkleMqTopics {
     public static final String BTN_VERSION_ALERT = "btn_version_alert";
     public static final String BTN_IP_TAG_REFRESH = "btn_ip_tag_refresh";
     public static final String MAIL_DISPATCH = "mail_dispatch";
+    public static final String SIGNATURE_RENDER_REFRESH = "signature_render_refresh";
 }
