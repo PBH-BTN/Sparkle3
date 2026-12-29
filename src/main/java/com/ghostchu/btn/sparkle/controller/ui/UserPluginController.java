@@ -17,6 +17,7 @@ import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.server.ResponseStatusException;
 
+import java.util.LinkedHashMap;
 import java.util.Map;
 
 @RestController
@@ -42,6 +43,55 @@ public class UserPluginController {
                     return Map.of("id", p.getDescriptor().id(), "zh", item.labelZh(), "en", item.labelEn(),
                             "moderatorPage", page(p.getDescriptor().id()).moderatorPage());
                 }).toList();
+    }
+
+    @GetMapping("/i18n")
+    @Operation(summary = "Load merged i18n messages from enabled plugins",
+            description = "Returns locale message trees declared in META-INF/sparkle-plugin.json of enabled plugins.")
+    public Map<String, Map<String, Object>> i18n() {
+        Map<String, Map<String, Object>> merged = new LinkedHashMap<>();
+        for (var plugin : plugins.listPlugins()) {
+            if (plugin.getState() != PluginState.ENABLED) {
+                continue;
+            }
+            var pluginI18n = plugin.getDescriptor().i18n();
+            if (pluginI18n == null || pluginI18n.isEmpty()) {
+                continue;
+            }
+            for (var entry : pluginI18n.entrySet()) {
+                String locale = entry.getKey();
+                if (!"zh-CN".equals(locale) && !"en-US".equals(locale)) {
+                    continue;
+                }
+                if (entry.getValue() != null) {
+                    deepMergeStrings(merged.computeIfAbsent(locale, ignored -> new LinkedHashMap<>()), entry.getValue(), 0);
+                }
+            }
+        }
+        return merged;
+    }
+
+    @SuppressWarnings("unchecked")
+    private static void deepMergeStrings(Map<String, Object> target, Map<?, ?> source, int depth) {
+        if (depth > 8) {
+            return;
+        }
+        for (var entry : source.entrySet()) {
+            if (!(entry.getKey() instanceof String key) || key.isBlank()) {
+                continue;
+            }
+            Object val = entry.getValue();
+            if (val instanceof String s) {
+                target.put(key, s);
+            } else if (val instanceof Map<?, ?> nested) {
+                Object existing = target.get(key);
+                Map<String, Object> child = existing instanceof Map<?, ?> m
+                        ? (Map<String, Object>) m
+                        : new LinkedHashMap<>();
+                target.put(key, child);
+                deepMergeStrings(child, nested, depth + 1);
+            }
+        }
     }
 
     @GetMapping("/{id}/assets/**")

@@ -4,6 +4,7 @@ import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.List;
+import java.util.Map;
 import java.util.regex.Pattern;
 
 /**
@@ -21,7 +22,8 @@ public record PluginDescriptor(
         @Nullable String tablePrefix,
         @Nullable List<String> flywayLocations,
         @Nullable String uiEntry,
-        @Nullable List<String> scanPackages
+        @Nullable List<String> scanPackages,
+        @Nullable Map<String, Map<String, Object>> i18n
 ) {
     private static final Pattern ID_PATTERN = Pattern.compile("^[a-z0-9][a-z0-9-]{1,62}[a-z0-9]$");
 
@@ -38,7 +40,24 @@ public record PluginDescriptor(
             @Nullable String uiEntry
     ) {
         this(id, name, version, description, author, mainClass, minSparkleVersion,
-                tablePrefix, flywayLocations, uiEntry, null);
+                tablePrefix, flywayLocations, uiEntry, null, null);
+    }
+
+    public PluginDescriptor(
+            String id,
+            String name,
+            String version,
+            @Nullable String description,
+            @Nullable String author,
+            String mainClass,
+            @Nullable String minSparkleVersion,
+            @Nullable String tablePrefix,
+            @Nullable List<String> flywayLocations,
+            @Nullable String uiEntry,
+            @Nullable List<String> scanPackages
+    ) {
+        this(id, name, version, description, author, mainClass, minSparkleVersion,
+                tablePrefix, flywayLocations, uiEntry, scanPackages, null);
     }
 
     public void validate() {

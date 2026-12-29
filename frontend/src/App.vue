@@ -14,6 +14,7 @@ import AppLayout from '@/components/AppLayout.vue'
 import { moderatorRouteNames } from '@/router/adminNavigation'
 import GlobalAnnouncements from '@/components/GlobalAnnouncements.vue'
 import { useSessionStore } from '@/stores/session'
+import { loadPluginI18n } from '@/i18n'
 
 const LoginView = defineAsyncComponent(() => import('@/views/LoginView.vue'))
 
@@ -61,6 +62,9 @@ watch(
     loaded,
     statisticsEnabled,
   ]) => {
+    if (authenticated) {
+      void loadPluginI18n()
+    }
     if (authenticated && routeName === 'login' && !route.query.directory) {
       router.replace('/')
     }

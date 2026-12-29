@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, onBeforeUnmount, ref } from 'vue'
+import { computed, onMounted, onBeforeUnmount, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { pluginRequest } from '@/api/pluginPage'
@@ -10,15 +10,43 @@ const route = useRoute()
 const router = useRouter()
 const { locale } = useI18n()
 const base = computed(() => '/api/ui/plugins/' + encodeURIComponent(String(route.params.pluginId)))
+const initialTheme = document.body.getAttribute('arco-theme') || 'light'
 const src = computed(() => base.value + '/assets/index.html?lang=' + locale.value
-  + '&theme=' + (document.body.getAttribute('arco-theme') || 'light')
+  + '&theme=' + initialTheme
   + (route.params.page ? '#' + encodeURIComponent(String(route.params.page)) : ''))
+
+function sendContext() {
+  const target = frame.value?.contentWindow
+  if (!target) return
+  target.postMessage(
+    {
+      type: 'sparkle:plugin:context',
+      theme: document.body.getAttribute('arco-theme') || 'light',
+      locale: locale.value,
+    },
+    location.origin,
+  )
+}
+
+function sendViewport() {
+  const target = frame.value?.contentWindow
+  if (!target) return
+  const top = frame.value?.getBoundingClientRect().top ?? 110
+  const available = Math.max(520, Math.floor(window.innerHeight - Math.max(0, top) - 16))
+  target.postMessage({ type: 'sparkle:plugin:viewport', height: available }, location.origin)
+}
+
+function onFrameLoad() {
+  sendContext()
+  sendViewport()
+}
 
 async function receive(event: MessageEvent) {
   const target = frame.value?.contentWindow
   if (!target || event.origin !== location.origin || event.source !== target) return
   const { action, input, height } = event.data || {}
   if (action === 'viewport') {
+    sendContext()
     sendViewport()
     return
   }
@@ -32,28 +60,29 @@ async function receive(event: MessageEvent) {
   }
   await pluginRequest(target, String(route.params.pluginId), event)
 }
-function sendViewport() {
-  const target = frame.value?.contentWindow
-  if (!target) return
-  const top = frame.value?.getBoundingClientRect().top ?? 110
-  const available = Math.max(520, Math.floor(window.innerHeight - Math.max(0, top) - 16))
-  target.postMessage({ type: 'sparkle:plugin:viewport', height: available }, location.origin)
-}
+
+let themeObserver: MutationObserver | undefined
+watch(locale, sendContext)
+
 onMounted(() => {
   window.addEventListener('message', receive)
   window.addEventListener('resize', sendViewport)
+  themeObserver = new MutationObserver(sendContext)
+  themeObserver.observe(document.body, { attributes: true, attributeFilter: ['arco-theme'] })
   window.scrollTo(0, 0)
+  sendContext()
   sendViewport()
 })
 onBeforeUnmount(() => {
   window.removeEventListener('message', receive)
   window.removeEventListener('resize', sendViewport)
+  themeObserver?.disconnect()
 })
 </script>
 
 <template>
   <iframe ref="frame" :src="src" :title="String(route.params.pluginId)" allowfullscreen scrolling="no"
-    @load="sendViewport"
+    @load="onFrameLoad"
     :style="{
       scrollMarginTop: '84px',
       width: '100%',
