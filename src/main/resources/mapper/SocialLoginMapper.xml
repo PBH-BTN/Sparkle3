@@ -220,7 +220,7 @@
                p.display_name,
                p.callback_path,
                c.version,
-               (c.version = p.active_version) AS active,
+               COALESCE(c.version = p.active_version, false) AS active,
                (c.verified_at IS NOT NULL) AS verified,
                (c.client_secret IS NOT NULL OR c.encrypted_credentials IS NOT NULL) AS configured,
                c.settings::text AS settings_json
