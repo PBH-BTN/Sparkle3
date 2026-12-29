@@ -935,3 +935,11 @@ V123 新增独立的种子分类结果表和分类器配置。升级不改动种
 创建外键时可能短暂等待种子表上的写入。默认关闭，在[导入分类器](docs/bt-extensions.md#种子导入分类器)中设置规则后启用。
 
 V125 将 `bt_extension_samples` 从旧 JSONB 结构迁移为规范化的 TimescaleDB 超表，并新增小时连续聚合视图 `public.bt_extension_hourly_agg`（均为 7 天以上自动压缩、35 天保留策略，每 15 分钟刷新近 3 天聚合）。
+
+### 用户签名档
+
+V126 新增 `signature_templates`、`user_signature_cards` 和 `signature_renderer_nodes` 三张表（仅新增表，无需维护窗口或历史回填）。
+
+- **用户入口**：`设置 → 签名档`（`/user/settings/signatures`），支持创建多个签名档、独立/合并查看与点击统计、可视化拖拽槽位编辑、实时预览，以及生成 BBCode / HTML / Markdown / IMG 四种嵌入代码。
+- **后台入口**：`内容 → 签名档`（`/admin/signatures`，仅管理员），包含全局返回模式开关（正常渲染 / 固定图片 / 固定签名档 / 1×1 透明像素）、图片缓存时长（默认 3600 秒）、每用户最大数量、远程渲染节点集群与模板管理。
+- **独立渲染服务**：从 `Sparkle3-SignatureRender` 仓库构建并部署一个或多个实例（配置 `RENDER_SECRET`、`MAX_CONCURRENCY`、`MAX_QUEUE_SIZE` 等环境变量），然后在后台「渲染节点」页录入地址与共享密钥。Sparkle 3 使用 HMAC-SHA256 签名 + 时间戳/Nonce 防重放校验，并按拉普拉斯平滑成功率加权平滑轮询（SWRR）与熔断故障转移分发渲染请求；同键并发回源采用单飞合并防缓存击穿。
