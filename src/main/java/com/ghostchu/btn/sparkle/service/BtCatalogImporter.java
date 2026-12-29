@@ -3,6 +3,8 @@ package com.ghostchu.btn.sparkle.service;
 import com.ghostchu.btn.sparkle.controller.admin.dto.BtExtensionSettings.Node;
 import com.ghostchu.btn.sparkle.mq.SparkleMqService;
 import com.ghostchu.btn.sparkle.mq.SparkleMqTopics;
+import com.google.common.io.ByteStreams;
+import com.google.common.io.CountingInputStream;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
@@ -13,6 +15,7 @@ import java.sql.DriverManager;
 import java.sql.SQLException;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.zip.GZIPInputStream;
 
 @Service
 @RequiredArgsConstructor
@@ -29,11 +32,22 @@ public class BtCatalogImporter {
             int status = connection.getResponseCode();
             if (status == 204) return;
             long size = connection.getContentLengthLong();
-            if (status != 200 || size < 512 || size > MAX_BYTES) throw new IOException("Invalid catalog response");
+            String encoding = connection.getContentEncoding();
+            boolean gzip = "gzip".equalsIgnoreCase(encoding);
+            if (status != 200 || size > MAX_BYTES || (!gzip && encoding != null && !"identity".equalsIgnoreCase(encoding))) {
+                throw new IOException("Invalid catalog response");
+            }
             Path path = Files.createTempFile("bnsp-", ".sqlite");
             try {
-                try (var input = connection.getInputStream(); var output = Files.newOutputStream(path)) {
-                    if (input.transferTo(output) != size) throw new IOException("Incomplete catalog");
+                // Chunked gzip responses have no known length. Bound both the wire and the decoded file.
+                try (var wire = new CountingInputStream(ByteStreams.limit(connection.getInputStream(), MAX_BYTES + 1));
+                     var input = gzip ? new GZIPInputStream(wire, 32768) : wire;
+                     var output = Files.newOutputStream(path)) {
+                    long decoded = ByteStreams.limit(input, MAX_BYTES + 1).transferTo(output);
+                    if (decoded < 512 || decoded > MAX_BYTES || wire.read() != -1 || wire.getCount() > MAX_BYTES
+                            || (size >= 0 && wire.getCount() != size)) {
+                        throw new IOException("Incomplete or oversized catalog");
+                    }
                 }
                 read(path);
             } finally {

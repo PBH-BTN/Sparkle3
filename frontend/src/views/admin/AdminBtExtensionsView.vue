@@ -80,15 +80,17 @@ onMounted(load)
     <a-spin :loading="busy" style="width: 100%">
       <a-form v-if="loaded" :model="form" layout="vertical" :disabled="busy" @submit-success="save">
         <a-form-item :label="t('btExtensions.visible')"><a-switch v-model="form.visible" /></a-form-item>
-        <a-form-item :label="t('btExtensions.enabled')"><a-switch v-model="form.enabled" /></a-form-item>
         <a-form-item :label="t('btExtensions.catalog')"><a-switch v-model="form.catalog" /></a-form-item>
         <a-form-item :label="t('btExtensions.fillName')" :extra="t('btExtensions.importHelp')">
           <a-switch v-model="form.fillName" />
         </a-form-item>
+        <a-form-item :label="t('btExtensions.minutes')">
+          <a-input-number v-model="form.minutes" :min="1" :max="60" :precision="0" />
+        </a-form-item>
+        <h3>{{ t('btExtensions.policy') }}</h3>
+        <p>{{ t('btExtensions.policyHelp') }}</p>
         <div class="intervals">
-          <a-form-item :label="t('btExtensions.minutes')">
-            <a-input-number v-model="form.minutes" :min="1" :max="60" :precision="0" />
-          </a-form-item>
+          <a-form-item :label="t('btExtensions.enabled')"><a-switch v-model="form.enabled" /></a-form-item>
           <a-form-item :label="t('btExtensions.seconds')">
             <a-input-number v-model="form.seconds" :min="5" :max="3600" :precision="0" />
           </a-form-item>

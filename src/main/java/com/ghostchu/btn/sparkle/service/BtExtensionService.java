@@ -279,6 +279,7 @@ public class BtExtensionService {
             connection.setRequestMethod("POST");
             connection.setRequestProperty("Authorization", "Bearer " + node.token());
             connection.setRequestProperty("Content-Type", "application/json");
+            if ("catalog".equals(path)) connection.setRequestProperty("Accept-Encoding", "gzip");
             connection.setDoOutput(true);
             connection.setFixedLengthStreamingMode(body.length);
             try (var out = connection.getOutputStream()) {
