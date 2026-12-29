@@ -50,6 +50,12 @@ export const footerMessages = {
         viaDirect: '直接路由',
         unknown: '未知',
       },
+      buildInfo: {
+        label: '构建信息',
+        branch: '分支 {branch}',
+        commit: '提交 {commit}',
+        builtAt: '构建时间 {time}',
+      },
       icpLabel: 'ICP 备案',
     },
     siteFooterAdmin: {
@@ -96,7 +102,7 @@ export const footerMessages = {
       moveLater: '后移',
       invalidSupportButton: '请填写图片说明，并使用站内路径或有效的 HTTP(S) 跳转链接和图片地址。',
       title: '页脚',
-      description: '配置双语免责声明、链接分栏、世界时间、服务器状态和访问来源。',
+      description: '配置双语免责声明、链接分栏、世界时间、服务器状态、访问来源和构建信息。',
       visibility: '可见范围',
       authenticated: '登录用户',
       moderatorOnly: '协管及以上',
@@ -129,6 +135,8 @@ export const footerMessages = {
       timeDescription: '以纯文本显示服务器、北京、东京、美国和德国时间，以及浏览器本地时间。',
       loginAudience: '访问来源可见范围',
       loginDescription: '显示当前访问 IP、GeoIP、操作系统、浏览器，以及 Cloudflare、腾讯 EdgeOne、直接路由或中继来源。',
+      buildInfoAudience: '构建信息可见范围',
+      buildInfoDescription: '显示程序构建时的 Git 分支、提交哈希与构建时间，默认仅管理员和协管可见。',
       performanceTitle: '服务器性能',
       performanceDescription: '所有指标默认仅管理员可见，可逐项控制启用状态和可见范围。',
       metricEnabled: '显示',
@@ -190,6 +198,12 @@ export const footerMessages = {
         viaDirect: 'Direct route',
         unknown: 'Unknown',
       },
+      buildInfo: {
+        label: 'Build info',
+        branch: 'Branch {branch}',
+        commit: 'Commit {commit}',
+        builtAt: 'Built at {time}',
+      },
       icpLabel: 'ICP filing',
     },
     siteFooterAdmin: {
@@ -237,7 +251,7 @@ export const footerMessages = {
       invalidSupportButton: 'Enter an image description and valid internal paths or HTTP(S) URLs for the link and image.',
       title: 'Footer',
       description:
-        'Configure the bilingual disclaimer, link columns, world clocks, server status, and visitor source.',
+        'Configure the bilingual disclaimer, link columns, world clocks, server status, visitor source, and build info.',
       visibility: 'Visibility',
       authenticated: 'Signed-in users',
       moderatorOnly: 'Moderators and administrators',
@@ -274,6 +288,9 @@ export const footerMessages = {
       loginAudience: 'Visitor source visibility',
       loginDescription:
         'Shows the current IP, GeoIP location, operating system, browser, and whether access used Cloudflare, Tencent EdgeOne, a direct route, or a relay.',
+      buildInfoAudience: 'Build info visibility',
+      buildInfoDescription:
+        'Shows the Git branch, commit hash, and build time from when the application was built. Defaults to moderators and administrators.',
       performanceTitle: 'Server performance',
       performanceDescription:
         'Every metric defaults to administrators only and can be enabled and shared independently.',

@@ -57,6 +57,7 @@ const footerForm = reactive<FooterConfig>({
   columnsAudience: 'AUTHENTICATED',
   timeAudience: 'AUTHENTICATED',
   loginAudience: 'AUTHENTICATED',
+  buildInfoAudience: 'MODERATOR',
   performanceMetrics: performanceMetricKeys.map((key) => ({
     key,
     enabled: true,
@@ -82,6 +83,7 @@ const draft = useAdminDraft(() => footerForm)
 function applyFooterConfig(config: FooterConfig) {
   const normalized = structuredClone(config)
   normalized.supportButtons ??= []
+  normalized.buildInfoAudience ??= 'MODERATOR'
   normalized.rightSidebarBlocks = (normalized.rightSidebarBlocks ?? []).map((block) => ({
     type: block.type,
     badgePreset: block.badgePreset || (block.type === 'BADGE' ? 'custom' : ''),
@@ -866,6 +868,15 @@ onMounted(load)
                 />
                 <template #extra>
                   {{ t('siteFooterAdmin.loginDescription') }}
+                </template>
+              </a-form-item>
+              <a-form-item :label="t('siteFooterAdmin.buildInfoAudience')">
+                <a-select
+                  v-model="footerForm.buildInfoAudience"
+                  :options="audienceOptions"
+                />
+                <template #extra>
+                  {{ t('siteFooterAdmin.buildInfoDescription') }}
                 </template>
               </a-form-item>
             </div>
