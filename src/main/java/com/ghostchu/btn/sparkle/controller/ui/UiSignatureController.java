@@ -1,5 +1,8 @@
 package com.ghostchu.btn.sparkle.controller.ui;
 
+import com.ghostchu.btn.sparkle.controller.admin.dto.OperationAuditModels;
+import com.ghostchu.btn.sparkle.controller.admin.dto.OperationAuditModels.Module;
+import com.ghostchu.btn.sparkle.controller.admin.dto.OperationAuditModels.Target;
 import com.ghostchu.btn.sparkle.controller.ui.dto.SignatureModels.EmbedCodesView;
 import com.ghostchu.btn.sparkle.controller.ui.dto.SignatureModels.PrivacyStateView;
 import com.ghostchu.btn.sparkle.controller.ui.dto.SignatureModels.SignatureCardListResponse;
@@ -14,9 +17,10 @@ import com.ghostchu.btn.sparkle.entity.UserSignatureCardEntity;
 import com.ghostchu.btn.sparkle.exception.BusinessException;
 import com.ghostchu.btn.sparkle.security.SparkleUserDetails;
 import com.ghostchu.btn.sparkle.service.UserPrivacySettings;
+import com.ghostchu.btn.sparkle.service.audit.AuditWrite;
+import com.ghostchu.btn.sparkle.service.renderer.ExternalRendererClient.RendererClientException;
 import com.ghostchu.btn.sparkle.service.signature.SignatureCardService;
 import com.ghostchu.btn.sparkle.service.signature.SignaturePrivacyWarning;
-import com.ghostchu.btn.sparkle.service.renderer.ExternalRendererClient.RendererClientException;
 import com.ghostchu.btn.sparkle.service.signature.SignatureRenderService;
 import com.ghostchu.btn.sparkle.service.signature.SignatureSettingsService;
 import com.ghostchu.btn.sparkle.service.signature.SignatureSlotSchema;
@@ -25,6 +29,9 @@ import com.ghostchu.btn.sparkle.service.signature.SignatureStatsService;
 import com.ghostchu.btn.sparkle.service.signature.SignatureVariableRegistry;
 import com.ghostchu.btn.sparkle.service.signature.SignatureVariableResolver.CardStatsSnapshot;
 import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.media.Content;
+import io.swagger.v3.oas.annotations.media.ExampleObject;
+import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.servlet.http.HttpServletRequest;
 import lombok.RequiredArgsConstructor;
@@ -49,6 +56,29 @@ import java.util.Map;
 @RequiredArgsConstructor
 @Tag(name = "Signature Cards", description = "Manage personal modular signature cards and generate embed snippets.")
 public class UiSignatureController {
+    private static final String CARD_EXAMPLE = """
+            {
+              "templateId": "1",
+              "title": "Main Career Card",
+              "slotBindings": {
+                "avatar": "user.avatar",
+                "title": "user.nickname",
+                "stat1": "career.ban"
+              },
+              "enabled": true
+            }
+            """;
+    private static final String PREVIEW_EXAMPLE = """
+            {
+              "cardId": "1",
+              "templateId": "1",
+              "slotBindings": {
+                "title": "user.nickname",
+                "stat1": "career.ban"
+              }
+            }
+            """;
+
     private final SignatureCardService cardService;
     private final SignatureSettingsService settingsService;
     private final SignatureVariableRegistry registry;
@@ -56,7 +86,11 @@ public class UiSignatureController {
     private final SignatureStatsService statsService;
     private final SignatureRenderService renderService;
 
-    @Operation(summary = "Load available templates, variable definitions, and current privacy state")
+    @Operation(
+            operationId = "getSignatureCatalog",
+            summary = "Load available templates, variable definitions, and current privacy state",
+            description = "Returns enabled templates with drag-and-drop slot coordinates, the full variable catalog, global mode status, per-user limit, and the signed-in user's privacy state."
+    )
     @GetMapping("/catalog")
     public SignatureCatalogResponse catalog(@AuthenticationPrincipal SparkleUserDetails principal)
             throws BusinessException {
@@ -80,7 +114,11 @@ public class UiSignatureController {
         );
     }
 
-    @Operation(summary = "List the signed-in user's signature cards and aggregated statistics")
+    @Operation(
+            operationId = "listSignatureCards",
+            summary = "List the signed-in user's signature cards and aggregated statistics",
+            description = "Returns every signature card owned by the signed-in user with individual view/click counters, privacy warnings, and aggregated totals across all cards."
+    )
     @GetMapping
     public SignatureCardListResponse list(@AuthenticationPrincipal SparkleUserDetails principal)
             throws BusinessException {
@@ -101,11 +139,21 @@ public class UiSignatureController {
         );
     }
 
-    @Operation(summary = "Create a new signature card")
+    @Operation(
+            operationId = "createSignatureCard",
+            summary = "Create a new signature card",
+            description = "Validates slot variable types and enforces the configured per-user limit, then asynchronously pre-warms non-visitor cards after commit."
+    )
+    @AuditWrite(module = Module.ACCOUNT, operation = OperationAuditModels.Operation.CREATE, target = Target.NONE)
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
     public SignatureCardView create(
             @AuthenticationPrincipal SparkleUserDetails principal,
+            @io.swagger.v3.oas.annotations.parameters.RequestBody(
+                    required = true,
+                    content = @Content(mediaType = "application/json",
+                            schema = @Schema(implementation = SignatureCardRequest.class),
+                            examples = @ExampleObject(name = "createCard", value = CARD_EXAMPLE)))
             @RequestBody SignatureCardRequest request
     ) throws BusinessException {
         long userId = principal.getUserId();
@@ -116,11 +164,21 @@ public class UiSignatureController {
         return buildSingleView(userId, entity);
     }
 
-    @Operation(summary = "Update an existing signature card")
+    @Operation(
+            operationId = "updateSignatureCard",
+            summary = "Update an existing signature card",
+            description = "Validates slot variable types, increments the card config version to invalidate stale caches, and schedules an async pre-warm for non-visitor cards."
+    )
+    @AuditWrite(module = Module.ACCOUNT, operation = OperationAuditModels.Operation.UPDATE, target = Target.NONE, targetVariable = "id")
     @PutMapping("/{id}")
     public SignatureCardView update(
             @AuthenticationPrincipal SparkleUserDetails principal,
             @PathVariable("id") long id,
+            @io.swagger.v3.oas.annotations.parameters.RequestBody(
+                    required = true,
+                    content = @Content(mediaType = "application/json",
+                            schema = @Schema(implementation = SignatureCardRequest.class),
+                            examples = @ExampleObject(name = "updateCard", value = CARD_EXAMPLE)))
             @RequestBody SignatureCardRequest request
     ) throws BusinessException {
         long userId = principal.getUserId();
@@ -131,7 +189,12 @@ public class UiSignatureController {
         return buildSingleView(userId, entity);
     }
 
-    @Operation(summary = "Rotate a signature card's public URL token")
+    @Operation(
+            operationId = "resetSignatureCardToken",
+            summary = "Rotate a signature card's public URL token",
+            description = "Replaces the public URL token so previously embedded links stop resolving, while preserving historical view and click counters."
+    )
+    @AuditWrite(module = Module.ACCOUNT, operation = OperationAuditModels.Operation.UPDATE, target = Target.NONE, targetVariable = "id")
     @PostMapping("/{id}/reset-token")
     public SignatureCardView resetToken(
             @AuthenticationPrincipal SparkleUserDetails principal,
@@ -142,7 +205,12 @@ public class UiSignatureController {
         return buildSingleView(userId, entity);
     }
 
-    @Operation(summary = "Delete a signature card")
+    @Operation(
+            operationId = "deleteSignatureCard",
+            summary = "Delete a signature card",
+            description = "Permanently deletes a signature card owned by the signed-in user along with its counters."
+    )
+    @AuditWrite(module = Module.ACCOUNT, operation = OperationAuditModels.Operation.DELETE, target = Target.NONE, targetVariable = "id")
     @DeleteMapping("/{id}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void delete(
@@ -152,10 +220,20 @@ public class UiSignatureController {
         cardService.delete(principal.getUserId(), id);
     }
 
-    @Operation(summary = "Render a live draft preview without incrementing view statistics")
+    @Operation(
+            operationId = "previewSignatureCard",
+            summary = "Render a live draft preview without incrementing view statistics",
+            description = "Validates draft bindings, detects privacy warnings, and renders a live WebP preview via an external renderer without affecting public counters or cache."
+    )
+    @AuditWrite(module = Module.ACCOUNT, operation = OperationAuditModels.Operation.IGNORE)
     @PostMapping("/preview")
     public SignaturePreviewResponse preview(
             @AuthenticationPrincipal SparkleUserDetails principal,
+            @io.swagger.v3.oas.annotations.parameters.RequestBody(
+                    required = true,
+                    content = @Content(mediaType = "application/json",
+                            schema = @Schema(implementation = SignaturePreviewRequest.class),
+                            examples = @ExampleObject(name = "previewCard", value = PREVIEW_EXAMPLE)))
             @RequestBody SignaturePreviewRequest request,
             HttpServletRequest httpRequest
     ) throws BusinessException {
@@ -189,7 +267,11 @@ public class UiSignatureController {
         }
     }
 
-    @Operation(summary = "Generate BBCode, HTML, Markdown, and direct image embed snippets")
+    @Operation(
+            operationId = "getSignatureCardEmbedCodes",
+            summary = "Generate BBCode, HTML, Markdown, and direct image embed snippets",
+            description = "Builds copy-ready BBCode, HTML, Markdown, and direct WebP URL snippets routed through the click-tracking redirect endpoint."
+    )
     @GetMapping("/{id}/embed")
     public EmbedCodesView embed(
             @AuthenticationPrincipal SparkleUserDetails principal,

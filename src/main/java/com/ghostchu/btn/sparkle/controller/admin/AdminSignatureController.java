@@ -7,17 +7,24 @@ import com.ghostchu.btn.sparkle.controller.admin.dto.AdminSignatureModels.AdminS
 import com.ghostchu.btn.sparkle.controller.admin.dto.AdminSignatureModels.AdminSignatureTemplateView;
 import com.ghostchu.btn.sparkle.controller.admin.dto.AdminSignatureModels.ClearCacheResponse;
 import com.ghostchu.btn.sparkle.controller.admin.dto.AdminSignatureModels.TemplatePreviewResponse;
+import com.ghostchu.btn.sparkle.controller.admin.dto.OperationAuditModels;
+import com.ghostchu.btn.sparkle.controller.admin.dto.OperationAuditModels.Module;
+import com.ghostchu.btn.sparkle.controller.admin.dto.OperationAuditModels.Target;
 import com.ghostchu.btn.sparkle.entity.SignatureTemplateEntity;
 import com.ghostchu.btn.sparkle.exception.BusinessException;
 import com.ghostchu.btn.sparkle.mapper.SignatureTemplateMapper;
 import com.ghostchu.btn.sparkle.mapper.UserSignatureCardMapper;
 import com.ghostchu.btn.sparkle.security.SparkleUserDetails;
+import com.ghostchu.btn.sparkle.service.audit.AuditWrite;
 import com.ghostchu.btn.sparkle.service.renderer.ExternalRendererClient.RendererClientException;
 import com.ghostchu.btn.sparkle.service.signature.SignatureBuiltInTemplates;
 import com.ghostchu.btn.sparkle.service.signature.SignatureRenderService;
 import com.ghostchu.btn.sparkle.service.signature.SignatureSettingsService;
 import com.ghostchu.btn.sparkle.service.signature.SignatureSlotValidator;
 import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.media.Content;
+import io.swagger.v3.oas.annotations.media.ExampleObject;
+import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
@@ -42,6 +49,43 @@ import java.util.List;
 @RequiredArgsConstructor
 @Tag(name = "Admin Signature Cards", description = "Admin-only configuration for signature cards, fallback mode, and templates.")
 public class AdminSignatureController {
+    private static final String SETTINGS_EXAMPLE = """
+            {
+              "mode": "NORMAL",
+              "fixedImageUrl": "",
+              "fixedCardToken": "",
+              "cacheTtlSeconds": 3600,
+              "maxCardsPerUser": 10
+            }
+            """;
+    private static final String TEMPLATE_EXAMPLE = """
+            {
+              "code": "custom-dark",
+              "name": "Custom Dark Card",
+              "description": "Minimal dark signature layout",
+              "width": 640,
+              "height": 160,
+              "scaleFactor": 1.0,
+              "outputFormat": "webp",
+              "slots": [
+                {
+                  "slotKey": "title",
+                  "label": "Title",
+                  "description": "Header text",
+                  "allowedTypes": ["TEXT"],
+                  "required": true,
+                  "defaultVariable": "user.nickname",
+                  "layout": { "x": 5, "y": 20, "width": 50, "height": 30 }
+                }
+              ],
+              "htmlTemplate": "<div id='s-title'></div>",
+              "cssContent": "body { background: #0f172a; color: #fff; }",
+              "jsContent": "window.__SIG_READY__();",
+              "enabled": true,
+              "sortOrder": 10
+            }
+            """;
+
     private final SignatureSettingsService settingsService;
     private final SignatureRenderService renderService;
     private final SignatureTemplateMapper templateMapper;
@@ -49,7 +93,11 @@ public class AdminSignatureController {
     private final SignatureSlotValidator slotValidator;
     private final SignatureBuiltInTemplates builtInTemplates;
 
-    @Operation(summary = "Get global signature card settings")
+    @Operation(
+            operationId = "getAdminSignatureSettings",
+            summary = "Get global signature card settings",
+            description = "Administrator only. Returns the active global fallback mode, cache TTL, and per-user signature card limit."
+    )
     @GetMapping("/settings")
     public AdminSignatureSettingsView getSettings() {
         var s = settingsService.get();
@@ -57,10 +105,20 @@ public class AdminSignatureController {
                 s.mode(), s.fixedImageUrl(), s.fixedCardToken(), s.cacheTtlSeconds(), s.maxCardsPerUser());
     }
 
-    @Operation(summary = "Update global signature card settings and fallback mode")
+    @Operation(
+            operationId = "updateAdminSignatureSettings",
+            summary = "Update global signature card settings and fallback mode",
+            description = "Administrator only. Validates mode prerequisites, cache TTL bounds, and per-user card limits, then persists the hot-reloadable configuration."
+    )
+    @AuditWrite(module = Module.CONTENT, operation = OperationAuditModels.Operation.UPDATE, target = Target.SETTINGS)
     @PutMapping("/settings")
     public AdminSignatureSettingsView updateSettings(
             @AuthenticationPrincipal SparkleUserDetails admin,
+            @io.swagger.v3.oas.annotations.parameters.RequestBody(
+                    required = true,
+                    content = @Content(mediaType = "application/json",
+                            schema = @Schema(implementation = AdminSignatureSettingsRequest.class),
+                            examples = @ExampleObject(name = "signatureSettings", value = SETTINGS_EXAMPLE)))
             @RequestBody AdminSignatureSettingsRequest request
     ) throws BusinessException {
         var updated = settingsService.update(
@@ -78,13 +136,22 @@ public class AdminSignatureController {
                 updated.cacheTtlSeconds(), updated.maxCardsPerUser());
     }
 
-    @Operation(summary = "Clear all cached signature card images from disk and Redis")
+    @Operation(
+            operationId = "clearSignatureCache",
+            summary = "Clear all cached signature card images from disk and Redis",
+            description = "Administrator only. Deletes cached image files under data/usersignatures and clears Redis redirect cache entries."
+    )
+    @AuditWrite(module = Module.CONTENT, operation = OperationAuditModels.Operation.EXECUTE, target = Target.SETTINGS)
     @PostMapping("/cache/clear")
     public ClearCacheResponse clearCache() {
         return new ClearCacheResponse(renderService.clearAllImageCache());
     }
 
-    @Operation(summary = "List all signature templates")
+    @Operation(
+            operationId = "listAdminSignatureTemplates",
+            summary = "List all signature templates",
+            description = "Administrator only. Returns built-in and custom templates including HTML, CSS, JS source and slot layout definitions."
+    )
     @GetMapping("/templates")
     public List<AdminSignatureTemplateView> listTemplates() {
         return templateMapper.selectList(
@@ -94,11 +161,22 @@ public class AdminSignatureController {
                 .toList();
     }
 
-    @Operation(summary = "Create a signature template")
+    @Operation(
+            operationId = "createAdminSignatureTemplate",
+            summary = "Create a signature template",
+            description = "Administrator only. Validates dimensions, scale factor, and slot schema before persisting a new custom template."
+    )
+    @AuditWrite(module = Module.CONTENT, operation = OperationAuditModels.Operation.CREATE, target = Target.SETTINGS)
     @PostMapping("/templates")
     @ResponseStatus(HttpStatus.CREATED)
-    public AdminSignatureTemplateView createTemplate(@RequestBody AdminSignatureTemplateRequest request)
-            throws BusinessException {
+    public AdminSignatureTemplateView createTemplate(
+            @io.swagger.v3.oas.annotations.parameters.RequestBody(
+                    required = true,
+                    content = @Content(mediaType = "application/json",
+                            schema = @Schema(implementation = AdminSignatureTemplateRequest.class),
+                            examples = @ExampleObject(name = "createTemplate", value = TEMPLATE_EXAMPLE)))
+            @RequestBody AdminSignatureTemplateRequest request
+    ) throws BusinessException {
         validateTemplateRequest(request);
         String code = request.code().trim();
         Long existing = templateMapper.selectCount(
@@ -129,10 +207,20 @@ public class AdminSignatureController {
         return toTemplateView(entity);
     }
 
-    @Operation(summary = "Update a signature template")
+    @Operation(
+            operationId = "updateAdminSignatureTemplate",
+            summary = "Update a signature template",
+            description = "Administrator only. Validates the updated definition and increments template version so cached images refresh automatically."
+    )
+    @AuditWrite(module = Module.CONTENT, operation = OperationAuditModels.Operation.UPDATE, target = Target.SETTINGS, targetVariable = "id")
     @PutMapping("/templates/{id}")
     public AdminSignatureTemplateView updateTemplate(
             @PathVariable("id") long id,
+            @io.swagger.v3.oas.annotations.parameters.RequestBody(
+                    required = true,
+                    content = @Content(mediaType = "application/json",
+                            schema = @Schema(implementation = AdminSignatureTemplateRequest.class),
+                            examples = @ExampleObject(name = "updateTemplate", value = TEMPLATE_EXAMPLE)))
             @RequestBody AdminSignatureTemplateRequest request
     ) throws BusinessException {
         SignatureTemplateEntity entity = templateMapper.selectById(id);
@@ -158,7 +246,12 @@ public class AdminSignatureController {
         return toTemplateView(entity);
     }
 
-    @Operation(summary = "Delete a custom signature template not in use")
+    @Operation(
+            operationId = "deleteAdminSignatureTemplate",
+            summary = "Delete a custom signature template not in use",
+            description = "Administrator only. Rejects deleting built-in presets or templates referenced by existing user signature cards."
+    )
+    @AuditWrite(module = Module.CONTENT, operation = OperationAuditModels.Operation.DELETE, target = Target.SETTINGS, targetVariable = "id")
     @DeleteMapping("/templates/{id}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void deleteTemplate(@PathVariable("id") long id) throws BusinessException {
@@ -175,7 +268,12 @@ public class AdminSignatureController {
         templateMapper.deleteById(id);
     }
 
-    @Operation(summary = "Reset a built-in template back to its default definition")
+    @Operation(
+            operationId = "resetAdminSignatureTemplate",
+            summary = "Reset a built-in template back to its default definition",
+            description = "Administrator only. Restores HTML, CSS, JS, dimensions, and slot schema for a built-in template and bumps its version."
+    )
+    @AuditWrite(module = Module.CONTENT, operation = OperationAuditModels.Operation.UPDATE, target = Target.SETTINGS, targetVariable = "id")
     @PostMapping("/templates/{id}/reset")
     public AdminSignatureTemplateView resetTemplate(@PathVariable("id") long id) throws BusinessException {
         SignatureTemplateEntity entity = templateMapper.selectById(id);
@@ -200,10 +298,21 @@ public class AdminSignatureController {
         return toTemplateView(entity);
     }
 
-    @Operation(summary = "Render a template draft preview with sample values")
+    @Operation(
+            operationId = "previewAdminSignatureTemplate",
+            summary = "Render a template draft preview with sample values",
+            description = "Administrator only. Sends the draft template with built-in sample variable values to an external renderer and returns a base64 data URI without persisting changes."
+    )
+    @AuditWrite(module = Module.CONTENT, operation = OperationAuditModels.Operation.IGNORE)
     @PostMapping("/templates/preview")
-    public TemplatePreviewResponse previewTemplate(@RequestBody AdminSignatureTemplateRequest request)
-            throws BusinessException {
+    public TemplatePreviewResponse previewTemplate(
+            @io.swagger.v3.oas.annotations.parameters.RequestBody(
+                    required = true,
+                    content = @Content(mediaType = "application/json",
+                            schema = @Schema(implementation = AdminSignatureTemplateRequest.class),
+                            examples = @ExampleObject(name = "previewTemplate", value = TEMPLATE_EXAMPLE)))
+            @RequestBody AdminSignatureTemplateRequest request
+    ) throws BusinessException {
         validateTemplateRequest(request);
         SignatureTemplateEntity draft = new SignatureTemplateEntity()
                 .setCode(request.code() == null ? "preview" : request.code().trim())

@@ -38,7 +38,11 @@ public class SignaturePublicController {
     private final SignatureRenderService renderService;
     private final SignatureStatsService statsService;
 
-    @Operation(summary = "Render a public signature card image")
+    @Operation(
+            operationId = "renderPublicSignatureCard",
+            summary = "Render a public signature card image",
+            description = "Public endpoint. Respects the global fallback mode (NORMAL, FIXED_IMAGE, FIXED_CARD, TRANSPARENT_PIXEL), serves cached WebP bytes or 302-redirects to an external renderer node, and records view statistics."
+    )
     @GetMapping({"/{token}.webp", "/{token}.png", "/{token}"})
     public ResponseEntity<byte[]> renderImage(
             @PathVariable("token") String token,
@@ -110,7 +114,11 @@ public class SignaturePublicController {
                 .body(outcome.imageBytes());
     }
 
-    @Operation(summary = "Track signature card click and redirect to the owner profile")
+    @Operation(
+            operationId = "redirectPublicSignatureClick",
+            summary = "Track signature card click and redirect to the owner profile",
+            description = "Public endpoint. Increments the card's click counter when enabled and issues a 302 redirect to /user/profile/{uid} (or / if the token does not exist)."
+    )
     @GetMapping("/{token}/click")
     public ResponseEntity<Void> clickRedirect(@PathVariable("token") String token) {
         UserSignatureCardEntity card = cardService.findByPublicToken(token);

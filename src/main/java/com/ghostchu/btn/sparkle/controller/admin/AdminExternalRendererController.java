@@ -4,14 +4,21 @@ import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.ghostchu.btn.sparkle.controller.admin.dto.AdminExternalRendererModels.ExternalRendererNodeRequest;
 import com.ghostchu.btn.sparkle.controller.admin.dto.AdminExternalRendererModels.ExternalRendererNodeView;
 import com.ghostchu.btn.sparkle.controller.admin.dto.AdminExternalRendererModels.ExternalRendererTestResult;
+import com.ghostchu.btn.sparkle.controller.admin.dto.OperationAuditModels;
+import com.ghostchu.btn.sparkle.controller.admin.dto.OperationAuditModels.Module;
+import com.ghostchu.btn.sparkle.controller.admin.dto.OperationAuditModels.Target;
 import com.ghostchu.btn.sparkle.entity.ExternalRendererNodeEntity;
 import com.ghostchu.btn.sparkle.exception.BusinessException;
 import com.ghostchu.btn.sparkle.mapper.ExternalRendererNodeMapper;
+import com.ghostchu.btn.sparkle.service.audit.AuditWrite;
 import com.ghostchu.btn.sparkle.service.renderer.ExternalRendererClient;
 import com.ghostchu.btn.sparkle.service.renderer.ExternalRendererClient.RendererTarget;
 import com.ghostchu.btn.sparkle.service.renderer.ExternalRendererDeliveryMode;
 import com.ghostchu.btn.sparkle.service.renderer.ExternalRendererLoadBalancer;
 import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.media.Content;
+import io.swagger.v3.oas.annotations.media.ExampleObject;
+import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
@@ -34,11 +41,28 @@ import java.util.List;
 @RequiredArgsConstructor
 @Tag(name = "Admin External Renderers", description = "Admin-only cluster management for generic external HTML/CSS/JS renderer nodes.")
 public class AdminExternalRendererController {
+    private static final String NODE_EXAMPLE = """
+            {
+              "name": "render-node-1",
+              "baseUrl": "http://127.0.0.1:8787",
+              "publicBaseUrl": "https://render.example.com",
+              "deliveryMode": "DIRECT_REDIRECT",
+              "secretKey": "replace-with-shared-secret",
+              "baseWeight": 100,
+              "timeoutMs": 8000,
+              "enabled": true
+            }
+            """;
+
     private final ExternalRendererNodeMapper nodeMapper;
     private final ExternalRendererLoadBalancer loadBalancer;
     private final ExternalRendererClient renderClient;
 
-    @Operation(summary = "List all external renderer nodes with live load-balancer telemetry")
+    @Operation(
+            operationId = "listExternalRenderers",
+            summary = "List all external renderer nodes with live load-balancer telemetry",
+            description = "Administrator only. Returns configured nodes with recent success rate, effective routing weight, latency, and cooldown status without exposing HMAC secrets."
+    )
     @GetMapping
     public List<ExternalRendererNodeView> list() {
         return nodeMapper.selectList(
@@ -48,11 +72,22 @@ public class AdminExternalRendererController {
                 .toList();
     }
 
-    @Operation(summary = "Register a new external renderer node")
+    @Operation(
+            operationId = "createExternalRenderer",
+            summary = "Register a new external renderer node",
+            description = "Administrator only. Validates the HTTP(S) endpoints and persists a new renderer node with a write-only HMAC secret, then refreshes the load-balancer cache."
+    )
+    @AuditWrite(module = Module.INTEGRATIONS, operation = OperationAuditModels.Operation.CREATE, target = Target.APPLICATION)
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
-    public ExternalRendererNodeView create(@RequestBody ExternalRendererNodeRequest request)
-            throws BusinessException {
+    public ExternalRendererNodeView create(
+            @io.swagger.v3.oas.annotations.parameters.RequestBody(
+                    required = true,
+                    content = @Content(mediaType = "application/json",
+                            schema = @Schema(implementation = ExternalRendererNodeRequest.class),
+                            examples = @ExampleObject(name = "createRenderer", value = NODE_EXAMPLE)))
+            @RequestBody ExternalRendererNodeRequest request
+    ) throws BusinessException {
         String name = requireNonBlank(request.name(), "Renderer name");
         String baseUrl = validateUrl(request.baseUrl(), "Renderer base URL", true);
         String publicBaseUrl = validateUrl(request.publicBaseUrl(), "Public base URL", false);
@@ -80,10 +115,20 @@ public class AdminExternalRendererController {
         return toView(entity);
     }
 
-    @Operation(summary = "Update an external renderer node")
+    @Operation(
+            operationId = "updateExternalRenderer",
+            summary = "Update an external renderer node",
+            description = "Administrator only. Updates node routing and delivery settings, preserving the stored HMAC secret when secretKey is omitted or blank, then invalidates the load-balancer cache."
+    )
+    @AuditWrite(module = Module.INTEGRATIONS, operation = OperationAuditModels.Operation.UPDATE, target = Target.APPLICATION, targetVariable = "id")
     @PutMapping("/{id}")
     public ExternalRendererNodeView update(
             @PathVariable("id") long id,
+            @io.swagger.v3.oas.annotations.parameters.RequestBody(
+                    required = true,
+                    content = @Content(mediaType = "application/json",
+                            schema = @Schema(implementation = ExternalRendererNodeRequest.class),
+                            examples = @ExampleObject(name = "updateRenderer", value = NODE_EXAMPLE)))
             @RequestBody ExternalRendererNodeRequest request
     ) throws BusinessException {
         ExternalRendererNodeEntity entity = nodeMapper.selectById(id);
@@ -109,7 +154,12 @@ public class AdminExternalRendererController {
         return toView(entity);
     }
 
-    @Operation(summary = "Delete an external renderer node")
+    @Operation(
+            operationId = "deleteExternalRenderer",
+            summary = "Delete an external renderer node",
+            description = "Administrator only. Removes the renderer node registration and immediately refreshes the load-balancer pool."
+    )
+    @AuditWrite(module = Module.INTEGRATIONS, operation = OperationAuditModels.Operation.DELETE, target = Target.APPLICATION, targetVariable = "id")
     @DeleteMapping("/{id}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void delete(@PathVariable("id") long id) throws BusinessException {
@@ -119,7 +169,12 @@ public class AdminExternalRendererController {
         loadBalancer.invalidateNodes();
     }
 
-    @Operation(summary = "Probe an external renderer node")
+    @Operation(
+            operationId = "testExternalRenderer",
+            summary = "Probe an external renderer node",
+            description = "Administrator only. Sends an authenticated GET /v1/status probe to the selected node and returns latency, concurrency, queue depth, metadata store type, and default format."
+    )
+    @AuditWrite(module = Module.INTEGRATIONS, operation = OperationAuditModels.Operation.IGNORE)
     @PostMapping("/{id}/test")
     public ExternalRendererTestResult test(@PathVariable("id") long id) throws BusinessException {
         ExternalRendererNodeEntity entity = nodeMapper.selectById(id);
