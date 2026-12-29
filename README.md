@@ -936,10 +936,15 @@ V123 新增独立的种子分类结果表和分类器配置。升级不改动种
 
 V125 将 `bt_extension_samples` 从旧 JSONB 结构迁移为规范化的 TimescaleDB 超表，并新增小时连续聚合视图 `public.bt_extension_hourly_agg`（均为 7 天以上自动压缩、35 天保留策略，每 15 分钟刷新近 3 天聚合）。
 
-### 用户签名档
+### 用户签名档与外部渲染器
 
 V126 新增 `signature_templates`、`user_signature_cards` 和 `signature_renderer_nodes` 三张表（仅新增表，无需维护窗口或历史回填）。
+V127 将 `signature_renderer_nodes` 重命名为通用的 `external_renderer_nodes`，新增 `delivery_mode`（`PROXY` / `DIRECT_REDIRECT`）与 `public_base_url` 字段，并将内置模板默认输出格式切换为 `webp`。
 
-- **用户入口**：`设置 → 签名档`（`/user/settings/signatures`），支持创建多个签名档、独立/合并查看与点击统计、可视化拖拽槽位编辑、实时预览，以及生成 BBCode / HTML / Markdown / IMG 四种嵌入代码。
-- **后台入口**：`内容 → 签名档`（`/admin/signatures`，仅管理员），包含全局返回模式开关（正常渲染 / 固定图片 / 固定签名档 / 1×1 透明像素）、图片缓存时长（默认 3600 秒）、每用户最大数量、远程渲染节点集群与模板管理。
-- **独立渲染服务**：从 `Sparkle3-SignatureRender` 仓库构建并部署一个或多个实例（配置 `RENDER_SECRET`、`MAX_CONCURRENCY`、`MAX_QUEUE_SIZE` 等环境变量），然后在后台「渲染节点」页录入地址与共享密钥。Sparkle 3 使用 HMAC-SHA256 签名 + 时间戳/Nonce 防重放校验，并按拉普拉斯平滑成功率加权平滑轮询（SWRR）与熔断故障转移分发渲染请求；同键并发回源采用单飞合并防缓存击穿。
+- **用户入口**：`设置 → 签名档`（`/user/settings/signatures`），支持创建多个签名档、独立/合并查看与点击统计、可视化拖拽槽位编辑、实时预览，以及生成 WebP 格式的 BBCode / HTML / Markdown / IMG 四种嵌入代码。
+- **签名档后台入口**：`内容 → 签名档`（`/admin/signatures`，仅管理员），管理全局返回模式开关（正常渲染 / 固定图片 / 固定签名档 / 1×1 透明像素）、缓存时长（默认 3600 秒）、每用户最大数量、缓存清理与模板管理。
+- **外部渲染器入口**：`应用 → 外部渲染器`（`/admin/external-renderers`，仅管理员），封装通用 `ExternalRendererService` 供签名档及其他模块复用。支持两种交付模式：
+  - `PROXY`（代理返回）：渲染器返回 WebP 图片字节，主站写入本地 `data/usersignatures` 磁盘缓存并由 `signature-cache-cleanup` 定时清理。
+  - `DIRECT_REDIRECT`（302 直连）：渲染器将 WebP 写入本地磁盘并用 SQLite（WAL 模式）或 Redis 维护元数据与 TTL，主站通过 Redis 缓存重定向地址并 302 跳转至渲染器公开 URL。
+- **高并发与异步优化**：多节点按拉普拉斯平滑成功率加权平滑轮询（SWRR）与熔断故障转移；同键并发回源采用单飞合并防缓存击穿；变更与临期缓存通过 Redis 去重锁 + MQ（`signature_render_refresh`，无 RocketMQ 时自动回退本地虚拟线程异步）执行后台预热与 SWR 刷新。
+- **独立渲染服务**：从 `Sparkle3-SignatureRender` 仓库构建（含 GitHub Actions 自动发布 Docker 镜像到 GHCR 及上传非 PR 构建产物），配置 `RENDER_SECRET`、`METADATA_STORE`（`sqlite`/`redis`）、`MAX_CONCURRENCY` 等环境变量后接入后台。
