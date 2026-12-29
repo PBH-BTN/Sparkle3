@@ -10,6 +10,7 @@ const groups: Array<[string, string[], string]> = [
   ['sparkle.mail.', ['pop3.connection-timeout-seconds', 'pop3.enabled', 'pop3.host', 'pop3.max-messages-per-poll', 'pop3.password', 'pop3.poll-interval-seconds', 'pop3.port', 'pop3.reply-address', 'pop3.security', 'pop3.username', 'smtp.auth', 'smtp.connection-timeout-seconds', 'smtp.enabled', 'smtp.from-address', 'smtp.from-name', 'smtp.host', 'smtp.password', 'smtp.port', 'smtp.read-timeout-seconds', 'smtp.security', 'smtp.username', 'smtp.write-timeout-seconds'], '/admin/mail'],
   ['sparkle.ai.moderation.', ['api-key', 'base-url', 'enabled', 'max-attempts', 'model', 'moderate-avatars', 'rubric', 'timeout-seconds'], '/admin/ai-moderation'],
   ['sparkle.ip-query.comments.', ['enabled', 'hourly-limit', 'max-length', 'visible'], '/admin/comment-policy'],
+  ['sparkle.ip-query.abuseipdb.', ['api-key', 'query-enabled', 'max-age-in-days', 'cache-ttl-seconds', 'timeout-ms', 'report-enabled', 'report-dry-run', 'report-cooldown-hours', 'report-exclude-allowlist', 'auto-single-enabled', 'auto-single-daily-cap', 'auto-bulk-enabled', 'auto-bulk-cron', 'quota-reserve-threshold', 'default-categories', 'default-comment-template'], '/admin/abuseipdb'],
   ['sparkle.github-community.', ['api-base-url', 'personal-access-token'], '/admin/community-integration'],
   ['sparkle.github-sync.', ['schedule', 'personal-access-token'], '/admin/github-sync'],
   ['sparkle.exports.', ['max-rows', 'max-file-mib', 'retention-hours', 'download-mbps', 'daily-slots', 'pool-mib', 'prompt-zh', 'prompt-en'], '/admin/exports'],

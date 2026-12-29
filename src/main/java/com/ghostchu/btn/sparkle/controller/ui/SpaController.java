@@ -99,6 +99,7 @@ public class SpaController {
             "/admin/community-groups",
             "/admin/afdian",
             "/admin/github-sync",
+            "/admin/abuseipdb",
             "/admin/social-login",
             "/admin/btn",
             "/admin/navigation",

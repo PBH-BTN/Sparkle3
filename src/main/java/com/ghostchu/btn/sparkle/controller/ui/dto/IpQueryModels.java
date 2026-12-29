@@ -65,8 +65,83 @@ public final class IpQueryModels {
             @Schema(description = "Comment visibility, publishing and moderation settings.")
             CommentAccess commentAccess,
             @Schema(description = "Date and time the response was assembled.")
-            OffsetDateTime generatedAt
+            OffsetDateTime generatedAt,
+            @Schema(description = "AbuseIPDB check result for browser lookups when configured. Null when disabled or omitted for client protocol queries.",
+                    nullable = true, types = {"object", "null"}, schemaResolution = Schema.SchemaResolution.INLINE)
+            AbuseIpDbView abuseIpDb
     ) {
+        public LookupResponse(
+                String input,
+                String normalizedAddress,
+                String canonicalCidr,
+                String networkAddress,
+                String rangeStart,
+                String rangeEnd,
+                int ipVersion,
+                int prefixLength,
+                String totalAddresses,
+                String expandedAddress,
+                String binaryAddress,
+                String decimalAddress,
+                String reverseDnsName,
+                List<String> flags,
+                boolean globallyRoutable,
+                String defaultCommentScope,
+                int defaultCommentPrefix,
+                long commentsCount,
+                List<CommentScopeOption> commentScopes,
+                GeoView geoStart,
+                GeoView geoEnd,
+                IpQueryResult activity,
+                CommentAccess commentAccess,
+                OffsetDateTime generatedAt
+        ) {
+            this(input, normalizedAddress, canonicalCidr, networkAddress, rangeStart, rangeEnd, ipVersion,
+                    prefixLength, totalAddresses, expandedAddress, binaryAddress, decimalAddress, reverseDnsName,
+                    flags, globallyRoutable, defaultCommentScope, defaultCommentPrefix, commentsCount, commentScopes,
+                    geoStart, geoEnd, activity, commentAccess, generatedAt, null);
+        }
+    }
+
+    public record AbuseIpDbView(
+            @Schema(description = "Lookup state: AVAILABLE, SKIPPED_CIDR, SKIPPED_NON_PUBLIC, RATE_LIMITED, or UNAVAILABLE.")
+            String status,
+            @Schema(description = "Normalized IP address evaluated against AbuseIPDB.", nullable = true)
+            String ipAddress,
+            @Schema(description = "AbuseIPDB confidence score from 0 to 100.", nullable = true)
+            Integer abuseConfidenceScore,
+            @Schema(description = "Total reports within maxAgeInDays.", nullable = true)
+            Integer totalReports,
+            @Schema(description = "Number of distinct reporters within maxAgeInDays.", nullable = true)
+            Integer numDistinctUsers,
+            @Schema(description = "Most recent report timestamp.", nullable = true)
+            OffsetDateTime lastReportedAt,
+            @Schema(description = "Reported network usage type.", nullable = true)
+            String usageType,
+            @Schema(description = "ISP name reported by AbuseIPDB.", nullable = true)
+            String isp,
+            @Schema(description = "Primary domain associated with the IP.", nullable = true)
+            String domain,
+            @Schema(description = "Observed hostnames associated with the IP.")
+            List<String> hostnames,
+            @Schema(description = "ISO 3166-1 alpha-2 country code from AbuseIPDB.", nullable = true)
+            String countryCode,
+            @Schema(description = "Whether AbuseIPDB marks the IP as whitelisted.", nullable = true)
+            Boolean isWhitelisted,
+            @Schema(description = "Whether AbuseIPDB identifies the IP as a Tor exit node.", nullable = true)
+            Boolean isTor,
+            @Schema(description = "Lookback window in days used for the query.")
+            int maxAgeInDays,
+            @Schema(description = "Whether this result was served from Redis cache.")
+            boolean cached,
+            @Schema(description = "Timestamp when this view was fetched or evaluated.")
+            OffsetDateTime fetchedAt
+    ) {
+        public AbuseIpDbView withCached(boolean value) {
+            return new AbuseIpDbView(status, ipAddress, abuseConfidenceScore, totalReports, numDistinctUsers,
+                    lastReportedAt, usageType, isp, domain, hostnames, countryCode, isWhitelisted, isTor,
+                    maxAgeInDays, value, fetchedAt);
+        }
     }
 
     @Schema(type = "integer", _const = "4", description = "IPv4 address.")

@@ -1634,3 +1634,217 @@ export interface BtClassifier {
   tags: string[]
   rules: BtClassifierRule[]
 }
+
+export interface AbuseIpDbRateLimit {
+  limit: number | null
+  remaining: number | null
+  resetAt: string | null
+  retryAfterSeconds: number | null
+  observedAt: string
+}
+
+export interface AbuseIpDbSettings {
+  apiKeyConfigured: boolean
+  queryEnabled: boolean
+  maxAgeInDays: number
+  cacheTtlSeconds: number
+  timeoutMs: number
+  reportEnabled: boolean
+  reportDryRun: boolean
+  reportCooldownHours: number
+  reportExcludeAllowlist: boolean
+  autoSingleEnabled: boolean
+  autoSingleDailyCap: number
+  autoBulkEnabled: boolean
+  autoBulkCron: string
+  quotaReserveThreshold: number
+  defaultCategories: number[]
+  defaultCommentTemplate: string
+  rateLimit: AbuseIpDbRateLimit | null
+}
+
+export interface AbuseIpDbUpdateSettings {
+  apiKey?: string
+  clearApiKey: boolean
+  queryEnabled: boolean
+  maxAgeInDays: number
+  cacheTtlSeconds: number
+  timeoutMs: number
+  reportEnabled: boolean
+  reportDryRun: boolean
+  reportCooldownHours: number
+  reportExcludeAllowlist: boolean
+  autoSingleEnabled: boolean
+  autoSingleDailyCap: number
+  autoBulkEnabled: boolean
+  autoBulkCron: string
+  quotaReserveThreshold: number
+  defaultCategories: number[]
+  defaultCommentTemplate: string
+}
+
+export interface AbuseIpDbCategory {
+  id: number
+  name: string
+  recommendedForBtn: boolean
+}
+
+export interface AbuseIpDbPlaceholder {
+  name: string
+  token: string
+  sampleValue: string
+}
+
+export interface AbuseIpDbRuleProviderOption {
+  id: string
+  name: string
+}
+
+export interface AbuseIpDbTagOption {
+  id: number
+  name: string
+  categoryName: string | null
+  subscribed: boolean
+}
+
+export interface AbuseIpDbTagCategoryOption {
+  id: number
+  name: string
+  tagCount: number
+}
+
+export interface AbuseIpDbMetadata {
+  categories: AbuseIpDbCategory[]
+  placeholders: AbuseIpDbPlaceholder[]
+  ruleProviders: AbuseIpDbRuleProviderOption[]
+  ruleCategories: string[]
+  ipTags: AbuseIpDbTagOption[]
+  ipTagCategories: AbuseIpDbTagCategoryOption[]
+  rateLimit: AbuseIpDbRateLimit | null
+}
+
+export interface AbuseIpDbTemplate {
+  id: number
+  name: string
+  categories: number[]
+  commentTemplate: string
+  sortOrder: number
+  createdAt: string
+  updatedAt: string
+}
+
+export interface AbuseIpDbTemplateInput {
+  name: string
+  categories: number[]
+  commentTemplate: string
+  sortOrder: number
+}
+
+export interface AbuseIpDbPolicy {
+  id: number
+  name: string
+  enabled: boolean
+  sourceType: 'RULE_PROVIDER' | 'RULE_CATEGORY' | 'IP_TAG' | 'IP_TAG_CATEGORY' | string
+  sourceKey: string
+  submitMode: 'AUTO_BULK' | 'AUTO_SINGLE' | string
+  categories: number[]
+  commentTemplate: string | null
+  minBanCount: number
+  minDistinctApps: number
+  banWindowHours: number
+  includeUserTags: boolean
+  includeSubscriptions: boolean
+  createdAt: string
+  updatedAt: string
+}
+
+export interface AbuseIpDbPolicyInput {
+  name: string
+  enabled: boolean
+  sourceType: string
+  sourceKey: string
+  submitMode: string
+  categories: number[]
+  commentTemplate: string | null
+  minBanCount: number
+  minDistinctApps: number
+  banWindowHours: number
+  includeUserTags: boolean
+  includeSubscriptions: boolean
+}
+
+export interface AbuseIpDbBatch {
+  id: number
+  mode: string
+  policyId: number | null
+  triggerSource: string
+  dryRun: boolean
+  status: string
+  totalCount: number
+  submittedCount: number
+  skippedCount: number
+  failedCount: number
+  rateLimitRemaining: number | null
+  errorSummary: string | null
+  operatorId: string | null
+  createdAt: string
+  finishedAt: string | null
+}
+
+export interface AbuseIpDbRecord {
+  id: number
+  batchId: number
+  policyId: number | null
+  ip: string
+  sourceType: string
+  sourceName: string | null
+  categories: number[]
+  comment: string | null
+  status: string
+  errorSummary: string | null
+  operatorId: string | null
+  createdAt: string
+  reportedAt: string | null
+}
+
+export interface AbuseIpDbManualSingleRequest {
+  ip: string
+  categories: number[]
+  comment?: string | null
+  templateId?: number | null
+  ignoreCooldown: boolean
+}
+
+export interface AbuseIpDbManualBulkRequest {
+  inputMode: 'MANUAL' | 'RULE_PROVIDER' | 'RULE_CATEGORY' | 'IP_TAG' | 'IP_TAG_CATEGORY' | string
+  rawIps?: string | null
+  sourceKey?: string | null
+  includeUserTags: boolean
+  includeSubscriptions: boolean
+  categories: number[]
+  commentTemplate?: string | null
+  ignoreCooldown: boolean
+  banWindowHours: number
+}
+
+export interface AbuseIpDbPreviewItem {
+  input: string
+  ip: string | null
+  sourceType: string
+  sourceName: string | null
+  status: string
+  comment: string | null
+  reason: string | null
+}
+
+export interface AbuseIpDbBulkPreviewResponse {
+  totalCount: number
+  readyCount: number
+  skippedAllowlist: number
+  skippedCooldown: number
+  skippedCidr: number
+  skippedNonPublic: number
+  invalidCount: number
+  items: AbuseIpDbPreviewItem[]
+  truncated: boolean
+}

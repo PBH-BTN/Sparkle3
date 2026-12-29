@@ -20,6 +20,7 @@ import {
   IconUser,
 } from '@arco-design/web-vue/es/icon'
 import EmptyState from '@/components/EmptyState.vue'
+import AbuseIpDbCard from '@/components/AbuseIpDbCard.vue'
 import IpQueryLabels from '@/components/IpQueryLabels.vue'
 import IpTagDialog from '@/components/admin/IpTagDialog.vue'
 import PageHeader from '@/components/PageHeader.vue'
@@ -642,6 +643,14 @@ onMounted(() => {
             </a-collapse>
           </a-card>
         </div>
+
+        <AbuseIpDbCard
+          v-if="lookup.abuseIpDb"
+          :data="lookup.abuseIpDb"
+          :ip="lookup.normalizedAddress"
+          :globally-routable="lookup.globallyRoutable"
+          :is-single-host="lookup.prefixLength === (lookup.ipVersion === 4 ? 32 : 128)"
+        />
 
         <a-card class="surface-card activity-card">
           <template #title>

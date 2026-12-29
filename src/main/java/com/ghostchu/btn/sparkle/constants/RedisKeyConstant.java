@@ -85,7 +85,9 @@ public enum RedisKeyConstant {
     TRAFFIC_RANKING_USERS_PREFIX("sparkle:ranking:traffic:v1:users:"),
     HOME_STATISTICS_PREFIX("sparkle:home:statistics:v7:"),
     HOME_BAN_TRENDS_PREFIX("sparkle:home:ban-trends:v1:"),
-    NAVIGATION_ITEMS("sparkle:navigation:items:v1");
+    NAVIGATION_ITEMS("sparkle:navigation:items:v1"),
+    ABUSEIPDB_CHECK_PREFIX("sparkle:ip-query:abuseipdb:v1:"),
+    ABUSEIPDB_RATE_LIMIT("sparkle:ip-query:abuseipdb:rate-limit:v1");
 
     private final String key;
 
