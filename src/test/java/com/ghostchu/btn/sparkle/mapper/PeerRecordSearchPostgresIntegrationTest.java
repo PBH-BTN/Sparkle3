@@ -126,11 +126,16 @@ class PeerRecordSearchPostgresIntegrationTest {
                         from_peer_traffic bigint NOT NULL, to_peer_traffic bigint NOT NULL,
                         from_peer_traffic_offset bigint NOT NULL, to_peer_traffic_offset bigint NOT NULL,
                         flags varchar(255), first_time_seen timestamptz NOT NULL, last_time_seen timestamptz NOT NULL,
-                        user_progress double precision NOT NULL, peer_geoip jsonb
+                        user_progress double precision NOT NULL, peer_geoip jsonb, extensions jsonb
                     );
                     CREATE INDEX swarm_tracker_peer_id_prefix_last_seen_tmp_idx
                         ON swarm_tracker (peer_id varchar_pattern_ops, last_time_seen DESC, id DESC);
-                    INSERT INTO swarm_tracker VALUES
+                    INSERT INTO swarm_tracker (
+                        id, userapps_id, user_downloader, torrent_id, peer_ip, peer_port, peer_id,
+                        peer_client_name, peer_progress, from_peer_traffic, to_peer_traffic,
+                        from_peer_traffic_offset, to_peer_traffic_offset, flags, first_time_seen,
+                        last_time_seen, user_progress, peer_geoip
+                    ) VALUES
                         (1, 10, 'qB', 7, '192.0.2.1', 6881, '-XL0020-aaaaaaaaaaaa', 'Xunlei', 0.5, 100, 200, 0, 0, 'D', '2026-02-01 00:00Z', '2026-02-03 00:00Z', 1.0, '{"country":{"iso":"CN"}}'),
                         (2, 10, 'qB', 7, '192.0.2.2', 6882, '-XL0020-bbbbbbbbbbbb', 'Xunlei', 0.5, 300, 400, 0, 0, 'D', '2026-02-01 00:00Z', '2026-02-05 00:00Z', 1.0, '{"country":{"iso":"US"}}'),
                         (3, 10, 'qB', 7, '192.0.2.3', 6883, '-XL0020.cccccccccccc', 'Other',  0.5, 100, 200, 0, 0, 'D', '2026-02-01 00:00Z', '2026-02-06 00:00Z', 1.0, NULL),
