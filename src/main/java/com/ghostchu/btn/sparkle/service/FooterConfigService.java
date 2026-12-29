@@ -6,6 +6,9 @@ import com.ghostchu.btn.sparkle.controller.ui.dto.FooterModels.FooterColumnView;
 import com.ghostchu.btn.sparkle.controller.ui.dto.FooterModels.FooterConfigView;
 import com.ghostchu.btn.sparkle.controller.ui.dto.FooterModels.FooterLinkView;
 import com.ghostchu.btn.sparkle.controller.ui.dto.FooterModels.FooterMetricSetting;
+import com.ghostchu.btn.sparkle.controller.ui.dto.FooterModels.FooterRightSidebarBlock;
+import com.ghostchu.btn.sparkle.controller.ui.dto.FooterModels.FooterRightSidebarBlockType;
+import com.ghostchu.btn.sparkle.controller.ui.dto.FooterModels.FooterRightSidebarIconItem;
 import com.ghostchu.btn.sparkle.controller.ui.dto.FooterModels.FooterSupportButton;
 import com.ghostchu.btn.sparkle.exception.BusinessException;
 import org.jetbrains.annotations.NotNull;
@@ -20,6 +23,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 @Service
 public class FooterConfigService {
@@ -27,6 +31,40 @@ public class FooterConfigService {
     private static final Duration CACHE_TTL = Duration.ofSeconds(5);
     private static final int MAX_COLUMNS = 12;
     private static final int MAX_LINKS_PER_COLUMN = 30;
+    private static final int MAX_RIGHT_SIDEBAR_BLOCKS = 20;
+    private static final int MAX_ICONS_PER_ROW = 16;
+    private static final String AFDIAN_ICON_URL = "/img/afdian-support.svg";
+    private static final Set<String> ALLOWED_BADGE_PRESETS = Set.of(
+            "afdian",
+            "buymeacoffee",
+            "patreon",
+            "kofi-blue",
+            "kofi-red",
+            "kofi-dark",
+            "paypal-pill",
+            "paypal-donate",
+            "paypal-donate-cc",
+            "custom"
+    );
+    private static final Set<String> ALLOWED_ICON_KEYS = Set.of(
+            "github",
+            "discord",
+            "telegram",
+            "x",
+            "bilibili",
+            "qq",
+            "youtube",
+            "reddit",
+            "mastodon",
+            "bluesky",
+            "email",
+            "rss",
+            "globe",
+            "docs",
+            "heart",
+            "chat",
+            "custom"
+    );
     private static final String DEFAULT_DISCLAIMER_ZH = """
             Sparkle BTN 是由 PBH-BTN 运营和维护的 BitTorrent 威胁情报网络。
             使用 BTN 服务的用户自愿运行 BTN 客户端软件，并为此网络贡献数据。
@@ -94,7 +132,8 @@ public class FooterConfigService {
                 FooterAudience.AUTHENTICATED,
                 FooterAudience.AUTHENTICATED,
                 List.copyOf(metricSettings),
-                defaultSupportButtons()
+                defaultSupportButtons(),
+                defaultRightSidebarBlocks()
         );
     }
 
@@ -158,6 +197,17 @@ public class FooterConfigService {
         String disclaimerEn = bounded(config.disclaimerEn(), 20_000, "English disclaimer");
         String icp = bounded(config.icp(), 128, "ICP filing number");
         List<FooterColumnView> columns = normalizeColumns(config.columns());
+        List<FooterSupportButton> supportButtons;
+        List<FooterRightSidebarBlock> rightSidebarBlocks;
+        if (config.rightSidebarBlocks() != null) {
+            rightSidebarBlocks = normalizeRightSidebarBlocks(config.rightSidebarBlocks());
+            supportButtons = config.supportButtons() == null
+                    ? List.of()
+                    : normalizeSupportButtons(config.supportButtons());
+        } else {
+            supportButtons = normalizeSupportButtons(config.supportButtons());
+            rightSidebarBlocks = synthesizeRightSidebarBlocks(supportButtons);
+        }
         return new FooterConfigView(
                 disclaimerZh,
                 disclaimerEn,
@@ -169,8 +219,155 @@ public class FooterConfigService {
                 audience(config.timeAudience(), FooterAudience.AUTHENTICATED),
                 audience(config.loginAudience(), FooterAudience.AUTHENTICATED),
                 normalizeMetricSettings(config.performanceMetrics()),
-                normalizeSupportButtons(config.supportButtons())
+                supportButtons,
+                rightSidebarBlocks
         );
+    }
+
+    private List<FooterRightSidebarBlock> defaultRightSidebarBlocks() {
+        return List.of(new FooterRightSidebarBlock(
+                FooterRightSidebarBlockType.BADGE,
+                "afdian",
+                "",
+                "在爱发电支持我们",
+                "Support us on Afdian",
+                "https://ifdian.net/a/Ghost_chu",
+                List.of()
+        ));
+    }
+
+    private List<FooterRightSidebarBlock> synthesizeRightSidebarBlocks(List<FooterSupportButton> supportButtons) {
+        if (supportButtons == null || supportButtons.isEmpty()) {
+            return List.of();
+        }
+        List<FooterRightSidebarBlock> blocks = new ArrayList<>(supportButtons.size());
+        for (FooterSupportButton button : supportButtons) {
+            if (AFDIAN_ICON_URL.equals(button.iconUrl())) {
+                blocks.add(new FooterRightSidebarBlock(
+                        FooterRightSidebarBlockType.BADGE,
+                        "afdian",
+                        "",
+                        button.labelZh(),
+                        button.labelEn(),
+                        button.href(),
+                        List.of()
+                ));
+            } else {
+                blocks.add(new FooterRightSidebarBlock(
+                        FooterRightSidebarBlockType.BADGE,
+                        "custom",
+                        button.iconUrl(),
+                        button.labelZh(),
+                        button.labelEn(),
+                        button.href(),
+                        List.of()
+                ));
+            }
+        }
+        return List.copyOf(blocks);
+    }
+
+    private List<FooterRightSidebarBlock> normalizeRightSidebarBlocks(List<FooterRightSidebarBlock> blocks)
+            throws BusinessException {
+        if (blocks.size() > MAX_RIGHT_SIDEBAR_BLOCKS) {
+            throw new BusinessException(HttpStatus.BAD_REQUEST,
+                    "最多添加 " + MAX_RIGHT_SIDEBAR_BLOCKS + " 个右侧边栏区块");
+        }
+        List<FooterRightSidebarBlock> normalized = new ArrayList<>(blocks.size());
+        for (FooterRightSidebarBlock block : blocks) {
+            if (block == null || block.type() == null) {
+                throw new BusinessException(HttpStatus.BAD_REQUEST, "请指定右侧边栏区块类型");
+            }
+            switch (block.type()) {
+                case BADGE -> {
+                    String preset = bounded(block.badgePreset(), 64, "Badge preset");
+                    if (!preset.isEmpty() && !ALLOWED_BADGE_PRESETS.contains(preset)) {
+                        throw new BusinessException(HttpStatus.BAD_REQUEST, "不支持的内置 Badge 类型");
+                    }
+                    String iconUrl = bounded(block.iconUrl(), 2048, "Badge image");
+                    if (preset.isEmpty() || "custom".equals(preset)) {
+                        preset = "custom";
+                        validateButtonUrl(iconUrl);
+                    } else {
+                        iconUrl = "";
+                    }
+                    String zh = bounded(block.labelZh(), 100, "Chinese badge label");
+                    String en = bounded(block.labelEn(), 100, "English badge label");
+                    if (zh.isBlank() && en.isBlank()) {
+                        throw new BusinessException(HttpStatus.BAD_REQUEST, "请填写 Badge 图片说明");
+                    }
+                    String href = bounded(block.href(), 2048, "Badge link");
+                    validateLinkUrl(href);
+                    normalized.add(new FooterRightSidebarBlock(
+                            FooterRightSidebarBlockType.BADGE, preset, iconUrl, zh, en, href, List.of()));
+                }
+                case ICON_ROW -> {
+                    List<FooterRightSidebarIconItem> items = block.items();
+                    if (items == null || items.isEmpty()) {
+                        throw new BusinessException(HttpStatus.BAD_REQUEST, "图标行至少需要添加一个小图标");
+                    }
+                    if (items.size() > MAX_ICONS_PER_ROW) {
+                        throw new BusinessException(HttpStatus.BAD_REQUEST,
+                                "每行最多添加 " + MAX_ICONS_PER_ROW + " 个小图标");
+                    }
+                    List<FooterRightSidebarIconItem> normalizedItems = new ArrayList<>(items.size());
+                    for (FooterRightSidebarIconItem item : items) {
+                        if (item == null) {
+                            throw new BusinessException(HttpStatus.BAD_REQUEST, "请填写小图标内容");
+                        }
+                        String icon = bounded(item.icon(), 64, "Icon key");
+                        if (!icon.isEmpty() && !ALLOWED_ICON_KEYS.contains(icon)) {
+                            throw new BusinessException(HttpStatus.BAD_REQUEST, "不支持的内置小图标类型");
+                        }
+                        String iconUrl = bounded(item.iconUrl(), 2048, "Custom icon URL");
+                        if (icon.isEmpty() || "custom".equals(icon)) {
+                            icon = "custom";
+                            validateButtonUrl(iconUrl);
+                        } else {
+                            iconUrl = "";
+                        }
+                        String zh = bounded(item.labelZh(), 100, "Chinese icon label");
+                        String en = bounded(item.labelEn(), 100, "English icon label");
+                        if (zh.isBlank() && en.isBlank()) {
+                            throw new BusinessException(HttpStatus.BAD_REQUEST, "请填写小图标说明");
+                        }
+                        String href = bounded(item.href(), 2048, "Icon link");
+                        validateLinkUrl(href);
+                        normalizedItems.add(new FooterRightSidebarIconItem(icon, iconUrl, zh, en, href));
+                    }
+                    normalized.add(new FooterRightSidebarBlock(
+                            FooterRightSidebarBlockType.ICON_ROW, "", "", "", "", "", List.copyOf(normalizedItems)));
+                }
+                case TEXT -> {
+                    String zh = bounded(block.labelZh(), 500, "Chinese sidebar text");
+                    String en = bounded(block.labelEn(), 500, "English sidebar text");
+                    if (zh.isBlank() && en.isBlank()) {
+                        throw new BusinessException(HttpStatus.BAD_REQUEST, "请填写文字内容");
+                    }
+                    String href = bounded(block.href(), 2048, "Text link");
+                    if (!href.isBlank()) {
+                        validateLinkUrl(href);
+                    }
+                    normalized.add(new FooterRightSidebarBlock(
+                            FooterRightSidebarBlockType.TEXT, "", "", zh, en, href, List.of()));
+                }
+            }
+        }
+        return List.copyOf(normalized);
+    }
+
+    private void validateLinkUrl(String value) throws BusinessException {
+        if (value == null || value.isBlank()) {
+            throw new BusinessException(HttpStatus.BAD_REQUEST, "请使用有效的站内路径、HTTP(S) 或 mailto: 地址");
+        }
+        if (value.startsWith("mailto:")) {
+            String addr = value.substring("mailto:".length());
+            if (addr.isBlank() || addr.chars().anyMatch(ch -> ch <= 0x20 || ch == 0x7f) || !addr.contains("@")) {
+                throw new BusinessException(HttpStatus.BAD_REQUEST, "请使用有效的邮箱链接地址");
+            }
+            return;
+        }
+        validateButtonUrl(value);
     }
 
     private List<FooterSupportButton> defaultSupportButtons() {

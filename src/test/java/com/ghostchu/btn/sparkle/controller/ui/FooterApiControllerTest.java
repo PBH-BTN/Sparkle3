@@ -4,6 +4,9 @@ import com.ghostchu.btn.sparkle.controller.ui.dto.FooterModels.FooterAudience;
 import com.ghostchu.btn.sparkle.controller.ui.dto.FooterModels.FooterConfigView;
 import com.ghostchu.btn.sparkle.controller.ui.dto.FooterModels.FooterMetricSetting;
 import com.ghostchu.btn.sparkle.controller.ui.dto.FooterModels.FooterPerformanceView;
+import com.ghostchu.btn.sparkle.controller.ui.dto.FooterModels.FooterRightSidebarBlock;
+import com.ghostchu.btn.sparkle.controller.ui.dto.FooterModels.FooterRightSidebarBlockType;
+import com.ghostchu.btn.sparkle.controller.ui.dto.FooterModels.FooterRightSidebarIconItem;
 import com.ghostchu.btn.sparkle.controller.ui.dto.FooterModels.FooterSupportButton;
 import com.ghostchu.btn.sparkle.entity.User;
 import com.ghostchu.btn.sparkle.security.SparkleUserDetails;
@@ -30,12 +33,33 @@ class FooterApiControllerTest {
                 new FooterSupportButton("爱发电", "Afdian", "https://ifdian.net/a/Ghost_chu", "/images/b.svg"));
         when(configService.get()).thenReturn(new FooterConfigView("", "", FooterAudience.ADMIN,
                 "", FooterAudience.ADMIN, List.of(), FooterAudience.ADMIN, FooterAudience.ADMIN,
-                FooterAudience.ADMIN, List.of(), buttons));
+                FooterAudience.ADMIN, List.of(), buttons, List.of()));
         var controller = new FooterApiController(configService, mock(FooterMetricsService.class),
                 mock(FooterVisitorService.class), mock(IUserService.class));
         var response = controller.footer(null, mock(HttpServletRequest.class));
         assertNotNull(response.getBody());
         assertEquals(buttons, response.getBody().supportButtons());
+    }
+
+    @Test
+    void anonymousVisitorsReceiveRightSidebarBlocksInConfiguredOrder() {
+        FooterConfigService configService = mock(FooterConfigService.class);
+        var blocks = List.of(
+                new FooterRightSidebarBlock(FooterRightSidebarBlockType.BADGE, "afdian", "",
+                        "爱发电", "Afdian", "https://ifdian.net/a/Ghost_chu", List.of()),
+                new FooterRightSidebarBlock(FooterRightSidebarBlockType.ICON_ROW, "", "", "", "", "",
+                        List.of(new FooterRightSidebarIconItem("github", "", "GitHub", "GitHub", "https://github.com/PBH-BTN"))),
+                new FooterRightSidebarBlock(FooterRightSidebarBlockType.TEXT, "", "",
+                        "开源项目", "Open source", "https://example.com", List.of())
+        );
+        when(configService.get()).thenReturn(new FooterConfigView("", "", FooterAudience.ADMIN,
+                "", FooterAudience.ADMIN, List.of(), FooterAudience.ADMIN, FooterAudience.ADMIN,
+                FooterAudience.ADMIN, List.of(), List.of(), blocks));
+        var controller = new FooterApiController(configService, mock(FooterMetricsService.class),
+                mock(FooterVisitorService.class), mock(IUserService.class));
+        var response = controller.footer(null, mock(HttpServletRequest.class));
+        assertNotNull(response.getBody());
+        assertEquals(blocks, response.getBody().rightSidebarBlocks());
     }
 
     @Test
@@ -58,6 +82,7 @@ class FooterApiControllerTest {
                 FooterAudience.ADMIN,
                 FooterAudience.ADMIN,
                 List.of(new FooterMetricSetting("loadAverage", true, FooterAudience.ADMIN)),
+                List.of(),
                 List.of()
         ));
         when(metricsService.snapshot()).thenReturn(new FooterPerformanceView(

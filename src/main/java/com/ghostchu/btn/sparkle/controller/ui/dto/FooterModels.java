@@ -27,6 +27,47 @@ public final class FooterModels {
     ) {
     }
 
+    public enum FooterRightSidebarBlockType {
+        @Schema(description = "A clickable badge image displayed on its own row.")
+        BADGE,
+        @Schema(description = "A horizontal row of compact clickable icon buttons.")
+        ICON_ROW,
+        @Schema(description = "A line of text, optionally linked to an internal path or external URL.")
+        TEXT
+    }
+
+    public record FooterRightSidebarIconItem(
+            @Schema(description = "Built-in icon key or 'custom' when providing an external/internal icon URL.")
+            String icon,
+            @Schema(description = "Image URL used when icon is blank or 'custom'.")
+            String iconUrl,
+            @Schema(description = "Accessible label or tooltip shown in the Chinese locale.")
+            String labelZh,
+            @Schema(description = "Accessible label or tooltip shown in the English locale.")
+            String labelEn,
+            @Schema(description = "Destination URL opened when the visitor activates the icon button.")
+            String href
+    ) {
+    }
+
+    public record FooterRightSidebarBlock(
+            @Schema(description = "Type of right sidebar block.")
+            FooterRightSidebarBlockType type,
+            @Schema(description = "Built-in badge preset key or 'custom' (used by BADGE blocks).")
+            String badgePreset,
+            @Schema(description = "Badge image URL when badgePreset is blank or 'custom' (used by BADGE blocks).")
+            String iconUrl,
+            @Schema(description = "Text or accessible image description shown in the Chinese locale.")
+            String labelZh,
+            @Schema(description = "Text or accessible image description shown in the English locale.")
+            String labelEn,
+            @Schema(description = "Destination URL. Required for BADGE, optional for TEXT, ignored for ICON_ROW.")
+            String href,
+            @Schema(description = "Compact icon buttons in display order (used by ICON_ROW blocks, 1 to 16 items).")
+            List<FooterRightSidebarIconItem> items
+    ) {
+    }
+
     public record FooterSupportButton(
             @Schema(description = "Link or image label shown in the Chinese locale.")
             String labelZh,
@@ -81,7 +122,9 @@ public final class FooterModels {
             @Schema(description = "Visibility settings for individual performance metrics.")
             List<FooterMetricSetting> performanceMetrics,
             @Schema(description = "Up to 12 support buttons in display order. Each requires at least one localized image description and valid link and image URLs.")
-            List<FooterSupportButton> supportButtons
+            List<FooterSupportButton> supportButtons,
+            @Schema(description = "Up to 20 composable right sidebar blocks in vertical display order (BADGE, ICON_ROW, TEXT).")
+            List<FooterRightSidebarBlock> rightSidebarBlocks
     ) {
     }
 
@@ -184,7 +227,9 @@ public final class FooterModels {
             @Schema(description = "Details inferred from the current request when permitted by footer visibility settings.")
             VisitorView visitor,
             @Schema(description = "Support buttons to render in display order.")
-            List<FooterSupportButton> supportButtons
+            List<FooterSupportButton> supportButtons,
+            @Schema(description = "Composable right sidebar blocks to render in vertical display order.")
+            List<FooterRightSidebarBlock> rightSidebarBlocks
     ) {
     }
 }

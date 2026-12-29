@@ -45,7 +45,7 @@ public class FooterApiController {
 
     @GetMapping
     @Operation(summary = "Read footer links and service information",
-        description = "Returns the footer links, service metrics, time and visitor data visible to the caller. Support buttons are visible to all visitors. The response varies by authentication.")
+        description = "Returns the footer links, service metrics, time and visitor data visible to the caller. Support buttons and right sidebar blocks are visible to all visitors. The response varies by authentication.")
     @ApiResponse(responseCode = "200", description = "OK",
         headers = {
             @Header(name = "Cache-Control", description = "Prevents caching account-specific footer data.", schema = @Schema(type = "string", example = "no-store")),
@@ -95,7 +95,8 @@ public class FooterApiController {
                         : null,
                 performance,
                 loginVisible ? visitorService.visitor(request) : null,
-                config.supportButtons() == null ? List.of() : config.supportButtons()
+                config.supportButtons() == null ? List.of() : config.supportButtons(),
+                config.rightSidebarBlocks() == null ? List.of() : config.rightSidebarBlocks()
         );
         return ResponseEntity.ok()
                 .cacheControl(CacheControl.noStore())
