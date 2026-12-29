@@ -1206,6 +1206,8 @@ export interface SignatureVariableDefinition {
   type: SignatureVariableType
   privacyRequirement: SignaturePrivacyRequirement
   visitorDependent: boolean
+  allowCdnCache: boolean
+  allowBrowserCache: boolean
   sampleValue: string
 }
 
