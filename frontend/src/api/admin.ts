@@ -1073,37 +1073,4 @@ export const adminExternalRendererApi = {
       { method: 'POST' },
     ),
 }
-
-export const adminSignatureApi = {
-  settings: () => request<import('./adminTypes').AdminSignatureSettings>('/api/admin/signatures/settings'),
-  updateSettings: (data: import('./adminTypes').AdminSignatureSettings) =>
-    request<import('./adminTypes').AdminSignatureSettings>('/api/admin/signatures/settings', {
-      method: 'PUT',
-      body: JSON.stringify(data),
-    }),
-  clearCache: () =>
-    request<{ deletedKeys: number }>('/api/admin/signatures/cache/clear', { method: 'POST' }),
-  templates: () => request<import('./adminTypes').AdminSignatureTemplateView[]>('/api/admin/signatures/templates'),
-  createTemplate: (data: import('./adminTypes').AdminSignatureTemplateRequest) =>
-    request<import('./adminTypes').AdminSignatureTemplateView>('/api/admin/signatures/templates', {
-      method: 'POST',
-      body: JSON.stringify(data),
-    }),
-  updateTemplate: (id: string, data: import('./adminTypes').AdminSignatureTemplateRequest) =>
-    request<import('./adminTypes').AdminSignatureTemplateView>(
-      `/api/admin/signatures/templates/${encodeURIComponent(id)}`,
-      { method: 'PUT', body: JSON.stringify(data) },
-    ),
-  deleteTemplate: (id: string) =>
-    request<void>(`/api/admin/signatures/templates/${encodeURIComponent(id)}`, { method: 'DELETE' }),
-  resetTemplate: (id: string) =>
-    request<import('./adminTypes').AdminSignatureTemplateView>(
-      `/api/admin/signatures/templates/${encodeURIComponent(id)}/reset`,
-      { method: 'POST' },
-    ),
-  previewTemplate: (data: import('./adminTypes').AdminSignatureTemplateRequest) =>
-    request<{ dataUri: string }>('/api/admin/signatures/templates/preview', {
-      method: 'POST',
-      body: JSON.stringify(data),
-    }, { notifyOnError: false }),
-}
+
