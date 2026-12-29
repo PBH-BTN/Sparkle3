@@ -332,7 +332,8 @@ public class AdminAbuseIpDbController {
                                       "categories": [19],
                                       "commentTemplate": "[PeerBanHelper BTN] Malicious peer {{ip}}",
                                       "ignoreCooldown": false,
-                                      "banWindowHours": 24
+                                      "banWindowHours": 24,
+                                      "extractCidrHits": false
                                     }
                                     """)))
             @RequestBody ManualBulkRequest request
@@ -360,7 +361,8 @@ public class AdminAbuseIpDbController {
                                       "categories": [19],
                                       "commentTemplate": "[PeerBanHelper BTN] Malicious peer {{ip}}",
                                       "ignoreCooldown": false,
-                                      "banWindowHours": 24
+                                      "banWindowHours": 24,
+                                      "extractCidrHits": false
                                     }
                                     """)))
             @RequestBody ManualBulkRequest request,
