@@ -947,4 +947,4 @@ V127 将 `signature_renderer_nodes` 重命名为通用的 `external_renderer_nod
   - `PROXY`（代理返回）：渲染器返回 WebP 图片字节，主站写入本地 `data/usersignatures` 磁盘缓存并由 `signature-cache-cleanup` 定时清理。
   - `DIRECT_REDIRECT`（302 直连）：渲染器将 WebP 写入本地磁盘并用 SQLite（WAL 模式）或 Redis 维护元数据与 TTL，主站通过 Redis 缓存重定向地址并 302 跳转至渲染器公开 URL。
 - **高并发与异步优化**：多节点按拉普拉斯平滑成功率加权平滑轮询（SWRR）与熔断故障转移；同键并发回源采用单飞合并防缓存击穿；变更与临期缓存通过 Redis 去重锁 + MQ（`signature_render_refresh`，无 RocketMQ 时自动回退本地虚拟线程异步）执行后台预热与 SWR 刷新。
-- **独立渲染服务**：从 `Sparkle3-SignatureRender` 仓库构建（含 GitHub Actions 自动发布 Docker 镜像到 GHCR 及上传非 PR 构建产物），配置 `RENDER_SECRET`、`METADATA_STORE`（`sqlite`/`redis`）、`MAX_CONCURRENCY` 等环境变量后接入后台。
+- **独立渲染服务**：从 [sparkle3-html-render](https://github.com/PBH-BTN/sparkle3-html-render) 仓库构建（含 GitHub Actions 自动发布 Docker 镜像到 GHCR 及上传非 PR 构建产物），配置 `RENDER_SECRET`、`METADATA_STORE`（`sqlite`/`redis`）、`MAX_CONCURRENCY` 等环境变量后接入后台。
