@@ -1046,6 +1046,14 @@ export interface IpQueryLookupResponse {
   abuseIpDb?: AbuseIpDbView | null
 }
 
+export interface AbuseIpDbReportView {
+  reportedAt: string | null
+  categories: number[]
+  comment: string | null
+  reporterCountryCode: string | null
+  reporterCountryName: string | null
+}
+
 export interface AbuseIpDbView {
   status: 'AVAILABLE' | 'SKIPPED_CIDR' | 'SKIPPED_NON_PUBLIC' | 'RATE_LIMITED' | 'UNAVAILABLE' | string
   ipAddress: string | null
@@ -1063,6 +1071,7 @@ export interface AbuseIpDbView {
   maxAgeInDays: number
   cached: boolean
   fetchedAt: string
+  reports?: AbuseIpDbReportView[]
 }
 
 export interface IpCommentScopeOption {

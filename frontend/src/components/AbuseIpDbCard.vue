@@ -2,6 +2,7 @@
 import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { Message } from '@arco-design/web-vue'
+import type { TableColumnData } from '@arco-design/web-vue'
 import {
   IconExclamationCircle,
   IconLaunch,
@@ -25,8 +26,15 @@ const { t } = useI18n()
 const { formatDate, formatNumber } = useFormatters()
 const session = useSessionStore()
 
-const isAdmin = computed(() => Boolean(session.user?.admin))
-const canReport = computed(() => isAdmin.value && props.isSingleHost && props.globallyRoutable)
+const canModerate = computed(() => Boolean(session.user?.admin || session.user?.moderator))
+const canReport = computed(() => canModerate.value && props.isSingleHost && props.globallyRoutable)
+const reports = computed(() => props.data.reports ?? [])
+const reportColumns = computed<TableColumnData[]>(() => [
+  { title: t('abuseIpDb.reportTime'), slotName: 'reportedAt', width: 170 },
+  { title: t('abuseIpDb.reportCategories'), slotName: 'categories', width: 220 },
+  { title: t('abuseIpDb.reportCountry'), slotName: 'reporterCountry', width: 130 },
+  { title: t('abuseIpDb.reportComment'), slotName: 'comment', minWidth: 320 },
+])
 const score = computed(() => props.data.abuseConfidenceScore ?? 0)
 const scoreColor = computed(() => {
   if (score.value >= 75) return 'rgb(var(--red-6))'
@@ -48,11 +56,15 @@ const submitting = ref(false)
 const categories = ref<AbuseIpDbCategory[]>([])
 const templates = ref<AbuseIpDbTemplate[]>([])
 const selectedTemplateId = ref<number | undefined>()
-const selectedCategories = ref<number[]>([19])
+const selectedCategories = ref<number[]>([])
 const comment = ref('')
 const ignoreCooldown = ref(false)
 
 async function openReportModal() {
+  selectedTemplateId.value = undefined
+  selectedCategories.value = []
+  comment.value = ''
+  ignoreCooldown.value = false
   modalVisible.value = true
   if (categories.value.length > 0) return
   loadingMeta.value = true
@@ -63,9 +75,6 @@ async function openReportModal() {
     ])
     categories.value = meta.categories
     templates.value = tplList
-    if (tplList.length > 0 && !comment.value) {
-      applyTemplate(tplList[0].id)
-    }
   } catch (error) {
     Message.error(errorMessage(error, t('common.loadFailed')))
   } finally {
@@ -123,6 +132,12 @@ function categoryLabel(cat: AbuseIpDbCategory) {
   const key = `abuseIpDb.categories.${cat.id}`
   const localized = t(key)
   return localized === key ? `${cat.id} - ${cat.name}` : `${cat.id} - ${localized}`
+}
+
+function categoryTagLabel(id: number) {
+  const key = `abuseIpDb.categories.${id}`
+  const localized = t(key)
+  return localized === key ? `#${id}` : localized
 }
 </script>
 
@@ -212,6 +227,50 @@ function categoryLabel(cat: AbuseIpDbCategory) {
           <code>{{ data.hostnames.join(', ') }}</code>
         </a-descriptions-item>
       </a-descriptions>
+
+      <a-collapse v-if="reports.length" :bordered="false" class="abuse-reports-collapse">
+        <a-collapse-item
+          :header="t('abuseIpDb.reportRecords', { count: data.totalReports ?? reports.length })"
+          key="reports"
+        >
+          <a-table
+            :columns="reportColumns"
+            :data="reports"
+            :pagination="reports.length > 10 ? { pageSize: 10, size: 'small', showTotal: true } : false"
+            :scroll="{ x: 840 }"
+            size="small"
+            stripe
+          >
+            <template #reportedAt="{ record }">
+              {{ record.reportedAt ? formatDate(record.reportedAt) : '—' }}
+            </template>
+            <template #categories="{ record }">
+              <a-space v-if="record.categories?.length" wrap :size="[4, 4]">
+                <a-tag v-for="catId in record.categories" :key="catId" size="small">
+                  {{ categoryTagLabel(catId) }}
+                </a-tag>
+              </a-space>
+              <span v-else class="report-muted">—</span>
+            </template>
+            <template #reporterCountry="{ record }">
+              <span v-if="record.reporterCountryName || record.reporterCountryCode">
+                {{ record.reporterCountryName || record.reporterCountryCode }}
+                <small v-if="record.reporterCountryName && record.reporterCountryCode" class="report-muted">
+                  ({{ record.reporterCountryCode }})
+                </small>
+              </span>
+              <span v-else class="report-muted">—</span>
+            </template>
+            <template #comment="{ record }">
+              <span v-if="record.comment" class="report-comment">{{ record.comment }}</span>
+              <span v-else class="report-muted">{{ t('abuseIpDb.noComment') }}</span>
+            </template>
+          </a-table>
+          <div v-if="(data.totalReports ?? 0) > reports.length" class="abuse-reports-truncated">
+            {{ t('abuseIpDb.reportRecordsTruncated', { shown: reports.length, total: data.totalReports }) }}
+          </div>
+        </a-collapse-item>
+      </a-collapse>
 
       <div class="abuse-meta">
         {{ t('abuseIpDb.fetchedAt', { time: formatDate(data.fetchedAt) }) }}
@@ -368,6 +427,25 @@ function categoryLabel(cat: AbuseIpDbCategory) {
 
 .abuse-details {
   margin-top: 4px;
+}
+
+.abuse-reports-collapse {
+  margin-top: 12px;
+}
+
+.abuse-reports-truncated {
+  margin-top: 8px;
+  color: var(--color-text-3);
+  font-size: 12px;
+}
+
+.report-comment {
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.report-muted {
+  color: var(--color-text-3);
 }
 
 .abuse-meta {
