@@ -112,6 +112,11 @@ const router = createRouter({
           component: () => import('@/views/PrivacyView.vue'),
         },
         {
+          path: 'signatures',
+          name: 'signature-settings',
+          component: () => import('@/views/SignatureSettingsView.vue'),
+        },
+        {
           path: 'api-tokens',
           name: 'api-token-settings',
           component: () => import('@/views/ApiTokenSettingsView.vue'),

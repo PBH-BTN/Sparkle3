@@ -197,6 +197,16 @@ export const adminPages: AdminPage[] = [
     'props': {}
   },
   {
+    'id': 'signatures',
+    'category': 'content',
+    'path': '/admin/signatures',
+    'name': 'admin-signatures',
+    'label': 'admin.organization.pages.signatures',
+    'view': 'AdminSignatureCardsView',
+    'moderator': false,
+    'props': {}
+  },
+  {
     'id': 'ai-moderation',
     'category': 'content',
     'path': '/admin/ai-moderation',

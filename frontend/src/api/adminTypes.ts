@@ -1634,3 +1634,85 @@ export interface BtClassifier {
   tags: string[]
   rules: BtClassifierRule[]
 }
+
+export interface AdminSignatureSettings {
+  mode: import('./types').SignatureGlobalMode
+  fixedImageUrl: string
+  fixedCardToken: string
+  cacheTtlSeconds: number
+  maxCardsPerUser: number
+}
+
+export interface AdminRendererNodeView {
+  id: string
+  name: string
+  baseUrl: string
+  secretConfigured: boolean
+  baseWeight: number
+  timeoutMs: number
+  enabled: boolean
+  successRate: number
+  effectiveWeight: number
+  totalRequests: string
+  failedRequests: string
+  ewmaLatencyMs: number
+  inCooldown: boolean
+  cooldownUntilEpochMs: number
+  updatedAt: string
+}
+
+export interface AdminRendererNodeRequest {
+  name: string
+  baseUrl: string
+  secretKey?: string
+  baseWeight: number
+  timeoutMs: number
+  enabled: boolean
+}
+
+export interface AdminRendererTestResult {
+  reachable: boolean
+  httpStatus: number
+  latencyMs: number
+  version: string | null
+  activeRenders: number
+  maxConcurrency: number
+  queueDepth: number
+  error: string | null
+}
+
+export interface AdminSignatureTemplateView {
+  id: string
+  code: string
+  name: string
+  description: string
+  width: number
+  height: number
+  scaleFactor: number
+  outputFormat: string
+  slots: import('./types').SignatureSlotSchema[]
+  htmlTemplate: string
+  cssContent: string
+  jsContent: string
+  builtIn: boolean
+  enabled: boolean
+  sortOrder: number
+  version: number
+  updatedAt: string
+}
+
+export interface AdminSignatureTemplateRequest {
+  code: string
+  name: string
+  description: string
+  width: number
+  height: number
+  scaleFactor: number
+  outputFormat: string
+  slots: import('./types').SignatureSlotSchema[]
+  htmlTemplate: string
+  cssContent: string
+  jsContent: string
+  enabled: boolean
+  sortOrder: number
+}
