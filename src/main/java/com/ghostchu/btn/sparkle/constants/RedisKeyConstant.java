@@ -92,7 +92,9 @@ public enum RedisKeyConstant {
     SIGNATURE_REDIRECT_CACHE_PREFIX("sparkle:sig:redir:v1:"),
     SIGNATURE_REFRESH_LOCK_PREFIX("sparkle:sig:refresh:lock:v1:"),
     SIGNATURE_VIEWS_DELTA("sparkle:sig:stats:views:v1"),
-    SIGNATURE_CLICKS_DELTA("sparkle:sig:stats:clicks:v1");
+    SIGNATURE_CLICKS_DELTA("sparkle:sig:stats:clicks:v1"),
+    ABUSEIPDB_CHECK_PREFIX("sparkle:ip-query:abuseipdb:v1:"),
+    ABUSEIPDB_RATE_LIMIT("sparkle:ip-query:abuseipdb:rate-limit:v1");
 
     private final String key;
 

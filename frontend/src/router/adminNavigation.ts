@@ -349,6 +349,16 @@ export const adminPages: AdminPage[] = [
     'props': {}
   },
   {
+    'id': 'abuseipdb',
+    'category': 'btn',
+    'path': '/admin/abuseipdb',
+    'name': 'admin-abuseipdb',
+    'label': 'admin.organization.pages.abuseipdb',
+    'view': 'AdminAbuseIpDbView',
+    'moderator': false,
+    'props': {}
+  },
+  {
     'id': 'reporting-risk',
     'category': 'btn',
     'path': '/admin/btn/reporting-risk',

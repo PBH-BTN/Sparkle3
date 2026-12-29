@@ -32,10 +32,10 @@ public class AdminFooterController {
 
     @Operation(
             summary = "Read footer configuration",
-            description = "Returns localized footer text, link columns, visibility settings, metric controls and support "
-                    + "buttons."
+            description = "Returns localized footer text, link columns, visibility settings, metric controls, legacy "
+                    + "support buttons and composable right sidebar blocks."
     )
-    @ApiResponse(responseCode = "200", description = "Localized footer content, link columns, controls and support buttons.",
+    @ApiResponse(responseCode = "200", description = "Localized footer content, link columns, controls, support buttons and right sidebar blocks.",
             useReturnTypeSchema = true)
     @GetMapping
     public FooterConfigView get() {
@@ -44,13 +44,13 @@ public class AdminFooterController {
 
     @Operation(
             summary = "Update footer configuration",
-            description = "Saves footer content and visibility settings. Supply an empty supportButtons list to hide the "
-                    + "default support button."
+            description = "Saves footer content and visibility settings. Supply an empty rightSidebarBlocks list to hide "
+                    + "all right sidebar blocks."
     )
     @ApiResponse(responseCode = "200", description = "Normalized saved footer configuration.",
             useReturnTypeSchema = true)
     @ApiResponse(responseCode = "400",
-            description = "Footer content exceeds its bounds or contains an invalid link, label, or support button.",
+            description = "Footer content exceeds its bounds or contains an invalid link, label, support button, or right sidebar block.",
             content = @Content(mediaType = "application/json",
                     schema = @Schema(ref = "#/components/schemas/ApiError")))
     @AuditWrite(module = CONTENT, operation = UPDATE, target = Target.SETTINGS)
@@ -95,6 +95,43 @@ public class AdminFooterController {
                           "labelEn": "Support this project",
                           "href": "https://support.example.invalid/sparkle",
                           "iconUrl": "/images/support.svg"
+                        }
+                      ],
+                      "rightSidebarBlocks": [
+                        {
+                          "type": "BADGE",
+                          "badgePreset": "afdian",
+                          "iconUrl": "",
+                          "labelZh": "在爱发电支持我们",
+                          "labelEn": "Support us on Afdian",
+                          "href": "https://ifdian.net/a/Ghost_chu",
+                          "items": []
+                        },
+                        {
+                          "type": "ICON_ROW",
+                          "badgePreset": "",
+                          "iconUrl": "",
+                          "labelZh": "",
+                          "labelEn": "",
+                          "href": "",
+                          "items": [
+                            {
+                              "icon": "github",
+                              "iconUrl": "",
+                              "labelZh": "GitHub",
+                              "labelEn": "GitHub",
+                              "href": "https://github.com/PBH-BTN"
+                            }
+                          ]
+                        },
+                        {
+                          "type": "TEXT",
+                          "badgePreset": "",
+                          "iconUrl": "",
+                          "labelZh": "欢迎加入社区",
+                          "labelEn": "Join our community",
+                          "href": "",
+                          "items": []
                         }
                       ]
                     }

@@ -2,7 +2,9 @@
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { IconFire } from '@arco-design/web-vue/es/icon'
-import { footerApi, type FooterResponse } from '@/api/footer'
+import { footerApi, type FooterResponse, type FooterRightSidebarBlock } from '@/api/footer'
+import { isExternalBadgeImage, resolveBadgeImageUrl } from '@/constants/footerBadges'
+import { getFooterIconPreset } from '@/constants/footerIcons'
 import { useFormatters } from '@/utils/format'
 
 const props = withDefaults(
@@ -241,12 +243,36 @@ const visitorText = computed(() => {
   return parts.join(' · ')
 })
 
+const rightSidebarBlocks = computed<FooterRightSidebarBlock[]>(() => {
+  if (data.value?.rightSidebarBlocks?.length) {
+    return data.value.rightSidebarBlocks
+  }
+  const legacy = data.value?.supportButtons ?? []
+  return legacy.map((button) => ({
+    type: 'BADGE' as const,
+    badgePreset: button.iconUrl === '/img/afdian-support.svg' ? 'afdian' : 'custom',
+    iconUrl: button.iconUrl === '/img/afdian-support.svg' ? '' : button.iconUrl,
+    labelZh: button.labelZh,
+    labelEn: button.labelEn,
+    href: button.href,
+    items: [],
+  }))
+})
+
+function localizedText(zh?: string | null, en?: string | null) {
+  return locale.value.startsWith('zh') ? zh || en || '' : en || zh || ''
+}
+
+function isExternalHref(href?: string | null) {
+  return Boolean(href && /^https?:\/\//i.test(href.trim()))
+}
+
 const hasContent = computed(
   () =>
     Boolean(disclaimer.value) ||
     Boolean(data.value?.icp) ||
     columns.value.length > 0 ||
-    (data.value?.supportButtons?.length ?? 0) > 0 ||
+    rightSidebarBlocks.value.length > 0 ||
     Boolean(worldClockText.value) ||
     performanceItems.value.length > 0 ||
     httpPerformanceItems.value.length > 0 ||
@@ -324,21 +350,68 @@ onBeforeUnmount(() => {
         </section>
       </div>
 
-      <div v-if="data?.supportButtons?.length" class="footer-support-buttons">
-        <a
-          v-for="(button, index) in data.supportButtons"
-          :key="index"
-          class="footer-support"
-          :href="button.href"
-          :target="button.href.startsWith('/') ? undefined : '_blank'"
-          rel="noopener noreferrer"
-        >
-          <img
-            :src="button.iconUrl"
-            :alt="locale.startsWith('zh') ? button.labelZh || button.labelEn : button.labelEn || button.labelZh"
-            referrerpolicy="no-referrer"
-          />
-        </a>
+      <div v-if="rightSidebarBlocks.length" class="footer-right-sidebar">
+        <template v-for="(block, index) in rightSidebarBlocks" :key="index">
+          <a
+            v-if="block.type === 'BADGE' && resolveBadgeImageUrl(block.badgePreset, block.iconUrl)"
+            class="footer-support"
+            :href="block.href"
+            :target="isExternalHref(block.href) ? '_blank' : undefined"
+            :rel="isExternalHref(block.href) ? 'noopener noreferrer' : undefined"
+          >
+            <img
+              :src="resolveBadgeImageUrl(block.badgePreset, block.iconUrl)"
+              :alt="localizedText(block.labelZh, block.labelEn)"
+              :referrerpolicy="isExternalBadgeImage(block.badgePreset, block.iconUrl) ? 'no-referrer' : undefined"
+            />
+          </a>
+
+          <div
+            v-else-if="block.type === 'ICON_ROW' && block.items?.length"
+            class="footer-right-icon-row"
+          >
+            <a
+              v-for="(item, itemIndex) in block.items"
+              :key="itemIndex"
+              class="footer-right-icon-button"
+              :href="item.href"
+              :title="localizedText(item.labelZh, item.labelEn)"
+              :aria-label="localizedText(item.labelZh, item.labelEn)"
+              :target="isExternalHref(item.href) ? '_blank' : undefined"
+              :rel="isExternalHref(item.href) ? 'noopener noreferrer' : undefined"
+            >
+              <svg
+                v-if="getFooterIconPreset(item.icon)"
+                :viewBox="getFooterIconPreset(item.icon)!.viewBox"
+                width="16"
+                height="16"
+                fill="currentColor"
+                aria-hidden="true"
+              >
+                <path :d="getFooterIconPreset(item.icon)!.path" />
+              </svg>
+              <img
+                v-else-if="item.iconUrl"
+                :src="item.iconUrl"
+                alt=""
+                :referrerpolicy="/^https?:\/\//i.test(item.iconUrl) ? 'no-referrer' : undefined"
+              />
+            </a>
+          </div>
+
+          <a
+            v-else-if="block.type === 'TEXT' && block.href"
+            class="footer-right-text footer-right-text--link"
+            :href="block.href"
+            :target="isExternalHref(block.href) ? '_blank' : undefined"
+            :rel="isExternalHref(block.href) ? 'noopener noreferrer' : undefined"
+          >
+            {{ localizedText(block.labelZh, block.labelEn) }}
+          </a>
+          <p v-else-if="block.type === 'TEXT'" class="footer-right-text">
+            {{ localizedText(block.labelZh, block.labelEn) }}
+          </p>
+        </template>
       </div>
     </div>
 
@@ -418,16 +491,16 @@ onBeforeUnmount(() => {
 
 .footer-links-row {
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   gap: 32px;
 }
 
-.footer-support-buttons {
+.footer-right-sidebar {
   display: flex;
-  flex-wrap: wrap;
-  justify-content: flex-end;
-  gap: 12px;
-  max-width: 55%;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 10px;
+  max-width: 360px;
   margin-left: auto;
 }
 
@@ -439,9 +512,11 @@ onBeforeUnmount(() => {
   max-width: 100%;
 }
 
-.footer-support:focus-visible {
+.footer-support:focus-visible,
+.footer-right-icon-button:focus-visible,
+.footer-right-text--link:focus-visible {
   outline: 2px solid rgb(var(--primary-6));
-  outline-offset: 4px;
+  outline-offset: 3px;
 }
 
 .footer-support img {
@@ -449,7 +524,58 @@ onBeforeUnmount(() => {
   width: 184px;
   max-width: 100%;
   height: auto;
+  border-radius: 6px;
   object-fit: contain;
+}
+
+.footer-right-icon-row {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.app-footer a.footer-right-icon-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  color: var(--color-text-2);
+  background: var(--color-fill-2);
+  border: 1px solid var(--color-border-2);
+  border-radius: 8px;
+  transition: color 0.15s ease, border-color 0.15s ease, background-color 0.15s ease;
+}
+
+.app-footer a.footer-right-icon-button:hover {
+  color: rgb(var(--primary-6));
+  background: var(--color-fill-3);
+  border-color: rgb(var(--primary-6));
+}
+
+.footer-right-icon-button img {
+  width: 16px;
+  height: 16px;
+  object-fit: contain;
+}
+
+.footer-right-text {
+  margin: 0;
+  color: var(--color-text-3);
+  font-size: 12px;
+  line-height: 1.6;
+  text-align: right;
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+
+.app-footer a.footer-right-text--link {
+  color: var(--color-text-2);
+}
+
+.app-footer a.footer-right-text--link:hover {
+  color: rgb(var(--primary-6));
 }
 
 .footer-columns {
@@ -516,10 +642,18 @@ onBeforeUnmount(() => {
   flex-direction: column;
 }
 
-.app-footer--centered .footer-support-buttons {
-  justify-content: center;
+.app-footer--centered .footer-right-sidebar {
+  align-items: center;
   max-width: 100%;
   margin-left: 0;
+}
+
+.app-footer--centered .footer-right-icon-row {
+  justify-content: center;
+}
+
+.app-footer--centered .footer-right-text {
+  text-align: center;
 }
 
 @media (max-width: 980px) {
@@ -529,14 +663,30 @@ onBeforeUnmount(() => {
     gap: 20px;
   }
 
-  .footer-support-buttons {
-    justify-content: flex-start;
+  .footer-right-sidebar {
+    align-items: flex-start;
     max-width: 100%;
     margin-left: 0;
   }
 
-  .app-footer--centered .footer-support-buttons {
+  .footer-right-icon-row {
+    justify-content: flex-start;
+  }
+
+  .footer-right-text {
+    text-align: left;
+  }
+
+  .app-footer--centered .footer-right-sidebar {
+    align-items: center;
+  }
+
+  .app-footer--centered .footer-right-icon-row {
     justify-content: center;
+  }
+
+  .app-footer--centered .footer-right-text {
+    text-align: center;
   }
 }
 

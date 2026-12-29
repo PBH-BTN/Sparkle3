@@ -12,6 +12,26 @@ export interface FooterSupportButton extends FooterLink {
   iconUrl: string
 }
 
+export type FooterRightSidebarBlockType = 'BADGE' | 'ICON_ROW' | 'TEXT'
+
+export interface FooterRightSidebarIconItem {
+  icon: string
+  iconUrl: string
+  labelZh: string
+  labelEn: string
+  href: string
+}
+
+export interface FooterRightSidebarBlock {
+  type: FooterRightSidebarBlockType
+  badgePreset: string
+  iconUrl: string
+  labelZh: string
+  labelEn: string
+  href: string
+  items: FooterRightSidebarIconItem[]
+}
+
 export interface FooterColumn {
   titleZh: string
   titleEn: string
@@ -44,6 +64,7 @@ export type FooterMetricKey =
 
 export interface FooterConfig {
   supportButtons: FooterSupportButton[]
+  rightSidebarBlocks: FooterRightSidebarBlock[]
   disclaimerZh: string
   disclaimerEn: string
   disclaimerAudience: FooterAudience
@@ -98,6 +119,7 @@ export interface FooterVisitor {
 
 export interface FooterResponse {
   supportButtons: FooterSupportButton[]
+  rightSidebarBlocks: FooterRightSidebarBlock[]
   disclaimerZh: string | null
   disclaimerEn: string | null
   icp: string | null

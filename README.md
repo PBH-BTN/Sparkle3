@@ -938,8 +938,8 @@ V125 将 `bt_extension_samples` 从旧 JSONB 结构迁移为规范化的 Timesca
 
 ### 用户签名档与外部渲染器
 
-V126 新增 `signature_templates`、`user_signature_cards` 和 `signature_renderer_nodes` 三张表（仅新增表，无需维护窗口或历史回填）。
-V127 将 `signature_renderer_nodes` 重命名为通用的 `external_renderer_nodes`，新增 `delivery_mode`（`PROXY` / `DIRECT_REDIRECT`）与 `public_base_url` 字段，并将内置模板默认输出格式切换为 `webp`。
+V127 新增 `signature_templates`、`user_signature_cards` 和 `signature_renderer_nodes` 三张表（仅新增表，无需维护窗口或历史回填）。
+V128 将 `signature_renderer_nodes` 重命名为通用的 `external_renderer_nodes`，新增 `delivery_mode`（`PROXY` / `DIRECT_REDIRECT`）与 `public_base_url` 字段，并将内置模板默认输出格式切换为 `webp`。
 
 - **用户入口**：`设置 → 签名档`（`/user/settings/signatures`），支持创建多个签名档、独立/合并查看与点击统计、可视化拖拽槽位编辑、实时预览，以及生成 WebP 格式的 BBCode / HTML / Markdown / IMG 四种嵌入代码。
 - **签名档后台入口**：`内容 → 签名档`（`/admin/signatures`，仅管理员），管理全局返回模式开关（正常渲染 / 固定图片 / 固定签名档 / 1×1 透明像素）、缓存时长（默认 3600 秒）、每用户最大数量、缓存清理与模板管理。

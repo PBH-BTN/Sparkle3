@@ -1,23 +1,28 @@
 package com.ghostchu.btn.sparkle.service.ipquery;
 
 import com.ghostchu.btn.sparkle.entity.Userapp;
+import com.ghostchu.btn.sparkle.controller.ui.dto.IpQueryModels.AbuseIpDbView;
 import com.ghostchu.btn.sparkle.controller.ui.dto.IpQueryModels.CommentAccess;
 import com.ghostchu.btn.sparkle.controller.ui.dto.IpQueryModels.CommentScopeOption;
 import com.ghostchu.btn.sparkle.controller.ui.dto.IpQueryModels.GeoView;
 import com.ghostchu.btn.sparkle.controller.ui.dto.IpQueryModels.LookupResponse;
 import com.ghostchu.btn.sparkle.exception.BusinessException;
 import com.ghostchu.btn.sparkle.mapper.IpQueryCommentMapper;
+import com.ghostchu.btn.sparkle.service.abuseipdb.AbuseIpDbQueryService;
 import com.ghostchu.btn.sparkle.service.ai.AiModerationService;
 import com.ghostchu.btn.sparkle.service.impl.QueryIpServiceImpl;
 import com.ghostchu.btn.sparkle.util.ipdb.IPDBManager;
 import com.ghostchu.btn.sparkle.util.ipdb.IPGeoData;
 import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
 import java.net.InetAddress;
 import java.time.OffsetDateTime;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.Executors;
 
 @Service
 @RequiredArgsConstructor
@@ -27,8 +32,14 @@ public class IpQueryLookupService {
     private final IpQuerySettingsService settingsService;
     private final AiModerationService moderationService;
     private final IpQueryCommentMapper commentMapper;
+    @Autowired(required = false)
+    private AbuseIpDbQueryService abuseIpDbQueryService;
 
     public LookupResponse lookup(String value, Userapp app) throws BusinessException {
+        return lookup(value, app, false);
+    }
+
+    public LookupResponse lookup(String value, Userapp app, boolean includeAbuseIpDb) throws BusinessException {
         IpScope scope = IpScope.parse(value);
         int commentPrefix = scope.defaultCommentPrefix();
         IpScope commentScope = scope.withCommentPrefix(commentPrefix);
@@ -44,6 +55,25 @@ public class IpQueryLookupService {
             ));
         }
         long commentsCount = access.visible() ? commentMapper.countApprovedInScope(commentScope.postgresValue()) : 0L;
+
+        QueryIpServiceImpl.IpQueryResult activity;
+        AbuseIpDbView abuseIpDb = null;
+        if (includeAbuseIpDb && abuseIpDbQueryService != null) {
+            try (var executor = Executors.newVirtualThreadPerTaskExecutor()) {
+                CompletableFuture<AbuseIpDbView> abuseFuture = CompletableFuture.supplyAsync(() -> {
+                    try {
+                        return abuseIpDbQueryService.lookup(scope);
+                    } catch (Exception ignored) {
+                        return null;
+                    }
+                }, executor);
+                activity = queryIpService.queryForDisplay(scope.canonicalCidr(), app);
+                abuseIpDb = abuseFuture.join();
+            }
+        } else {
+            activity = queryIpService.queryForDisplay(scope.canonicalCidr(), app);
+        }
+
         return new LookupResponse(
                 scope.input(),
                 scope.normalizedAddress(),
@@ -66,9 +96,10 @@ public class IpQueryLookupService {
                 List.copyOf(commentScopes),
                 geoStart,
                 geoEnd,
-                queryIpService.queryForDisplay(scope.canonicalCidr(), app),
+                activity,
                 access,
-                OffsetDateTime.now()
+                OffsetDateTime.now(),
+                abuseIpDb
         );
     }
 

@@ -1043,6 +1043,26 @@ export interface IpQueryLookupResponse {
   activity: IpQueryResult
   commentAccess: IpCommentAccess
   generatedAt: string
+  abuseIpDb?: AbuseIpDbView | null
+}
+
+export interface AbuseIpDbView {
+  status: 'AVAILABLE' | 'SKIPPED_CIDR' | 'SKIPPED_NON_PUBLIC' | 'RATE_LIMITED' | 'UNAVAILABLE' | string
+  ipAddress: string | null
+  abuseConfidenceScore: number | null
+  totalReports: number | null
+  numDistinctUsers: number | null
+  lastReportedAt: string | null
+  usageType: string | null
+  isp: string | null
+  domain: string | null
+  hostnames: string[]
+  countryCode: string | null
+  isWhitelisted: boolean | null
+  isTor: boolean | null
+  maxAgeInDays: number
+  cached: boolean
+  fetchedAt: string
 }
 
 export interface IpCommentScopeOption {

@@ -36,6 +36,7 @@ function openQuickTag(networks: string[]) {
 const { t } = useI18n()
 const router = useRouter()
 const { formatDate } = useFormatters()
+const multiDialingBlocker = 'com.ghostchu.peerbanhelper.module.impl.rule.MultiDialingBlocker'
 const defaults = ['ProgressCheatBlocker', 'MultiDialingBlocker'].map(name => 'com.ghostchu.peerbanhelper.module.impl.rule.' + name)
 const moduleNames = ref([...defaults])
 const initial = () => ({
@@ -211,7 +212,9 @@ function inspect(network: string) {
   const networkMask = Number(network.split('/')[1])
   const narrower = peerIp && (mask === undefined || Number(mask) > networkMask)
   const banRanking = JSON.parse(JSON.stringify({
-    ...applied, peerIp: narrower ? peerIp : network,
+    ...applied,
+    modules: applied.modules?.filter(moduleName => moduleName !== multiDialingBlocker),
+    peerIp: narrower ? peerIp : network,
     timeRange: [Date.parse(data.start), Date.parse(data.end)],
   }))
   const key = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`

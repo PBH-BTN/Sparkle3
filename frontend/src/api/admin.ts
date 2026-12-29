@@ -938,6 +938,88 @@ export const adminApi = {
     request<ReadOnlyIpTagProviderInfo[]>('/api/admin/ip-tags/providers', {}, { notifyOnError: false }),
   pendingBadges: () =>
     request<AdminPendingBadgesResponse>('/api/admin/pending-badges', {}, { notifyOnError: false }),
+
+  abuseIpDbSettings: () =>
+    request<import('./adminTypes').AbuseIpDbSettings>('/api/admin/abuseipdb/settings'),
+  updateAbuseIpDbSettings: (body: import('./adminTypes').AbuseIpDbUpdateSettings) =>
+    request<import('./adminTypes').AbuseIpDbSettings>('/api/admin/abuseipdb/settings', {
+      method: 'PUT',
+      body: JSON.stringify(body),
+    }),
+  testAbuseIpDbConnection: () =>
+    request<{ ok: boolean; message: string; rateLimit: import('./adminTypes').AbuseIpDbRateLimit | null }>(
+      '/api/admin/abuseipdb/test-connection',
+      { method: 'POST' },
+    ),
+  abuseIpDbMetadata: () =>
+    request<import('./adminTypes').AbuseIpDbMetadata>('/api/admin/abuseipdb/metadata'),
+  previewAbuseIpDbTemplate: (body: {
+    template?: string | null
+    ip?: string | null
+    sourceType?: string | null
+    ruleName?: string | null
+    tagName?: string | null
+    banWindowHours?: number | null
+  }) =>
+    request<{ rendered: string; length: number }>('/api/admin/abuseipdb/templates/preview', {
+      method: 'POST',
+      body: JSON.stringify(body),
+    }, { notifyOnSuccess: false }),
+  abuseIpDbTemplates: () =>
+    request<import('./adminTypes').AbuseIpDbTemplate[]>('/api/admin/abuseipdb/templates'),
+  createAbuseIpDbTemplate: (body: import('./adminTypes').AbuseIpDbTemplateInput) =>
+    request<import('./adminTypes').AbuseIpDbTemplate>('/api/admin/abuseipdb/templates', {
+      method: 'POST',
+      body: JSON.stringify(body),
+    }),
+  updateAbuseIpDbTemplate: (id: number, body: import('./adminTypes').AbuseIpDbTemplateInput) =>
+    request<import('./adminTypes').AbuseIpDbTemplate>(`/api/admin/abuseipdb/templates/${id}`, {
+      method: 'PUT',
+      body: JSON.stringify(body),
+    }),
+  deleteAbuseIpDbTemplate: (id: number) =>
+    request<void>(`/api/admin/abuseipdb/templates/${id}`, { method: 'DELETE' }),
+  abuseIpDbPolicies: () =>
+    request<import('./adminTypes').AbuseIpDbPolicy[]>('/api/admin/abuseipdb/policies'),
+  createAbuseIpDbPolicy: (body: import('./adminTypes').AbuseIpDbPolicyInput) =>
+    request<import('./adminTypes').AbuseIpDbPolicy>('/api/admin/abuseipdb/policies', {
+      method: 'POST',
+      body: JSON.stringify(body),
+    }),
+  updateAbuseIpDbPolicy: (id: number, body: import('./adminTypes').AbuseIpDbPolicyInput) =>
+    request<import('./adminTypes').AbuseIpDbPolicy>(`/api/admin/abuseipdb/policies/${id}`, {
+      method: 'PUT',
+      body: JSON.stringify(body),
+    }),
+  deleteAbuseIpDbPolicy: (id: number) =>
+    request<void>(`/api/admin/abuseipdb/policies/${id}`, { method: 'DELETE' }),
+  submitAbuseIpDbSingle: (body: import('./adminTypes').AbuseIpDbManualSingleRequest) =>
+    request<{ batch: import('./adminTypes').AbuseIpDbBatch; record: import('./adminTypes').AbuseIpDbRecord }>(
+      '/api/admin/abuseipdb/reports/single',
+      { method: 'POST', body: JSON.stringify(body) },
+    ),
+  previewAbuseIpDbBulk: (body: import('./adminTypes').AbuseIpDbManualBulkRequest) =>
+    request<import('./adminTypes').AbuseIpDbBulkPreviewResponse>('/api/admin/abuseipdb/reports/bulk/preview', {
+      method: 'POST',
+      body: JSON.stringify(body),
+    }, { notifyOnSuccess: false }),
+  submitAbuseIpDbBulk: (body: import('./adminTypes').AbuseIpDbManualBulkRequest) =>
+    request<import('./adminTypes').AbuseIpDbBatch>('/api/admin/abuseipdb/reports/bulk', {
+      method: 'POST',
+      body: JSON.stringify(body),
+    }),
+  abuseIpDbBatches: (page: number, size: number) =>
+    request<AdminPage<import('./adminTypes').AbuseIpDbBatch>>(
+      `/api/admin/abuseipdb/batches${queryString({ page, size })}`,
+    ),
+  abuseIpDbBatchRecords: (batchId: number, page: number, size: number, status = '') =>
+    request<AdminPage<import('./adminTypes').AbuseIpDbRecord>>(
+      `/api/admin/abuseipdb/batches/${batchId}/records${queryString({ page, size, status })}`,
+    ),
+  retryAbuseIpDbBatch: (batchId: number) =>
+    request<import('./adminTypes').AbuseIpDbBatch>(`/api/admin/abuseipdb/batches/${batchId}/retry`, {
+      method: 'POST',
+    }),
 }
 
 export const loginButtons = () => request<import('./adminTypes').LoginButton[]>('/api/ui/social-login')
