@@ -117,7 +117,7 @@ dependencies {
     implementation("com.baomidou:mybatis-plus-jsqlparser")
     implementation("com.github.haifengl:smile-core:7.2.0")
     runtimeOnly("org.xerial:sqlite-jdbc:3.55.0.0")
-    implementation("com.clickhouse:clickhouse-jdbc:0.11.2")
+    implementation("com.clickhouse:clickhouse-jdbc:0.11.3")
     implementation("org.springframework.boot:spring-boot-starter-mail") // mailing
 
 }
