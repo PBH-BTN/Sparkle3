@@ -363,7 +363,7 @@ async function save() {
   saving.value = true
   try {
     const payload: FooterConfig = {
-      ...structuredClone(footerForm),
+      ...footerForm,
       supportButtons: [],
     }
     applyFooterConfig(await footerApi.updateConfig(payload))
