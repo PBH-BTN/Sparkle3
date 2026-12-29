@@ -3,6 +3,7 @@ package com.ghostchu.btn.sparkle.plugin.runtime;
 import com.ghostchu.btn.sparkle.plugin.api.PluginAdminHttpHandler;
 import com.ghostchu.btn.sparkle.plugin.api.PluginDescriptor;
 import com.ghostchu.btn.sparkle.plugin.api.PluginMenuItem;
+import com.ghostchu.btn.sparkle.plugin.api.PluginPingHttpHandler;
 import com.ghostchu.btn.sparkle.plugin.api.SparklePlugin;
 import org.jetbrains.annotations.Nullable;
 import org.springframework.context.ConfigurableApplicationContext;
@@ -22,6 +23,7 @@ public class ManagedPlugin {
     private volatile @Nullable String errorMessage;
     private volatile List<PluginMenuItem> menuItems = List.of();
     private volatile @Nullable PluginAdminHttpHandler httpHandler;
+    private volatile @Nullable PluginPingHttpHandler pingHttpHandler;
     private volatile @Nullable DefaultPluginMqClient mqClient;
     private volatile boolean hasUi;
 
@@ -98,6 +100,14 @@ public class ManagedPlugin {
 
     public void setHttpHandler(@Nullable PluginAdminHttpHandler httpHandler) {
         this.httpHandler = httpHandler;
+    }
+
+    public @Nullable PluginPingHttpHandler getPingHttpHandler() {
+        return pingHttpHandler;
+    }
+
+    public void setPingHttpHandler(@Nullable PluginPingHttpHandler pingHttpHandler) {
+        this.pingHttpHandler = pingHttpHandler;
     }
 
     public @Nullable DefaultPluginMqClient getMqClient() {
