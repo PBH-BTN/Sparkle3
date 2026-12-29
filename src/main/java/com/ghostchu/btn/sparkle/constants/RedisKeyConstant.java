@@ -85,7 +85,12 @@ public enum RedisKeyConstant {
     TRAFFIC_RANKING_USERS_PREFIX("sparkle:ranking:traffic:v1:users:"),
     HOME_STATISTICS_PREFIX("sparkle:home:statistics:v7:"),
     HOME_BAN_TRENDS_PREFIX("sparkle:home:ban-trends:v1:"),
-    NAVIGATION_ITEMS("sparkle:navigation:items:v1");
+    NAVIGATION_ITEMS("sparkle:navigation:items:v1"),
+    SIGNATURE_IMAGE_CACHE_PREFIX("sparkle:sig:img:v1:"),
+    SIGNATURE_VISITOR_IMAGE_CACHE_PREFIX("sparkle:sig:vimg:v1:"),
+    SIGNATURE_DATA_CACHE_PREFIX("sparkle:sig:data:v1:"),
+    SIGNATURE_VIEWS_DELTA("sparkle:sig:stats:views:v1"),
+    SIGNATURE_CLICKS_DELTA("sparkle:sig:stats:clicks:v1");
 
     private final String key;
 
