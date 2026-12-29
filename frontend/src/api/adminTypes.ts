@@ -1872,6 +1872,7 @@ export interface AbuseIpDbManualBulkRequest {
   commentTemplate?: string | null
   ignoreCooldown: boolean
   banWindowHours: number
+  extractCidrHits: boolean
 }
 
 export interface AbuseIpDbPreviewItem {
@@ -1894,4 +1895,5 @@ export interface AbuseIpDbBulkPreviewResponse {
   invalidCount: number
   items: AbuseIpDbPreviewItem[]
   truncated: boolean
+  sampleComment?: string | null
 }

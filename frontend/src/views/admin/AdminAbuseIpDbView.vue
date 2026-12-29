@@ -104,9 +104,16 @@ const bulkForm = reactive({
   commentTemplate: '',
   ignoreCooldown: false,
   banWindowHours: 24,
+  extractCidrHits: false,
 })
 const bulkTemplateId = ref<number | undefined>()
 const bulkPreview = ref<AbuseIpDbBulkPreviewResponse | null>(null)
+const previewRows = computed(() =>
+  (bulkPreview.value?.items ?? []).map((item, idx) => ({
+    ...item,
+    _key: `${idx}:${item.input}:${item.ip ?? ''}:${item.status}`,
+  })),
+)
 const previewingBulk = ref(false)
 const submittingBulk = ref(false)
 
@@ -192,10 +199,10 @@ const batchColumns = computed<TableColumnData[]>(() => [
 ])
 
 const previewColumns = computed<TableColumnData[]>(() => [
-  { title: 'IP', dataIndex: 'ip', width: 160 },
+  { title: 'IP', dataIndex: 'ip', width: 170 },
   { title: t('abuseIpDb.admin.status'), slotName: 'status', width: 160 },
-  { title: t('abuseIpDb.commentLabel'), dataIndex: 'comment', ellipsis: true, tooltip: true },
-  { title: t('abuseIpDb.admin.reason'), dataIndex: 'reason', width: 200 },
+  { title: t('abuseIpDb.commentLabel'), slotName: 'comment', minWidth: 280 },
+  { title: t('abuseIpDb.admin.reason'), dataIndex: 'reason', width: 220 },
 ])
 
 const recordColumns = computed<TableColumnData[]>(() => [
@@ -464,6 +471,7 @@ async function runBulkPreview() {
       commentTemplate: bulkForm.commentTemplate || null,
       ignoreCooldown: bulkForm.ignoreCooldown,
       banWindowHours: bulkForm.banWindowHours,
+      extractCidrHits: bulkForm.extractCidrHits,
     })
   } catch (error) {
     Message.error(errorMessage(error, t('common.requestFailed')))
@@ -485,6 +493,7 @@ async function runBulkSubmit() {
       commentTemplate: bulkForm.commentTemplate || null,
       ignoreCooldown: bulkForm.ignoreCooldown,
       banWindowHours: bulkForm.banWindowHours,
+      extractCidrHits: bulkForm.extractCidrHits,
     })
     Message.success(t('abuseIpDb.admin.bulkQueued', { id: batch.id }))
     activeTab.value = 'batches'
@@ -798,6 +807,10 @@ onMounted(loadAll)
                   <a-option v-for="tpl in templates" :key="tpl.id" :value="tpl.id" :label="tpl.name" />
                 </a-select>
               </a-form-item>
+
+              <a-form-item :label="t('abuseIpDb.admin.banWindowHours')">
+                <a-input-number v-model="bulkForm.banWindowHours" :min="1" :max="720" />
+              </a-form-item>
             </div>
 
             <a-form-item v-if="bulkForm.inputMode === 'MANUAL'" :label="t('abuseIpDb.admin.rawIps')">
@@ -808,7 +821,7 @@ onMounted(loadAll)
               />
             </a-form-item>
 
-            <a-space v-if="bulkForm.inputMode.startsWith('IP_TAG')" style="margin-bottom: 12px">
+            <a-space v-if="bulkForm.inputMode.startsWith('IP_TAG') || bulkForm.inputMode === 'RULE_CATEGORY'" style="margin-bottom: 12px">
               <a-checkbox v-model="bulkForm.includeUserTags">{{ t('abuseIpDb.admin.includeUserTags') }}</a-checkbox>
               <a-checkbox v-model="bulkForm.includeSubscriptions">{{ t('abuseIpDb.admin.includeSubscriptions') }}</a-checkbox>
             </a-space>
@@ -846,7 +859,8 @@ onMounted(loadAll)
               </template>
             </a-form-item>
 
-            <a-space style="margin-bottom: 16px">
+            <a-space wrap style="margin-bottom: 16px">
+              <a-checkbox v-model="bulkForm.extractCidrHits">{{ t('abuseIpDb.admin.extractCidrHits') }}</a-checkbox>
               <a-checkbox v-model="bulkForm.ignoreCooldown">{{ t('abuseIpDb.ignoreCooldown') }}</a-checkbox>
               <a-button :loading="previewingBulk" @click="runBulkPreview">
                 <template #icon><IconEye /></template>
@@ -868,9 +882,23 @@ onMounted(loadAll)
               <a-tag color="orange">{{ t('abuseIpDb.admin.skippedNonPublic', { count: bulkPreview.skippedNonPublic }) }}</a-tag>
               <a-tag color="red">{{ t('abuseIpDb.admin.invalidCount', { count: bulkPreview.invalidCount }) }}</a-tag>
             </a-space>
-            <a-table :columns="previewColumns" :data="bulkPreview.items" :pagination="{ pageSize: 20 }" row-key="input" size="small" stripe>
+            <div v-if="bulkPreview.sampleComment" class="preview-box">
+              <div class="preview-label">
+                {{
+                  bulkPreview.readyCount > 0
+                    ? t('abuseIpDb.admin.renderedCommentPreview')
+                    : t('abuseIpDb.admin.renderedCommentPreviewSample')
+                }}
+              </div>
+              <div class="preview-comment">{{ bulkPreview.sampleComment }}</div>
+            </div>
+            <a-table :columns="previewColumns" :data="previewRows" :pagination="{ pageSize: 20 }" row-key="_key" size="small" stripe>
               <template #status="{ record }">
                 <a-tag :color="statusTagColor(record.status)" size="small">{{ record.status }}</a-tag>
+              </template>
+              <template #comment="{ record }">
+                <span v-if="record.comment" class="preview-comment">{{ record.comment }}</span>
+                <span v-else class="muted">—</span>
               </template>
             </a-table>
           </template>
@@ -1118,6 +1146,24 @@ onMounted(loadAll)
 
 .chip-btn {
   cursor: pointer;
+}
+
+.preview-box {
+  margin-bottom: 12px;
+  padding: 10px 12px;
+  border-radius: var(--app-radius);
+  background: var(--color-fill-2);
+}
+
+.preview-label {
+  margin-bottom: 4px;
+  font-size: 12px;
+  color: var(--color-text-3);
+}
+
+.preview-comment {
+  white-space: pre-wrap;
+  word-break: break-word;
 }
 
 .muted {
