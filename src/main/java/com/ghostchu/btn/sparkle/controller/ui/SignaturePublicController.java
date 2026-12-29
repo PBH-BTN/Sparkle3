@@ -25,7 +25,6 @@ import org.springframework.web.bind.annotation.RestController;
 
 import java.net.URI;
 import java.util.List;
-import java.util.concurrent.TimeUnit;
 
 @RestController
 @RequestMapping("/sig")
@@ -94,24 +93,29 @@ public class SignaturePublicController {
         List<UserSignatureCardEntity> allOwnerCards = cardService.listUserCards(card.getUserId());
         RenderOutcome outcome = renderService.renderPublicCard(card, template, allOwnerCards, request);
 
+        boolean allowCdn = !outcome.fallback() && outcome.cacheDirective().allowCdnCache();
         CacheControl cacheControl = outcome.fallback()
-                ? CacheControl.noStore()
-                : outcome.visitorDependent()
-                ? CacheControl.noCache().cachePrivate()
-                : CacheControl.maxAge(outcome.maxAgeSeconds(), TimeUnit.SECONDS).cachePublic();
+                ? CacheControl.noStore().cachePrivate().mustRevalidate()
+                : outcome.cacheDirective().toSpringCacheControl(outcome.maxAgeSeconds());
 
         if (outcome.redirectUrl() != null && !outcome.redirectUrl().isBlank()) {
-            return ResponseEntity.status(HttpStatus.FOUND)
+            var builder = ResponseEntity.status(HttpStatus.FOUND)
                     .cacheControl(cacheControl)
-                    .location(URI.create(outcome.redirectUrl()))
-                    .build();
+                    .location(URI.create(outcome.redirectUrl()));
+            if (!allowCdn) {
+                builder.header("CDN-Cache-Control", "no-store");
+            }
+            return builder.build();
         }
 
-        return ResponseEntity.ok()
+        var builder = ResponseEntity.ok()
                 .contentType(MediaType.parseMediaType(outcome.contentType()))
                 .cacheControl(cacheControl)
-                .eTag(outcome.etag())
-                .body(outcome.imageBytes());
+                .eTag(outcome.etag());
+        if (!allowCdn) {
+            builder.header("CDN-Cache-Control", "no-store");
+        }
+        return builder.body(outcome.imageBytes());
     }
 
     @Operation(

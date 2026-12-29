@@ -11,6 +11,7 @@ import com.ghostchu.btn.sparkle.service.renderer.ExternalRenderRequest;
 import com.ghostchu.btn.sparkle.service.renderer.ExternalRenderResult;
 import com.ghostchu.btn.sparkle.service.renderer.ExternalRendererClient.RendererClientException;
 import com.ghostchu.btn.sparkle.service.renderer.ExternalRendererService;
+import com.ghostchu.btn.sparkle.service.renderer.RenderCacheDirective;
 import com.ghostchu.btn.sparkle.service.signature.SignatureDiskCache.CachedFile;
 import com.ghostchu.btn.sparkle.service.signature.SignatureVariableResolver.CardStatsSnapshot;
 import com.ghostchu.btn.sparkle.service.signature.SignatureVariableResolver.ResolvedSlotValue;
@@ -120,6 +121,7 @@ public class SignatureRenderService {
         UserPrivacySettings privacy = privacyService.get(owner.getId());
         Map<String, String> bindings = slotValidator.parseBindings(card.getSlotBindings());
         boolean visitorDependent = registry.usesVisitorVariables(bindings.values());
+        RenderCacheDirective cacheDirective = registry.resolveCacheDirective(bindings.values());
         SignatureSettingsService.SignatureSettings settings = settingsService.get();
         int baseTtl = settings.cacheTtlSeconds();
         int imageTtl = visitorDependent ? Math.min(baseTtl, MAX_VISITOR_IMAGE_TTL_SECONDS) : baseTtl;
@@ -139,7 +141,7 @@ public class SignatureRenderService {
         }
 
         if (allowCachedHit) {
-            RenderOutcome redirectHit = readCachedRedirect(cacheKey, visitorDependent);
+            RenderOutcome redirectHit = readCachedRedirect(cacheKey, visitorDependent, cacheDirective);
             if (redirectHit != null) {
                 if (!visitorDependent && redirectHit.needsSoftRefresh()) {
                     refreshMqService.enqueueCardRefresh(card.getId());
@@ -152,7 +154,7 @@ public class SignatureRenderService {
                     refreshMqService.enqueueCardRefresh(card.getId());
                 }
                 return new RenderOutcome(diskHit.bytes(), null, diskHit.contentType(),
-                        visitorDependent, diskHit.remainingSeconds(), diskHit.etag(), false, false);
+                        visitorDependent, cacheDirective, diskHit.remainingSeconds(), diskHit.etag(), false, false);
             }
         }
 
@@ -174,7 +176,7 @@ public class SignatureRenderService {
             CardStatsSnapshot stats = statsService.getCardStats(card, allOwnerCards);
             Map<String, ResolvedSlotValue> resolved = resolver.resolveSlots(
                     owner, privacy, bindings, stats, request, false);
-            ExternalRenderRequest renderReq = buildRenderRequest(template, card, resolved, cacheKey, imageTtl, true);
+            ExternalRenderRequest renderReq = buildRenderRequest(template, card, resolved, cacheKey, imageTtl, true, cacheDirective);
             ExternalRenderResult result = externalRenderer.render(renderReq);
 
             RenderOutcome outcome;
@@ -183,12 +185,12 @@ public class SignatureRenderService {
                 writeCachedRedirect(cacheKey, result.redirectUrl(), result.contentType(), result.etag(),
                         result.expiresAtEpochMs(), remaining);
                 outcome = new RenderOutcome(null, result.redirectUrl(), result.contentType(),
-                        visitorDependent, remaining, result.etag(), false, false);
+                        visitorDependent, cacheDirective, remaining, result.etag(), false, false);
             } else {
                 byte[] bytes = result.imageBytes() == null ? TRANSPARENT_PIXEL_PNG : result.imageBytes();
                 diskCache.put(cacheKey, bytes, result.contentType(), result.etag(), imageTtl);
                 outcome = new RenderOutcome(bytes, null, result.contentType(),
-                        visitorDependent, imageTtl, result.etag(), false, false);
+                        visitorDependent, cacheDirective, imageTtl, result.etag(), false, false);
             }
             created.complete(outcome);
             return outcome;
@@ -215,14 +217,14 @@ public class SignatureRenderService {
     ) throws RendererClientException {
         Map<String, ResolvedSlotValue> resolved = resolver.resolveSlots(
                 owner, privacy, validatedBindings, stats, request, true);
-        ExternalRenderRequest renderReq = buildRenderRequest(template, null, resolved, null, null, false);
+        ExternalRenderRequest renderReq = buildRenderRequest(template, null, resolved, null, null, false, RenderCacheDirective.NO_CACHE);
         return externalRenderer.renderBytes(renderReq);
     }
 
     public byte[] renderTemplateSamplePreview(SignatureTemplateEntity template) throws RendererClientException {
         List<SignatureSlotSchema> slots = slotValidator.parseSlotsSchema(template.getSlotsSchema());
         Map<String, ResolvedSlotValue> resolved = resolver.resolveSampleSlots(slots);
-        ExternalRenderRequest renderReq = buildRenderRequest(template, null, resolved, null, null, false);
+        ExternalRenderRequest renderReq = buildRenderRequest(template, null, resolved, null, null, false, RenderCacheDirective.NO_CACHE);
         return externalRenderer.renderBytes(renderReq);
     }
 
@@ -235,7 +237,7 @@ public class SignatureRenderService {
         return deleted;
     }
 
-    private @Nullable RenderOutcome readCachedRedirect(String cacheKey, boolean visitorDependent) {
+    private @Nullable RenderOutcome readCachedRedirect(String cacheKey, boolean visitorDependent, RenderCacheDirective cacheDirective) {
         String key = RedisKeyConstant.SIGNATURE_REDIRECT_CACHE_PREFIX.getKey() + cacheKey;
         try {
             String raw = redis.opsForValue().get(key);
@@ -249,7 +251,7 @@ public class SignatureRenderService {
             long softRefreshAt = Long.parseLong(parts[1]);
             String contentType = parts[2];
             String redirectUrl = parts[3];
-            return new RenderOutcome(null, redirectUrl, contentType, visitorDependent,
+            return new RenderOutcome(null, redirectUrl, contentType, visitorDependent, cacheDirective,
                     remaining, "\"redir\"", false, now >= softRefreshAt);
         } catch (Exception ex) {
             return null;
@@ -304,7 +306,8 @@ public class SignatureRenderService {
             Map<String, ResolvedSlotValue> resolvedSlots,
             @Nullable String cacheKey,
             @Nullable Integer ttlSeconds,
-            boolean allowDirectRedirect
+            boolean allowDirectRedirect,
+            RenderCacheDirective cacheDirective
     ) {
         Map<String, Object> data = new LinkedHashMap<>();
         data.put("slots", resolvedSlots);
@@ -330,7 +333,8 @@ public class SignatureRenderService {
                 cacheKey,
                 ttlSeconds,
                 data,
-                allowDirectRedirect
+                allowDirectRedirect,
+                cacheDirective
         );
     }
 
@@ -382,13 +386,15 @@ public class SignatureRenderService {
             @Nullable String redirectUrl,
             String contentType,
             boolean visitorDependent,
+            RenderCacheDirective cacheDirective,
             int maxAgeSeconds,
             String etag,
             boolean fallback,
             boolean needsSoftRefresh
     ) {
         public static RenderOutcome transparentNoStore() {
-            return new RenderOutcome(TRANSPARENT_PIXEL_PNG, null, "image/png", true, 0, "\"transparent\"", true, false);
+            return new RenderOutcome(TRANSPARENT_PIXEL_PNG, null, "image/png", true,
+                    RenderCacheDirective.NO_CACHE, 0, "\"transparent\"", true, false);
         }
     }
 }
