@@ -82,6 +82,7 @@ public class AdminFooterController {
                       "columnsAudience": "AUTHENTICATED",
                       "timeAudience": "AUTHENTICATED",
                       "loginAudience": "ADMIN",
+                      "buildInfoAudience": "MODERATOR",
                       "performanceMetrics": [
                         {
                           "key": "httpRps",

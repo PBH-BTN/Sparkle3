@@ -127,6 +127,41 @@ tasks.named<Jar>("jar") {
 	archiveClassifier.set("plain")
 }
 
+fun gitOutput(vararg args: String): Provider<String> =
+	providers.exec {
+		commandLine("git", *args)
+		isIgnoreExitValue = true
+	}.standardOutput.asText.map { it.trim() }
+
+val ciBranch = providers.environmentVariable("GITHUB_REF_NAME").orElse("")
+val gitBranch = gitOutput("rev-parse", "--abbrev-ref", "HEAD")
+	.zip(ciBranch) { branch, fallback ->
+		when {
+			branch.isNotBlank() && branch != "HEAD" -> branch
+			fallback.isNotBlank() -> fallback.trim()
+			else -> "unknown"
+		}
+	}
+
+val ciCommit = providers.environmentVariable("GITHUB_SHA").orElse("")
+val gitCommit = gitOutput("rev-parse", "HEAD")
+	.zip(ciCommit) { commit, fallback ->
+		when {
+			commit.isNotBlank() -> commit
+			fallback.isNotBlank() -> fallback.trim()
+			else -> "unknown"
+		}
+	}
+
+springBoot {
+	buildInfo {
+		properties {
+			additional.put("git.branch", gitBranch)
+			additional.put("git.commit", gitCommit)
+		}
+	}
+}
+
 publishing {
 	publications {
 		create<MavenPublication>("sparkleApi") {
