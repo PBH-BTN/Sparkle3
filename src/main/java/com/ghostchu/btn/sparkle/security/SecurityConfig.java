@@ -136,7 +136,8 @@ public class SecurityConfig {
             jakarta.servlet.http.HttpServletRequest request,
             jakarta.servlet.http.HttpServletResponse response
     ) {
-        if (request.getRequestURI().startsWith("/assets/")) {
+        String uri = request.getRequestURI();
+        if (uri.startsWith("/assets/") || uri.equals("/v3/api-docs") || uri.equals("/v3/api-docs.yaml")) {
             return;
         }
         if (!response.containsHeader(HttpHeaders.CACHE_CONTROL)) {
