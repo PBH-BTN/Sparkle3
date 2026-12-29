@@ -4,16 +4,19 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.ghostchu.btn.sparkle.mq.SparkleMqService;
 import com.ghostchu.btn.sparkle.plugin.api.PluginAdminHttpHandler;
 import com.ghostchu.btn.sparkle.plugin.api.PluginDescriptor;
+import com.ghostchu.btn.sparkle.plugin.api.PluginPingHttpHandler;
 import com.ghostchu.btn.sparkle.plugin.api.ReadOnlyIpTagProvider;
 import com.ghostchu.btn.sparkle.plugin.api.SparklePlugin;
 import com.ghostchu.btn.sparkle.plugin.api.SwarmIngestionListener;
 import com.ghostchu.btn.sparkle.service.ReadOnlyIpTagRegistry;
 import com.ghostchu.btn.sparkle.service.SwarmIngestionEventBus;
+import com.ghostchu.btn.sparkle.service.btnability.BtnAbilityRegistry;
 import com.ghostchu.btn.sparkle.service.btnability.IPAllowListRuleProvider;
 import com.ghostchu.btn.sparkle.service.btnability.IPDenyListRuleProvider;
 import com.ghostchu.btn.sparkle.service.btnability.IPPermissiveListRuleProvider;
 import com.ghostchu.btn.sparkle.service.btnability.RuleProviderRegistry;
 import com.ghostchu.btn.sparkle.service.btnability.RuleSnapshotCache;
+import com.ghostchu.btn.sparkle.service.btnability.SparkleBtnAbility;
 import com.ghostchu.btn.sparkle.service.tasks.TaskDefinition;
 import com.ghostchu.btn.sparkle.service.tasks.TaskGroup;
 import com.ghostchu.btn.sparkle.service.tasks.TaskKind;
@@ -87,6 +90,7 @@ public class PluginManager {
     private final TaskScheduler taskScheduler;
     private final @Nullable RuleSnapshotCache ruleSnapshotCache;
     private final RuleProviderRegistry ruleProviderRegistry;
+    private final BtnAbilityRegistry btnAbilityRegistry;
     private final ReadOnlyIpTagRegistry readOnlyIpTagRegistry;
     private final SwarmIngestionEventBus swarmIngestionEventBus;
     private final @Nullable SparkleMqService sparkleMqService;
@@ -113,7 +117,31 @@ public class PluginManager {
         this(properties, applicationContext, dataSource, transactionManager,
                 stringRedisTemplate, objectRedisTemplate, longRedisTemplate,
                 taskStatusService, taskScheduler, ruleSnapshotCache,
-                ruleProviderRegistry, readOnlyIpTagRegistry, swarmIngestionEventBus, null);
+                ruleProviderRegistry, readOnlyIpTagRegistry, swarmIngestionEventBus,
+                null, new BtnAbilityRegistry(List.of()));
+    }
+
+    public PluginManager(
+            PluginProperties properties,
+            ApplicationContext applicationContext,
+            @Nullable DataSource dataSource,
+            @Nullable PlatformTransactionManager transactionManager,
+            @Nullable RedisTemplate<String, String> stringRedisTemplate,
+            @Nullable RedisTemplate<String, Object> objectRedisTemplate,
+            @Nullable RedisTemplate<String, Long> longRedisTemplate,
+            TaskStatusService taskStatusService,
+            @Nullable TaskScheduler taskScheduler,
+            @Nullable RuleSnapshotCache ruleSnapshotCache,
+            RuleProviderRegistry ruleProviderRegistry,
+            ReadOnlyIpTagRegistry readOnlyIpTagRegistry,
+            SwarmIngestionEventBus swarmIngestionEventBus,
+            @Nullable SparkleMqService sparkleMqService
+    ) {
+        this(properties, applicationContext, dataSource, transactionManager,
+                stringRedisTemplate, objectRedisTemplate, longRedisTemplate,
+                taskStatusService, taskScheduler, ruleSnapshotCache,
+                ruleProviderRegistry, readOnlyIpTagRegistry, swarmIngestionEventBus,
+                sparkleMqService, new BtnAbilityRegistry(List.of()));
     }
 
     @Autowired
@@ -131,7 +159,8 @@ public class PluginManager {
             RuleProviderRegistry ruleProviderRegistry,
             ReadOnlyIpTagRegistry readOnlyIpTagRegistry,
             SwarmIngestionEventBus swarmIngestionEventBus,
-            @Autowired(required = false) @Nullable SparkleMqService sparkleMqService
+            @Autowired(required = false) @Nullable SparkleMqService sparkleMqService,
+            @Autowired(required = false) @Nullable BtnAbilityRegistry btnAbilityRegistry
     ) {
         this.properties = properties;
         this.applicationContext = applicationContext;
@@ -151,6 +180,7 @@ public class PluginManager {
         }
         this.ruleSnapshotCache = ruleSnapshotCache;
         this.ruleProviderRegistry = ruleProviderRegistry;
+        this.btnAbilityRegistry = btnAbilityRegistry != null ? btnAbilityRegistry : new BtnAbilityRegistry(List.of());
         this.readOnlyIpTagRegistry = readOnlyIpTagRegistry;
         this.swarmIngestionEventBus = swarmIngestionEventBus;
         this.sparkleMqService = sparkleMqService;
@@ -305,6 +335,7 @@ public class PluginManager {
                     taskScheduler,
                     ruleSnapshotCache,
                     ruleProviderRegistry,
+                    btnAbilityRegistry,
                     readOnlyIpTagRegistry,
                     swarmIngestionEventBus,
                     pluginMqClient,
@@ -485,6 +516,27 @@ public class PluginManager {
             }
             context.registerAdminHttpHandler(handlers.values().iterator().next());
         }
+
+        pluginCtx.getBeansOfType(SparkleBtnAbility.class, false, false)
+                .values()
+                .forEach(ability -> {
+                    try {
+                        context.registerBtnAbility(ability);
+                    } catch (IllegalArgumentException e) {
+                        log.warn("Rejected BTN ability '{}' from plugin '{}': {}",
+                                ability.getConfigKey(), pluginId, e.getMessage());
+                    }
+                });
+
+        Map<String, PluginPingHttpHandler> pingHandlers =
+                pluginCtx.getBeansOfType(PluginPingHttpHandler.class, false, false);
+        if (!pingHandlers.isEmpty() && managed.getPingHttpHandler() == null) {
+            if (pingHandlers.size() > 1) {
+                log.warn("Plugin '{}' defines {} PluginPingHttpHandler beans; using the first bean '{}'",
+                        pluginId, pingHandlers.size(), pingHandlers.keySet().iterator().next());
+            }
+            context.registerPingHttpHandler(pingHandlers.values().iterator().next());
+        }
     }
 
     @Configuration(proxyBeanMethods = false)
@@ -553,6 +605,7 @@ public class PluginManager {
         }
         managed.setMenuItems(List.of());
         managed.setHttpHandler(null);
+        managed.setPingHttpHandler(null);
         if (managed.getState() != PluginState.FAILED) {
             managed.setState(PluginState.DISABLED);
         }
@@ -567,6 +620,7 @@ public class PluginManager {
 
     private void cleanupPluginRegistrations(String pluginId) {
         ruleProviderRegistry.unregisterPlugin(pluginId);
+        btnAbilityRegistry.unregisterPlugin(pluginId);
         readOnlyIpTagRegistry.unregisterPlugin(pluginId);
         swarmIngestionEventBus.unregisterPlugin(pluginId);
         if (ruleSnapshotCache != null) {

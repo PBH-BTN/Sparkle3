@@ -31,6 +31,18 @@ public record PluginHttpResponse(
         return new PluginHttpResponse(204, APPLICATION_JSON, Map.of(), new byte[0]);
     }
 
+    public static PluginHttpResponse noContent(Map<String, String> headers) {
+        return new PluginHttpResponse(204, null, headers == null ? Map.of() : headers, new byte[0]);
+    }
+
+    public static PluginHttpResponse notModified(Map<String, String> headers) {
+        return new PluginHttpResponse(304, null, headers == null ? Map.of() : headers, new byte[0]);
+    }
+
+    public static PluginHttpResponse binary(int status, String contentType, Map<String, String> headers, byte[] body) {
+        return new PluginHttpResponse(status, contentType, headers == null ? Map.of() : headers, body == null ? new byte[0] : body);
+    }
+
     public static PluginHttpResponse errorJson(int status, String message) {
         String escaped = message == null ? "" : message
                 .replace("\\", "\\\\")
