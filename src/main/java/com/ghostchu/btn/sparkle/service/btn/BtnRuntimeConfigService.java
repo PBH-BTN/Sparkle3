@@ -16,7 +16,7 @@ import java.util.concurrent.atomic.AtomicReference;
 @Service
 @Slf4j
 public class BtnRuntimeConfigService {
-    private static final Duration CACHE_TTL = Duration.ofSeconds(1);
+    private static final Duration CACHE_TTL = Duration.ofSeconds(5);
 
     private final DatabaseConfigService databaseConfigService;
     private final Environment environment;

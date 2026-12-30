@@ -82,12 +82,11 @@ sentry:
   # Add data like request headers and IP for users,
   # see https://docs.sentry.io/platforms/java/guides/spring-boot/data-management/data-collected/ for more info
   send-default-pii: true
-  # Set traces_sample_rate to 1.0 to capture 100%
-  # of transactions for tracing.
-  # We recommend adjusting this value in production.
-  tracesSampleRate: 1.0
+  # Sample 5% of transactions and profiling sessions by default to limit runtime overhead.
+  # Override via environment variables if higher sampling is needed.
+  tracesSampleRate: 0.05
   # Enable profiling
-  profileSessionSampleRate: 1.0
+  profileSessionSampleRate: 0.05
   profileLifecycle: TRACE
   # Enable logs
   logs:

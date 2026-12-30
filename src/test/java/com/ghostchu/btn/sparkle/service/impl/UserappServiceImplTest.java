@@ -38,6 +38,7 @@ import static org.mockito.Mockito.when;
 class UserappServiceImplTest {
     private UserappServiceImpl service;
     private UserappMapper mapper;
+    private BtnRuntimeConfigService btnConfig;
     private RedisTemplate<String, String> redis;
     private ValueOperations<String, String> valueOps;
     private SetOperations<String, String> setOps;
@@ -52,7 +53,7 @@ class UserappServiceImplTest {
         setOps = mock(SetOperations.class);
         objectMapper = new ObjectMapper().registerModule(new JavaTimeModule());
 
-        BtnRuntimeConfigService btnConfig = mock(BtnRuntimeConfigService.class);
+        btnConfig = mock(BtnRuntimeConfigService.class);
         UserAccountDeletionService deletionService = mock(UserAccountDeletionService.class);
         when(deletionService.recordApplicationActivity(anyLong(), anyLong()))
                 .thenReturn(UserAccountDeletionService.ApplicationActivityDecision.ALLOW);
@@ -91,6 +92,9 @@ class UserappServiceImplTest {
         assertEquals(7L, result.getOwner());
         verify(mapper, never()).selectOne(any());
         verify(mapper, never()).updateUserAppLastThing(anyLong(), any());
+        verify(btnConfig, never()).booleanValue("userappAutoAccount", "allowRegister");
+        verify(btnConfig, never()).booleanValue("userappAutoAccount", "allowLogin");
+        verify(btnConfig, never()).longValue("userappAutoAccount", "holderUid");
 
         service.flushPendingLastSeen();
         @SuppressWarnings("unchecked")

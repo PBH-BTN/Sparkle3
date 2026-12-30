@@ -34,9 +34,21 @@ public class PointsService {
     private final PointToggleService pointToggleService;
     private final PointRulesService pointRulesService;
     private final BtnRuntimeConfigService btnConfigService;
+    private volatile CachedZoneId cachedZoneId;
+
+    private ZoneId pointTimeZone() {
+        String text = btnConfigService.text("points", "timeZone");
+        CachedZoneId cached = cachedZoneId;
+        if (cached != null && text.equals(cached.zoneIdText())) {
+            return cached.zoneId();
+        }
+        ZoneId resolved = ZoneId.of(text);
+        cachedZoneId = new CachedZoneId(text, resolved);
+        return resolved;
+    }
 
     public LocalDate currentPointDay() {
-        return LocalDate.now(ZoneId.of(btnConfigService.text("points", "timeZone")));
+        return LocalDate.now(pointTimeZone());
     }
 
     public void recordAppActivity(long userId, long userappId) {
@@ -102,9 +114,7 @@ public class PointsService {
         }
 
         OffsetDateTime occurredAt = bucket.getOccurredAt();
-        LocalDate pointDay = occurredAt.atZoneSameInstant(
-                ZoneId.of(btnConfigService.text("points", "timeZone"))
-        ).toLocalDate();
+        LocalDate pointDay = occurredAt.atZoneSameInstant(pointTimeZone()).toLocalDate();
 
         for (Long userappId : bucket.getAppActivities().keySet().stream().sorted().toList()) {
             long onlineHours = pointsMapper.touchAppActivity(
@@ -356,6 +366,9 @@ public class PointsService {
         return first > Long.MAX_VALUE / second
                 ? Long.MAX_VALUE
                 : first * second;
+    }
+
+    private record CachedZoneId(String zoneIdText, ZoneId zoneId) {
     }
 
     private record ClaimResult(String category, long points) {

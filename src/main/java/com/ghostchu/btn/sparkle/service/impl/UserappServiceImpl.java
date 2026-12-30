@@ -88,22 +88,22 @@ public class UserappServiceImpl extends ServiceImpl<UserappMapper, Userapp> impl
 
     @Nullable
     public Userapp loginViaCredential(@NotNull String appId, @NotNull String appSecret, @Nullable String installationId, @NotNull InetAddress loginIp, @Nullable String userAgent) {
-        boolean autoAccountAllowRegister = btnConfigService.booleanValue(
-                "userappAutoAccount",
-                "allowRegister"
-        );
-        boolean autoAccountAllowLogin = btnConfigService.booleanValue(
-                "userappAutoAccount",
-                "allowLogin"
-        );
-        long autoAccountHolderUid = btnConfigService.longValue(
-                "userappAutoAccount",
-                "holderUid"
-        );
         Userapp userApp;
         if (("example-app-id".equals(appId) || appId.isBlank())
                 && ("example-app-secret".equals(appSecret) || appSecret.isBlank())
                 && (installationId != null && !installationId.isBlank())) {
+            boolean autoAccountAllowRegister = btnConfigService.booleanValue(
+                    "userappAutoAccount",
+                    "allowRegister"
+            );
+            boolean autoAccountAllowLogin = btnConfigService.booleanValue(
+                    "userappAutoAccount",
+                    "allowLogin"
+            );
+            long autoAccountHolderUid = btnConfigService.longValue(
+                    "userappAutoAccount",
+                    "holderUid"
+            );
             // auto account logic
             String cacheKey = installCacheKey(autoAccountHolderUid, installationId);
             CacheLookup lookup = readAuthCache(cacheKey);

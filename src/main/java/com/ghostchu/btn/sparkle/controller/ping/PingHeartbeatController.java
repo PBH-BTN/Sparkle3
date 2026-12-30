@@ -16,6 +16,7 @@ import io.swagger.v3.oas.annotations.media.Content;
 import io.swagger.v3.oas.annotations.media.ExampleObject;
 import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
+import jakarta.servlet.http.HttpServletRequest;
 import lombok.AllArgsConstructor;
 import lombok.Data;
 import lombok.NoArgsConstructor;
@@ -90,19 +91,22 @@ public class PingHeartbeatController extends BasePingController {
                 mediaType = "application/json",
                 schema = @Schema(implementation = IfAddrDto.class),
                 examples = @ExampleObject(value = "{\"ifaddr\": \"192.168.1.12\"}")))
-            @RequestBody IfAddrDto dto
+            @RequestBody IfAddrDto dto,
+            HttpServletRequest httpRequest
     ) throws UserApplicationNotFoundException, UserApplicationBannedException, AccessDeniedException, PowCaptchaFailureException {
         if (configService.booleanValue("heartbeat", "powCaptcha")
                 && !validatePowCaptcha()) {
             throw new PowCaptchaFailureException();
         }
-        Userapp userapp = verifyUserApplicationForSubmission(false);
+        String remoteAddr = httpRequest.getRemoteAddr();
+        InetAddress remoteIp = InetAddress.ofLiteral(remoteAddr);
+        Userapp userapp = verifyUserApplicationForSubmission(false, httpRequest, remoteIp);
         heartbeatService.onHeartBeat(
                 userapp.getId(),
                 userapp.getOwner(),
-                InetAddress.ofLiteral(request.getRemoteAddr())
+                remoteIp
         );
-        return ResponseEntity.ok(new ServerResponse(request.getRemoteAddr()));
+        return ResponseEntity.ok(new ServerResponse(remoteAddr));
     }
 
     @AllArgsConstructor

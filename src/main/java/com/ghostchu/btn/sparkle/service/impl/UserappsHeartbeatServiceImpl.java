@@ -47,6 +47,7 @@ public class UserappsHeartbeatServiceImpl
     private PointToggleService pointToggleService;
     @Autowired
     private PlatformTransactionManager transactionManager;
+    private volatile TransactionTemplate transactionTemplate;
     @Autowired
     private BtnRuntimeConfigService btnConfigService;
     @Autowired
@@ -124,7 +125,7 @@ public class UserappsHeartbeatServiceImpl
             points.addContribution(PointCategory.KEEPALIVE, pointRulesService.points(PointCategory.KEEPALIVE), 1, 1);
         }
 
-        new TransactionTemplate(transactionManager).executeWithoutResult(status -> {
+        transactionTemplate().executeWithoutResult(status -> {
             baseMapper.upsert(heartbeat);
             if (points.hasWork()) {
                 pointsService.commit(points);
@@ -133,6 +134,17 @@ public class UserappsHeartbeatServiceImpl
                 geoIpRisk.record(List.of(new BtnAppGeoIpRiskService.Receipt(userAppId, occurredAt, region)));
             }
         });
+    }
+
+    private TransactionTemplate transactionTemplate() {
+        TransactionTemplate current = transactionTemplate;
+        PlatformTransactionManager manager = transactionManager;
+        if (current != null && current.getTransactionManager() == manager) {
+            return current;
+        }
+        TransactionTemplate created = new TransactionTemplate(manager);
+        transactionTemplate = created;
+        return created;
     }
 
     @MonitoredScheduledTask(

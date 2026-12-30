@@ -69,6 +69,22 @@ public class BasePingController {
     }
 
     @NotNull
+    protected Userapp verifyUserApplicationForSubmission(
+            boolean recordPoints,
+            @NotNull HttpServletRequest httpRequest,
+            @NotNull InetAddress remoteIp
+    ) throws UserApplicationNotFoundException, UserApplicationBannedException, AccessDeniedException {
+        Userapp app = requireUserApplication(httpRequest, remoteIp);
+        if (app.isSuspended()) {
+            throw new UserApplicationBannedException(app.getBannedReason());
+        }
+        if (recordPoints) {
+            pointsService.recordAppActivity(app.getOwner(), app.getId());
+        }
+        return app;
+    }
+
+    @NotNull
     protected Userapp verifyUserApplicationForRead(boolean recordPoints)
             throws UserApplicationNotFoundException, AccessDeniedException {
         Userapp app = requireUserApplication();
@@ -87,6 +103,18 @@ public class BasePingController {
         return app;
     }
 
+    @NotNull
+    private Userapp requireUserApplication(
+            @NotNull HttpServletRequest httpRequest,
+            @NotNull InetAddress remoteIp
+    ) throws UserApplicationNotFoundException, AccessDeniedException {
+        Userapp app = authenticateUserApplication(httpRequest, remoteIp);
+        if (app == null) {
+            throw new UserApplicationNotFoundException();
+        }
+        return app;
+    }
+
     @Nullable
     protected Userapp verifyUserApplicationFailSafe() throws AccessDeniedException {
         Userapp app = authenticateUserApplication();
@@ -98,10 +126,19 @@ public class BasePingController {
 
     @Nullable
     private Userapp authenticateUserApplication() throws AccessDeniedException {
-        var cred = cred(request);
+        return authenticateUserApplication(request, null);
+    }
+
+    @Nullable
+    private Userapp authenticateUserApplication(
+            @NotNull HttpServletRequest httpRequest,
+            @Nullable InetAddress remoteIp
+    ) throws AccessDeniedException {
+        var cred = cred(httpRequest);
         cred.verifyOrThrow();
+        InetAddress resolvedIp = remoteIp != null ? remoteIp : InetAddress.ofLiteral(httpRequest.getRemoteAddr());
         return userappService.loginViaCredential(cred.appId(), cred.appSecret(), cred.installationId(),
-                InetAddress.ofLiteral(request.getRemoteAddr()), request.getHeader("User-Agent"));
+                resolvedIp, httpRequest.getHeader("User-Agent"));
     }
 
     @Nullable
