@@ -34,7 +34,7 @@ public class AnalyseGopeedDevIdentityServiceImpl extends AbstractAnalyseRuleServ
     @Autowired
     private AnalyseModuleConfigService moduleConfigService;
 
-    @Transactional
+    @Transactional(readOnly = true)
     public void analyseGopeedDevIdentity() {
         if (!moduleConfigService.isEnabled("gopeeddev-identity-analyse")) {
             return;

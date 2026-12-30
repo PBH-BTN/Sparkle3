@@ -86,20 +86,35 @@ public class AnalyseMassDownloadServiceImpl
             return;
         }
 
-        OffsetDateTime afterTimestamp = OffsetDateTime.now(ZoneOffset.UTC)
-                .minus(activeDuration, ChronoUnit.MILLIS);
+        OffsetDateTime beforeTimestamp = OffsetDateTime.now(ZoneOffset.UTC);
+        OffsetDateTime afterTimestamp = beforeTimestamp.minus(activeDuration, ChronoUnit.MILLIS);
         Map<IPAddress, GeneratedRule> rules = new LinkedHashMap<>();
-        try (var cursor = baseMapper.analyseMassDownload(
-                afterTimestamp,
-                activeIpv4Prefix,
-                activeIpv6Prefix,
-                BigInteger.valueOf(activeThreshold)
-        )) {
-            for (AnalyseMassDownloadResult result : cursor) {
-                IPAddress address = IPAddressUtil.getIPAddress(result.getPeerIpCidr());
+        try {
+            baseMapper.setLocalWorkMem(ANALYSE_LOCAL_WORK_MEM);
+            List<String> candidates = baseMapper.analyseMassDownloadCandidates(
+                    afterTimestamp,
+                    beforeTimestamp,
+                    activeIpv4Prefix,
+                    activeIpv6Prefix,
+                    BigInteger.valueOf(activeThreshold)
+            );
+            for (String candidateCidr : candidates) {
+                IPAddress address = IPAddressUtil.getIPAddress(candidateCidr);
                 if (address == null
                         || address.isZero()
                         || (address.getPrefixLength() != null && address.getPrefixLength() == 0)) {
+                    continue;
+                }
+                var bounds = toInetRangeBounds(address);
+                AnalyseMassDownloadResult result = baseMapper.analyseMassDownloadByRange(
+                        candidateCidr,
+                        bounds.getLeft(),
+                        bounds.getRight(),
+                        afterTimestamp,
+                        beforeTimestamp,
+                        BigInteger.valueOf(activeThreshold)
+                );
+                if (result == null) {
                     continue;
                 }
                 GeneratedRule generated = new GeneratedRule(

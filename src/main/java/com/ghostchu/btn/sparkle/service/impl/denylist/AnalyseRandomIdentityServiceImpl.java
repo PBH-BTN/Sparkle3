@@ -34,7 +34,7 @@ public class AnalyseRandomIdentityServiceImpl extends AbstractAnalyseRuleService
     @Autowired
     private AnalyseModuleConfigService moduleConfigService;
 
-    @Transactional
+    @Transactional(readOnly = true)
     public void analyseRandomIdentity() {
         if (!moduleConfigService.isEnabled("random-identity-analyse")) {
             return;

@@ -1,6 +1,7 @@
 package com.ghostchu.btn.sparkle.service.impl.denylist;
 
 import com.ghostchu.btn.sparkle.constants.RedisKeyConstant;
+import com.ghostchu.btn.sparkle.mapper.customresult.AnalyseOverDownloadedCandidate;
 import com.ghostchu.btn.sparkle.mapper.customresult.AnalyseOverDownloadedResult;
 import com.ghostchu.btn.sparkle.service.btnability.IPDenyListRuleProvider;
 import com.ghostchu.btn.sparkle.service.AnalyseModuleConfigService;
@@ -23,9 +24,7 @@ import org.springframework.transaction.annotation.Transactional;
 import java.nio.charset.StandardCharsets;
 import java.time.OffsetDateTime;
 import java.time.temporal.ChronoUnit;
-import java.util.LinkedList;
 import java.util.List;
-import java.util.concurrent.atomic.AtomicLong;
 
 @Slf4j
 @Service
@@ -43,7 +42,7 @@ public class AnalyseRuleOverDownloadServiceImpl extends AbstractAnalyseRuleServi
     @Autowired
     private AnalyseModuleConfigService moduleConfigService;
 
-    @Transactional
+    @Transactional(readOnly = true)
     public void analyseOverDownload() {
         if (!moduleConfigService.isEnabled("overdownload-analyse")) {
             return;
@@ -69,89 +68,67 @@ public class AnalyseRuleOverDownloadServiceImpl extends AbstractAnalyseRuleServi
             double activeThresholdRatio,
             long activeThresholdTraffic
     ) {
-        List<AnalyseOverDownloadedResult> resultList = new LinkedList<>(); // do not use array copy because it may grow insane
-        AtomicLong processedRows = new AtomicLong(0);
+        OffsetDateTime afterTimestamp = OffsetDateTime.now().minus(activeDuration, ChronoUnit.MILLIS);
+        this.baseMapper.setLocalWorkMem(ANALYSE_HEAVY_LOCAL_WORK_MEM);
+        this.baseMapper.setLocalHashMemMultiplier(ANALYSE_OVERDOWNLOAD_HASH_MEM_MULTIPLIER);
+        List<AnalyseOverDownloadedCandidate> candidates =
+                this.baseMapper.analyseOverDownloadedCandidates(afterTimestamp, activeThresholdTraffic);
 
-        // Use ResultHandler to process results one by one, avoiding loading all data into memory
-        this.baseMapper.analyseOverDownloadedWithHandler(
-                OffsetDateTime.now().minus(activeDuration, ChronoUnit.MILLIS),
-                resultContext -> {
-                    processedRows.incrementAndGet();
-                    var result = resultContext.getResultObject();
-                    resultList.add(result);
-                }
-        );
-
-        long queryEndTime = System.currentTimeMillis();
-        log.info("[OverDownload Analysis] Direct query completed in {} ms, processed {} rows",
-                queryEndTime - startTime, processedRows.get());
-
-        processResults(
-                resultList,
-                startTime,
-                queryEndTime,
-                processedRows.get(),
-                activeThresholdRatio,
-                activeThresholdTraffic
-        );
-    }
-
-    private void processResults(
-            List<AnalyseOverDownloadedResult> resultList,
-            long startTime,
-            long queryEndTime,
-            long processedRows,
-            double activeThresholdRatio,
-            long activeThresholdTraffic
-    ) {
         StringBuilder sb = new StringBuilder();
         int violationCount = 0;
-        int processedCount = 0;
+        long processedCandidates = 0;
 
-        // 使用迭代器遍历，处理完立即从 map 中移除，减少内存占用
-        var iterator = resultList.iterator();
-        while (iterator.hasNext()) {
-            var entry = iterator.next();
-            if (entry.getTorrentSize() <= 0) continue;
-            IPAddress ip = IPAddressUtil.getIPAddress(entry.getPeerIp());
-            processedCount++;
+        for (AnalyseOverDownloadedCandidate candidate : candidates) {
+            if (candidate == null || candidate.getPeerIp() == null) {
+                continue;
+            }
+            IPAddress ip = IPAddressUtil.getIPAddress(candidate.getPeerIp());
+            if (ip == null) {
+                continue;
+            }
+            var bounds = toInetRangeBounds(ip);
+            AnalyseOverDownloadedResult entry = this.baseMapper.analyseOverDownloadedByCandidate(
+                    candidate.getPeerIp(),
+                    bounds.getLeft(),
+                    bounds.getRight(),
+                    candidate.getTorrentId(),
+                    afterTimestamp,
+                    activeThresholdTraffic,
+                    activeThresholdRatio
+            );
+            processedCandidates++;
+            if (entry == null || entry.getTorrentSize() <= 0) {
+                continue;
+            }
             var pureUploaded = entry.getTotalToPeerTraffic() - entry.getTotalFromPeerTraffic();
             var ratio = ((double) pureUploaded / entry.getTorrentSize());
-            if (ratio > activeThresholdRatio) {
-                if (pureUploaded > activeThresholdTraffic) {
-                    violationCount++;
-                    sb.append("# [Sparkle3 过量下载在线分析] ")
-                            .append(" 过量下载比率: ").append(String.format("%.2f", ratio * 100)).append("%")
-                            .append(" (100% = 完整下载一次种子大小)")
-                            .append("BTN 网络发送到此 Peer 的流量: ").append(MsgUtil.humanReadableByteCountBin(entry.getTotalToPeerTraffic()))
-                            .append(", BTN 网络从此 Peer 接收的流量: ").append(MsgUtil.humanReadableByteCountBin(entry.getTotalFromPeerTraffic()))
-                            //.append(", 跨种计算数量: ").append(calc.getTorrentCount())
-                            .append("\n")
-                            .append(ip.toCompressedString()).append("\n");
-                }
+            if (ratio > activeThresholdRatio && pureUploaded > activeThresholdTraffic) {
+                violationCount++;
+                sb.append("# [Sparkle3 过量下载在线分析] ")
+                        .append(" 过量下载比率: ").append(String.format("%.2f", ratio * 100)).append("%")
+                        .append(" (100% = 完整下载一次种子大小)")
+                        .append("BTN 网络发送到此 Peer 的流量: ").append(MsgUtil.humanReadableByteCountBin(entry.getTotalToPeerTraffic()))
+                        .append(", BTN 网络从此 Peer 接收的流量: ").append(MsgUtil.humanReadableByteCountBin(entry.getTotalFromPeerTraffic()))
+                        //.append(", 跨种计算数量: ").append(calc.getTorrentCount())
+                        .append("\n")
+                        .append(ip.toCompressedString()).append("\n");
             }
 
-            // 处理完立即移除，释放内存
-            iterator.remove();
-
-            // 每处理 1000 条记录记录一次进度
-            if (processedCount % 1000 == 0) {
-                log.debug("[OverDownload Analysis] Processed {}/{} IPs, found {} violations so far",
-                        processedCount, processedCount, violationCount);
+            if (processedCandidates % 1000 == 0) {
+                log.debug("[OverDownload Analysis] Processed {}/{} candidates, found {} violations so far",
+                        processedCandidates, candidates.size(), violationCount);
             }
         }
 
+        long queryEndTime = System.currentTimeMillis();
         redisTemplate.opsForValue().set(RedisKeyConstant.ANALYSE_OVER_DOWNLOAD_VOTE_VALUE.getKey(), sb.toString());
         redisTemplate.opsForValue().set(RedisKeyConstant.ANALYSE_OVER_DOWNLOAD_VOTE_VERSION.getKey(), Hashing.crc32c().hashString(sb.toString(), StandardCharsets.UTF_8).toString());
 
         long totalTime = System.currentTimeMillis() - startTime;
         long queryTime = queryEndTime - startTime;
-        log.info("[OverDownload Analysis] Completed in {} ms (query: {} ms, processing: {} ms), detected {} violations (ratio > {}, traffic > {} bytes)",
-                totalTime, queryTime, totalTime - queryTime, violationCount,
+        log.info("[OverDownload Analysis] Completed in {} ms (query: {} ms, processing: {} ms), scanned {} candidates, detected {} violations (ratio > {}, traffic > {} bytes)",
+                totalTime, queryTime, totalTime - queryTime, processedCandidates, violationCount,
                 activeThresholdRatio, activeThresholdTraffic);
-        if (queryTime > 0) {
-            log.info("[OverDownload Analysis] Performance: {} rows/sec", processedRows * 1000.0 / queryTime);
-        }
     }
 
     @Override

@@ -942,4 +942,17 @@ V129 删除用户签名档功能的 `user_signature_cards`、`signature_template
 
 `external_renderer_nodes`（V127/V128 创建）和后台「应用 → 外部渲染器」入口保留，目前没有业务模块调用。`data/usersignatures` 磁盘缓存目录不再使用，可手动删除。
 
+### 规则分析索引优化
+
+V130 优化规则分析索引并调整 `swarm_tracker` 的表级 `autovacuum` 参数：
+- 在 `public.swarm_tracker` 上通过 `CONCURRENTLY` 新建统一的窄局部覆盖索引 `swarm_tracker_analyse_covering_idx`（包含 `peer_ip`、`torrent_id`、`userapps_id`、`to_peer_traffic`、`from_peer_traffic`、`peer_progress`），并清理未使用的旧/重复索引（`swarm_tracker_first_time_seen_idx`、`idx_swarm_tracker_peer_cidr`、`swarm_tracker_last_time_seen_asc_idx`、`swarm_tracker_overdownload_covering_idx`、`swarm_tracker_analyse_composite_idx`）。
+- 调整 `public.swarm_tracker` 的 `autovacuum_vacuum_scale_factor = 0.02` 与 `autovacuum_vacuum_insert_scale_factor = 0.05`，保持 Visibility Map 新鲜以降低 `Index Only Scan` 回表。
+- 所有索引变更均在线执行，无需停机维护窗口；构建过程会占用额外磁盘 I/O，建议在低峰期升级。
+
+- **用户入口**：`设置 → 签名档`（`/user/settings/signatures`），支持创建多个签名档、独立/合并查看与点击统计、可视化拖拽槽位编辑、实时预览，以及生成 WebP 格式的 BBCode / HTML / Markdown / IMG 四种嵌入代码。
+- **签名档后台入口**：`内容 → 签名档`（`/admin/signatures`，仅管理员），管理全局返回模式开关（正常渲染 / 固定图片 / 固定签名档 / 1×1 透明像素）、缓存时长（默认 3600 秒）、每用户最大数量、缓存清理与模板管理。
+- **外部渲染器入口**：`应用 → 外部渲染器`（`/admin/external-renderers`，仅管理员），封装通用 `ExternalRendererService` 供签名档及其他模块复用。支持两种交付模式：
+  - `PROXY`（代理返回）：渲染器返回 WebP 图片字节，主站写入本地 `data/usersignatures` 磁盘缓存并由 `signature-cache-cleanup` 定时清理。
+  - `DIRECT_REDIRECT`（302 直连）：渲染器将 WebP 写入本地磁盘并用 SQLite（WAL 模式）或 Redis 维护元数据与 TTL，主站通过 Redis 缓存重定向地址并 302 跳转至渲染器公开 URL。
+- **高并发与异步优化**：多节点按拉普拉斯平滑成功率加权平滑轮询（SWRR）与熔断故障转移；同键并发回源采用单飞合并防缓存击穿；变更与临期缓存通过 Redis 去重锁 + MQ（`signature_render_refresh`，无 RocketMQ 时自动回退本地虚拟线程异步）执行后台预热与 SWR 刷新。
 - **独立渲染服务**：从 [sparkle3-html-render](https://github.com/PBH-BTN/sparkle3-html-render) 仓库构建（含 GitHub Actions 自动发布 Docker 镜像到 GHCR 及上传非 PR 构建产物），配置 `RENDER_SECRET`、`METADATA_STORE`（`sqlite`/`redis`）、`MAX_CONCURRENCY` 等环境变量后接入后台。

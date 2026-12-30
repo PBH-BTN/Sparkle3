@@ -131,6 +131,11 @@ public class OpenApiConfiguration {
         };
     }
 
+    @Bean
+    OpenApiResponseCacheFilter sparkleOpenApiResponseCacheFilter() {
+        return new OpenApiResponseCacheFilter();
+    }
+
     private static SecurityScheme headerKey(String name, String description) {
         return apiKey(SecurityScheme.In.HEADER, name, description);
     }

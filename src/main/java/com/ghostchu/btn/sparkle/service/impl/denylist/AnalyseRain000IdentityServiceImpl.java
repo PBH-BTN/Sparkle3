@@ -34,7 +34,7 @@ public class AnalyseRain000IdentityServiceImpl extends AbstractAnalyseRuleServic
     @Autowired
     private AnalyseModuleConfigService moduleConfigService;
 
-    @Transactional
+    @Transactional(readOnly = true)
     public void analyseRain000Identity() {
         if (!moduleConfigService.isEnabled("rain000-identity-analyse")) {
             return;

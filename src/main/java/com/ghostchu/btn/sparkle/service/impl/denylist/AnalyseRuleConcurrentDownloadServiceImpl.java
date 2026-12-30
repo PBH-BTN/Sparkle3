@@ -38,7 +38,7 @@ public class AnalyseRuleConcurrentDownloadServiceImpl extends AbstractAnalyseRul
     @Autowired
     private AnalyseModuleConfigService moduleConfigService;
 
-    @Transactional
+    @Transactional(readOnly = true)
     public void analyseConcurrentDownload() {
         if (!moduleConfigService.isEnabled("concurrent-download-analyse")) {
             return;
@@ -55,13 +55,21 @@ public class AnalyseRuleConcurrentDownloadServiceImpl extends AbstractAnalyseRul
         log.info("Performing concurrent download analysis with duration: {} ms, thresholdConcurrent: {}, thresholdUserapps: {}",
                 activeDuration, activeThresholdConcurrent, activeThresholdUserapps);
         var afterTimestamp = OffsetDateTime.now().minus(activeDuration, ChronoUnit.MILLIS);
+        long minConcurrent = (long) Math.ceil(activeThresholdConcurrent);
+        long minUserapps = (long) Math.ceil(activeThresholdUserapps);
         StringBuilder sb = new StringBuilder();
 
-        try (var cursor = this.baseMapper.analyseConcurrentDownload(afterTimestamp)) {
-            // 必须在 try 块内完成迭代
+        this.baseMapper.setLocalWorkMem(ANALYSE_HEAVY_LOCAL_WORK_MEM);
+        try (var cursor = this.baseMapper.analyseConcurrentDownload(
+                afterTimestamp,
+                minConcurrent,
+                minUserapps
+        )) {
             for (var result : cursor) {
                 IPAddress ip = IPAddressUtil.getIPAddress(result.getPeerIp());
-                // 边遍历边过滤边输出，不创建中间 List
+                if (ip == null) {
+                    continue;
+                }
                 if (result.getTorrentCount() >= activeThresholdConcurrent
                         && result.getUserappsCount() >= activeThresholdUserapps) {
                     if (ip.isIPv6()) {
@@ -80,9 +88,11 @@ public class AnalyseRuleConcurrentDownloadServiceImpl extends AbstractAnalyseRul
             return;
         }
 
-        redisTemplate.opsForValue().set(RedisKeyConstant.ANALYSE_CONCURRENT_DOWNLOAD_VALUE.getKey(), sb.toString());
-        redisTemplate.opsForValue().set(RedisKeyConstant.ANALYSE_CONCURRENT_DOWNLOAD_VERSION.getKey(), Hashing.crc32c().hashString(sb.toString(), StandardCharsets.UTF_8).toString());
-        log.info("Concurrent download analysis completed. Result length: {}, version: {}", sb.length(), redisTemplate.opsForValue().get(RedisKeyConstant.ANALYSE_CONCURRENT_DOWNLOAD_VERSION.getKey()));
+        String content = sb.toString();
+        String version = Hashing.crc32c().hashString(content, StandardCharsets.UTF_8).toString();
+        redisTemplate.opsForValue().set(RedisKeyConstant.ANALYSE_CONCURRENT_DOWNLOAD_VALUE.getKey(), content);
+        redisTemplate.opsForValue().set(RedisKeyConstant.ANALYSE_CONCURRENT_DOWNLOAD_VERSION.getKey(), version);
+        log.info("Concurrent download analysis completed. Result length: {}, version: {}", content.length(), version);
     }
 
     @Override
