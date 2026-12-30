@@ -15,3 +15,9 @@ ALTER TABLE public.swarm_tracker SET (
     autovacuum_vacuum_scale_factor = 0.02,
     autovacuum_vacuum_insert_scale_factor = 0.05
 );
+
+INSERT INTO public.app_config_entries
+    (config_key, config_value, value_type, config_group, source, sensitive, hot_reload)
+VALUES
+    ('sparkle.analyse.serialize-heavy-db-tasks', 'true', 'boolean', 'sparkle.analyse', 'sql-default', false, true)
+ON CONFLICT (config_key) DO NOTHING;
