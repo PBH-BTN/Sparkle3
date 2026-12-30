@@ -19,11 +19,18 @@ import java.util.List;
 import java.util.Map;
 
 public abstract class AbstractAnalyseRuleServiceImpl extends ServiceImpl<AnalyseRuleMapper, AnalyseRule> implements IAnalyseRuleService {
+    protected static final String ANALYSE_LOCAL_WORK_MEM = "32MB";
 
     public AbstractAnalyseRuleServiceImpl() {
     }
 
     public abstract Pair<@Nullable String, @Nullable String> getGeneratedContent();
+
+    protected @NotNull Pair<String, String> toInetRangeBounds(@NotNull IPAddress address) {
+        String startIp = address.getLower().withoutPrefixLength().toCompressedString();
+        String endIp = address.getUpper().withoutPrefixLength().toCompressedString();
+        return Pair.of(startIp, endIp);
+    }
 
     protected <T> void mergeIps(@NotNull DualIPv4v6AssociativeTries<T> tries) {
         IPv4Address[] ipv4Prefixes = commonMergeIpsV4(tries.getIPv4Trie());

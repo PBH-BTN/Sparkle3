@@ -27,10 +27,21 @@ import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.locks.ReentrantLock;
 
 @Component
 @Slf4j
 public class AnalyseModuleScheduler {
+    private static final Set<String> SERIALIZED_HEAVY_DB_MODULES = Set.of(
+            "untrusted-vote",
+            "overdownload-analyse",
+            "concurrent-download-analyse",
+            "mass-download-monitor",
+            "random-identity-analyse",
+            "rain000-identity-analyse",
+            "gopeeddev-identity-analyse",
+            "datacenter-highrisk-analyse"
+    );
     private final TaskScheduler taskScheduler;
     private final AnalyseModuleConfigService configService;
     private final AnalyseModuleExecutionService executionService;
@@ -39,6 +50,7 @@ public class AnalyseModuleScheduler {
     private final Map<String, ScheduledFuture<?>> futures = new ConcurrentHashMap<>();
     private final Map<String, String> signatures = new ConcurrentHashMap<>();
     private final Map<String, AtomicBoolean> running = new ConcurrentHashMap<>();
+    private final ReentrantLock heavyDbAnalysisLock = new ReentrantLock(true);
 
     public AnalyseModuleScheduler(
             @Qualifier("taskScheduler") TaskScheduler taskScheduler,
@@ -184,6 +196,10 @@ public class AnalyseModuleScheduler {
         );
         long startedNanos = System.nanoTime();
         log.info("Starting analysis module {} ({})", moduleId, trigger);
+        boolean serialized = SERIALIZED_HEAVY_DB_MODULES.contains(moduleId);
+        if (serialized) {
+            heavyDbAnalysisLock.lock();
+        }
         try (var outcome = new MonitoredTaskOutcome()) {
             if (configService.isEnabled(moduleId)) {
                 runner.run();
@@ -195,6 +211,9 @@ public class AnalyseModuleScheduler {
             execution.failure(exception);
             log.error("Analysis module {} failed", moduleId, exception);
         } finally {
+            if (serialized) {
+                heavyDbAnalysisLock.unlock();
+            }
             moduleRunning.set(false);
             log.info(
                     "Finished analysis module {} ({}) in {}ms",

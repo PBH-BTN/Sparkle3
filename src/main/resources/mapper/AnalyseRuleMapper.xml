@@ -1,6 +1,9 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
 <mapper namespace="com.ghostchu.btn.sparkle.mapper.AnalyseRuleMapper">
+    <select id="setLocalWorkMem" resultType="string">
+        SELECT set_config('work_mem', #{workMem}, true)
+    </select>
     <resultMap id="analyseByModuleResult" type="com.ghostchu.btn.sparkle.mapper.customresult.AnalyseByModuleResult">
         <result column="peer_ip_cidr" property="peerIpCidr"/>
         <result column="iso" property="iso"/>
@@ -12,26 +15,22 @@
     </resultMap>
     <select id="analyseByModule" resultMap="analyseByModuleResult" fetchSize="100">
         SELECT
-        CASE
-        WHEN family(peer_ip::inet) = 4 THEN host(peer_ip::cidr)
-        WHEN family(peer_ip::inet) = 6 THEN set_masklen(peer_ip::cidr, 56)::text
-        END AS peer_ip_cidr,
-        (peer_geoip ->> 'countryIso'::text) AS iso,
-        (peer_geoip ->> 'cityName'::text) AS city,
-        count(peer_ip) AS ban_count,
-        count(distinct userapps_id) AS userapps_count,
-        SUM(to_peer_traffic) AS to_peer_traffic,
-        SUM(from_peer_traffic) AS from_peer_traffic
+            CASE
+                WHEN family(peer_ip) = 4 THEN host(peer_ip)
+                WHEN family(peer_ip) = 6 THEN set_masklen(peer_ip::cidr, 56)::text
+            END AS peer_ip_cidr,
+            count(*) AS ban_count,
+            count(distinct userapps_id) AS userapps_count,
+            SUM(to_peer_traffic) AS to_peer_traffic,
+            SUM(from_peer_traffic) AS from_peer_traffic
         FROM ban_history
-        WHERE ((populate_time > #{afterTimestamp})
-        AND (module_name IN
-        <foreach collection="moduleName" item="item" open="(" separator="," close=")">
-            #{item}
-        </foreach>
-        ))
-        AND (to_peer_traffic - from_peer_traffic) > 268435456
-        GROUP BY peer_ip_cidr, iso, city
-        ORDER BY ban_count DESC, userapps_count DESC
+        WHERE populate_time > #{afterTimestamp}
+          AND module_name IN
+          <foreach collection="moduleName" item="item" open="(" separator="," close=")">
+              #{item}
+          </foreach>
+          AND (to_peer_traffic - from_peer_traffic) > 268435456
+        GROUP BY peer_ip_cidr
     </select>
     <resultMap id="analyseOverDownloadedResult"
                type="com.ghostchu.btn.sparkle.mapper.customresult.AnalyseOverDownloadedResult">
@@ -112,6 +111,58 @@
         WHERE t.size > 0
         ORDER BY fs.pure_upload DESC
     </select>
+    <resultMap id="analyseOverDownloadedCandidateResult"
+               type="com.ghostchu.btn.sparkle.mapper.customresult.AnalyseOverDownloadedCandidate">
+        <result column="peer_ip" property="peerIp"/>
+        <result column="torrent_id" property="torrentId"/>
+    </resultMap>
+    <select id="analyseOverDownloadedCandidates" resultMap="analyseOverDownloadedCandidateResult">
+        SELECT
+            CASE
+                WHEN family(peer_ip) = 4 THEN host(peer_ip)
+                WHEN family(peer_ip) = 6 THEN set_masklen(peer_ip::cidr, 56)::text
+            END AS peer_ip,
+            torrent_id
+        FROM public.swarm_tracker
+        WHERE last_time_seen &gt;= #{afterTimestamp}
+          AND to_peer_traffic &gt; 0
+          AND (to_peer_traffic - from_peer_traffic) &gt; 0
+        GROUP BY 1, torrent_id
+        HAVING SUM(to_peer_traffic - from_peer_traffic) &gt; #{thresholdTraffic}
+    </select>
+    <select id="analyseOverDownloadedByCandidate" resultMap="analyseOverDownloadedResult">
+        WITH latest_swarm AS (
+            SELECT DISTINCT ON (userapps_id, peer_ip, torrent_id)
+                from_peer_traffic,
+                to_peer_traffic
+            FROM public.swarm_tracker
+            WHERE peer_ip &gt;= #{startIp}::inet
+              AND peer_ip &lt;= #{endIp}::inet
+              AND torrent_id = #{torrentId}
+              AND last_time_seen &gt;= #{afterTimestamp}
+            ORDER BY userapps_id, peer_ip, torrent_id, to_peer_traffic DESC, last_time_seen DESC
+        ),
+        aggregated AS (
+            SELECT
+                SUM(from_peer_traffic) AS total_from_traffic,
+                SUM(to_peer_traffic) AS total_to_traffic,
+                SUM(to_peer_traffic) - SUM(from_peer_traffic) AS pure_upload
+            FROM latest_swarm
+            WHERE (to_peer_traffic - from_peer_traffic) &gt; 0
+        )
+        SELECT
+            #{peerIpCidr} AS st_peer_ip,
+            t.id AS st_torrent_id,
+            a.total_from_traffic AS st_from_peer_traffic,
+            a.total_to_traffic AS st_to_peer_traffic,
+            t.size AS t_torrent_size,
+            a.pure_upload AS pure_to_peer_traffic
+        FROM aggregated a
+        JOIN public.torrent t ON t.id = #{torrentId}
+        WHERE t.size &gt; 0
+          AND a.pure_upload &gt; #{thresholdTraffic}
+          AND a.pure_upload &gt; (t.size::numeric * #{thresholdRatio})
+    </select>
     
     <!-- Materialized View Query - Ultra-fast alternative using pre-aggregated data -->
     <select id="analyseOverDownloadedFromMaterializedViewWithHandler" resultMap="analyseOverDownloadedResult" fetchSize="100">
@@ -166,6 +217,37 @@
                  userapps_count DESC
         LIMIT 1000
     </select>
+    <select id="analyseConcurrentDownloadCandidates" resultType="string">
+        SELECT
+            CASE
+                WHEN family(peer_ip) = 4 THEN host(peer_ip)
+                WHEN family(peer_ip) = 6 THEN set_masklen(peer_ip::cidr, 56)::text
+            END AS peer_ip
+        FROM public.swarm_tracker
+        WHERE last_time_seen &gt;= #{afterTimestamp}
+          AND to_peer_traffic &gt; 0
+          AND peer_progress &lt; 1.0
+          AND (to_peer_traffic - from_peer_traffic) &gt; 0
+        GROUP BY 1
+        HAVING COUNT(*) &gt;= #{thresholdConcurrent}
+    </select>
+    <select id="analyseConcurrentDownloadByRange" resultMap="analyseConcurrentDownloadResult">
+        SELECT
+            #{peerIpCidr} AS peer_ip,
+            COUNT(DISTINCT torrent_id) AS torrent_count,
+            COUNT(DISTINCT userapps_id) AS userapps_count,
+            SUM(to_peer_traffic) AS total_to_peer_traffic,
+            SUM(from_peer_traffic) AS total_from_peer_traffic
+        FROM public.swarm_tracker
+        WHERE peer_ip &gt;= #{startIp}::inet
+          AND peer_ip &lt;= #{endIp}::inet
+          AND last_time_seen &gt;= #{afterTimestamp}
+          AND to_peer_traffic &gt; 0
+          AND peer_progress &lt; 1.0
+          AND (to_peer_traffic - from_peer_traffic) &gt; 0
+        HAVING COUNT(DISTINCT torrent_id) &gt;= #{thresholdConcurrent}
+           AND COUNT(DISTINCT userapps_id) &gt;= #{thresholdUserapps}
+    </select>
     <resultMap id="analyseMassDownloadResult"
                type="com.ghostchu.btn.sparkle.mapper.customresult.AnalyseMassDownloadResult">
         <result column="peer_ip_cidr" property="peerIpCidr"/>
@@ -175,63 +257,40 @@
         <result column="torrent_count" property="torrentCount"/>
         <result column="latest_seen_at" property="latestSeenAt"/>
     </resultMap>
-    <select id="analyseMassDownload" resultMap="analyseMassDownloadResult" fetchSize="100">
-        WITH latest_reports AS MATERIALIZED (
-            SELECT DISTINCT ON (
-                swarm.userapps_id,
-                swarm.user_downloader,
-                swarm.torrent_id,
-                swarm.peer_ip,
-                swarm.peer_port
-            )
-                swarm.userapps_id,
-                swarm.user_downloader,
-                swarm.torrent_id,
-                swarm.peer_ip,
-                swarm.peer_port,
-                GREATEST(swarm.to_peer_traffic, 0)::numeric AS download_bytes,
-                swarm.last_time_seen
-            FROM public.swarm_tracker swarm
-            WHERE swarm.last_time_seen &gt;= #{afterTimestamp}
-              AND swarm.last_time_seen &lt; NOW()
-              AND swarm.to_peer_traffic &gt; 0
-            ORDER BY
-                swarm.userapps_id,
-                swarm.user_downloader,
-                swarm.torrent_id,
-                swarm.peer_ip,
-                swarm.peer_port,
-                swarm.last_time_seen DESC,
-                swarm.id DESC
-        ),
-        grouped AS (
-            SELECT
-                CASE family(latest.peer_ip)
-                    WHEN 4 THEN
-                        CASE
-                            WHEN #{ipv4Prefix} = 32 THEN host(latest.peer_ip)
-                            ELSE network(set_masklen(latest.peer_ip, #{ipv4Prefix}))::text
-                        END
-                    WHEN 6 THEN network(set_masklen(latest.peer_ip, #{ipv6Prefix}))::text
-                END AS peer_ip_cidr,
-                SUM(latest.download_bytes)::numeric AS download_bytes,
-                COUNT(DISTINCT latest.userapps_id)::bigint AS reporter_count,
-                COUNT(*)::bigint AS connection_count,
-                COUNT(DISTINCT latest.torrent_id)::bigint AS torrent_count,
-                MAX(latest.last_time_seen) AS latest_seen_at
-            FROM latest_reports latest
-            GROUP BY peer_ip_cidr
-        )
+    <select id="analyseMassDownloadCandidates" resultType="string">
         SELECT
-            grouped.peer_ip_cidr,
-            grouped.download_bytes::text AS download_bytes,
-            grouped.reporter_count,
-            grouped.connection_count,
-            grouped.torrent_count,
-            grouped.latest_seen_at
-        FROM grouped
-        WHERE grouped.download_bytes &gt; #{thresholdDownload}
-        ORDER BY grouped.download_bytes DESC, grouped.peer_ip_cidr
+            CASE family(swarm.peer_ip)
+                WHEN 4 THEN
+                    CASE
+                        WHEN #{ipv4Prefix} = 32 THEN host(swarm.peer_ip)
+                        ELSE network(set_masklen(swarm.peer_ip, #{ipv4Prefix}))::text
+                    END
+                WHEN 6 THEN network(set_masklen(swarm.peer_ip, #{ipv6Prefix}))::text
+            END AS peer_ip_cidr
+        FROM public.swarm_tracker swarm
+        WHERE swarm.last_time_seen &gt;= #{afterTimestamp}
+          AND swarm.last_time_seen &lt; #{beforeTimestamp}
+          AND swarm.to_peer_traffic &gt; 0
+          AND swarm.userapps_id IS NOT NULL
+        GROUP BY 1
+        HAVING SUM(swarm.to_peer_traffic) &gt; #{thresholdDownload}
+    </select>
+    <select id="analyseMassDownloadByRange" resultMap="analyseMassDownloadResult">
+        SELECT
+            #{peerIpCidr} AS peer_ip_cidr,
+            SUM(swarm.to_peer_traffic)::text AS download_bytes,
+            COUNT(DISTINCT swarm.userapps_id)::bigint AS reporter_count,
+            COUNT(*)::bigint AS connection_count,
+            COUNT(DISTINCT swarm.torrent_id)::bigint AS torrent_count,
+            MAX(swarm.last_time_seen) AS latest_seen_at
+        FROM public.swarm_tracker swarm
+        WHERE swarm.peer_ip &gt;= #{startIp}::inet
+          AND swarm.peer_ip &lt;= #{endIp}::inet
+          AND swarm.last_time_seen &gt;= #{afterTimestamp}
+          AND swarm.last_time_seen &lt; #{beforeTimestamp}
+          AND swarm.to_peer_traffic &gt; 0
+          AND swarm.userapps_id IS NOT NULL
+        HAVING SUM(swarm.to_peer_traffic) &gt; #{thresholdDownload}
     </select>
     <resultMap id="analyseIpAndIdentityResult"
                type="com.ghostchu.btn.sparkle.mapper.customresult.AnalyseIPAndIdentityResult">
@@ -250,7 +309,6 @@
           AND NOT starts_with(peer_client_name, '-XL00')
           AND NOT starts_with(peer_client_name, 'FD')
           AND NOT starts_with(peer_client_name, 'MG')
-          AND populate_time >= #{afterTimestamp}
         ORDER BY peer_ip
         LIMIT 1000
     </select>
@@ -275,8 +333,8 @@
         FROM ban_history
         WHERE populate_time >= #{afterTimestamp}
           AND peer_id &lt;> ''
-          AND starts_with(peer_client_name, 'Rain 0.0.0')
-          AND NOT starts_with(peer_id, '-RN')
+          AND peer_client_name LIKE 'Rain 0.0.0%'
+          AND peer_id NOT LIKE '-RN%'
         ORDER BY peer_ip
         LIMIT 1000
     </select>
@@ -287,8 +345,8 @@
         FROM swarm_tracker
         WHERE last_time_seen >= #{afterTimestamp}
           AND peer_id &lt;> ''
-          AND starts_with(peer_client_name, 'Rain 0.0.0')
-          AND NOT starts_with(peer_id, '-RN')
+          AND peer_client_name LIKE 'Rain 0.0.0%'
+          AND peer_id NOT LIKE '-RN%'
         ORDER BY peer_ip
         LIMIT 1000
     </select>
@@ -299,8 +357,8 @@
         FROM ban_history
         WHERE populate_time >= #{afterTimestamp}
             AND peer_id IS NOT NULL
-            AND starts_with(peer_client_name, 'Gopeed')
-            AND NOT starts_with(peer_id, '-GP')
+            AND peer_client_name LIKE 'Gopeed%'
+            AND peer_id NOT LIKE '-GP%'
         ORDER BY peer_ip
         LIMIT 1000
     </select>
@@ -311,8 +369,8 @@
         FROM swarm_tracker
         WHERE last_time_seen >= #{afterTimestamp}
             AND peer_id IS NOT NULL
-            AND starts_with(peer_client_name, 'Gopeed')
-            AND NOT starts_with(peer_id, '-GP')
+            AND peer_client_name LIKE 'Gopeed%'
+            AND peer_id NOT LIKE '-GP%'
         ORDER BY peer_ip
         LIMIT 1000
     </select>
@@ -320,13 +378,11 @@
         SELECT DISTINCT peer_ip
         FROM ban_history
         WHERE populate_time >= #{afterTimestamp}
-          AND ((peer_client_name LIKE 'qBittorrent/4.6.7%'
-            OR peer_client_name LIKE 'qBittorrent 4.6.7%')
-            OR (peer_client_name LIKE 'aria2/1.37.0%'
-                OR peer_client_name LIKE 'aria2/1.37.0%')
-            OR (peer_client_name LIKE 'Gopeed dev%'
-                OR peer_client_name LIKE 'Gopeed dev%'))
-          AND peer_geoip ->> 'netType' = '数据中心'
+          AND (peer_client_name LIKE 'qBittorrent/4.6.7%'
+            OR peer_client_name LIKE 'qBittorrent 4.6.7%'
+            OR peer_client_name LIKE 'aria2/1.37.0%'
+            OR peer_client_name LIKE 'Gopeed dev%')
+          AND peer_geoip @> '{"netType": "数据中心"}'::jsonb
         ORDER BY peer_ip
         LIMIT 1000
     </select>
@@ -334,13 +390,11 @@
     SELECT DISTINCT peer_ip
     FROM swarm_tracker
     WHERE last_time_seen >= #{afterTimestamp}
-      AND ((peer_client_name LIKE 'qBittorrent/4.6.7%'
-        OR peer_client_name LIKE 'qBittorrent 4.6.7%')
-        OR (peer_client_name LIKE 'aria2/1.37.0%'
-            OR peer_client_name LIKE 'aria2/1.37.0%')
-        OR (peer_client_name LIKE 'Gopeed dev%'
-            OR peer_client_name LIKE 'Gopeed dev%'))
-      AND peer_geoip ->> 'netType' = '数据中心'
+      AND (peer_client_name LIKE 'qBittorrent/4.6.7%'
+        OR peer_client_name LIKE 'qBittorrent 4.6.7%'
+        OR peer_client_name LIKE 'aria2/1.37.0%'
+        OR peer_client_name LIKE 'Gopeed dev%')
+      AND peer_geoip @> '{"netType": "数据中心"}'::jsonb
     ORDER BY peer_ip
     LIMIT 1000
 </select>

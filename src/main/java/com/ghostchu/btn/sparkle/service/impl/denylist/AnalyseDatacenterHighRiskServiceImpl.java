@@ -34,7 +34,7 @@ public class AnalyseDatacenterHighRiskServiceImpl extends AbstractAnalyseRuleSer
     @Autowired
     private AnalyseModuleConfigService moduleConfigService;
 
-    @Transactional
+    @Transactional(readOnly = true)
     public void analyseDatacenterHighRisk() {
         if (!moduleConfigService.isEnabled("datacenter-highrisk-analyse")) {
             return;

@@ -5,6 +5,7 @@ import com.ghostchu.btn.sparkle.entity.AnalyseRule;
 import com.ghostchu.btn.sparkle.mapper.customresult.AnalyseByModuleResult;
 import com.ghostchu.btn.sparkle.mapper.customresult.AnalyseConcurrentDownloadResult;
 import com.ghostchu.btn.sparkle.mapper.customresult.AnalyseMassDownloadResult;
+import com.ghostchu.btn.sparkle.mapper.customresult.AnalyseOverDownloadedCandidate;
 import com.ghostchu.btn.sparkle.mapper.customresult.AnalyseOverDownloadedResult;
 import com.ghostchu.btn.sparkle.mapper.customresult.AnalyseIPAndIdentityResult;
 import org.apache.ibatis.cursor.Cursor;
@@ -25,6 +26,8 @@ import java.util.List;
  * @since 2025-11-29
  */
 public interface AnalyseRuleMapper extends BaseMapper<AnalyseRule> {
+    String setLocalWorkMem(@Param("workMem") @NotNull String workMem);
+
     @NotNull
     Cursor<AnalyseByModuleResult> analyseByModule(@NotNull OffsetDateTime afterTimestamp, @NotNull List<String> moduleName);
 
@@ -32,6 +35,22 @@ public interface AnalyseRuleMapper extends BaseMapper<AnalyseRule> {
     Cursor<AnalyseOverDownloadedResult> analyseOverDownloaded(@NotNull OffsetDateTime afterTimestamp);
 
     void analyseOverDownloadedWithHandler(@NotNull OffsetDateTime afterTimestamp, ResultHandler<AnalyseOverDownloadedResult> handler);
+
+    @NotNull
+    List<AnalyseOverDownloadedCandidate> analyseOverDownloadedCandidates(
+            @Param("afterTimestamp") @NotNull OffsetDateTime afterTimestamp,
+            @Param("thresholdTraffic") long thresholdTraffic
+    );
+
+    AnalyseOverDownloadedResult analyseOverDownloadedByCandidate(
+            @Param("peerIpCidr") @NotNull String peerIpCidr,
+            @Param("startIp") @NotNull String startIp,
+            @Param("endIp") @NotNull String endIp,
+            @Param("torrentId") long torrentId,
+            @Param("afterTimestamp") @NotNull OffsetDateTime afterTimestamp,
+            @Param("thresholdTraffic") long thresholdTraffic,
+            @Param("thresholdRatio") double thresholdRatio
+    );
 
     void analyseOverDownloadedFromMaterializedViewWithHandler(@NotNull OffsetDateTime afterTimestamp, ResultHandler<AnalyseOverDownloadedResult> handler);
 
@@ -41,10 +60,35 @@ public interface AnalyseRuleMapper extends BaseMapper<AnalyseRule> {
     Cursor<AnalyseConcurrentDownloadResult> analyseConcurrentDownload(@NotNull OffsetDateTime afterTimestamp);
 
     @NotNull
-    Cursor<AnalyseMassDownloadResult> analyseMassDownload(
+    List<String> analyseConcurrentDownloadCandidates(
             @Param("afterTimestamp") @NotNull OffsetDateTime afterTimestamp,
+            @Param("thresholdConcurrent") long thresholdConcurrent
+    );
+
+    AnalyseConcurrentDownloadResult analyseConcurrentDownloadByRange(
+            @Param("peerIpCidr") @NotNull String peerIpCidr,
+            @Param("startIp") @NotNull String startIp,
+            @Param("endIp") @NotNull String endIp,
+            @Param("afterTimestamp") @NotNull OffsetDateTime afterTimestamp,
+            @Param("thresholdConcurrent") long thresholdConcurrent,
+            @Param("thresholdUserapps") long thresholdUserapps
+    );
+
+    @NotNull
+    List<String> analyseMassDownloadCandidates(
+            @Param("afterTimestamp") @NotNull OffsetDateTime afterTimestamp,
+            @Param("beforeTimestamp") @NotNull OffsetDateTime beforeTimestamp,
             @Param("ipv4Prefix") int ipv4Prefix,
             @Param("ipv6Prefix") int ipv6Prefix,
+            @Param("thresholdDownload") @NotNull BigInteger thresholdDownload
+    );
+
+    AnalyseMassDownloadResult analyseMassDownloadByRange(
+            @Param("peerIpCidr") @NotNull String peerIpCidr,
+            @Param("startIp") @NotNull String startIp,
+            @Param("endIp") @NotNull String endIp,
+            @Param("afterTimestamp") @NotNull OffsetDateTime afterTimestamp,
+            @Param("beforeTimestamp") @NotNull OffsetDateTime beforeTimestamp,
             @Param("thresholdDownload") @NotNull BigInteger thresholdDownload
     );
 

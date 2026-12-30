@@ -58,7 +58,7 @@ public class AnalyseRuleUnTrustVoteServiceImpl extends AbstractAnalyseRuleServic
     @Autowired
     private AnalyseModuleConfigService moduleConfigService;
 
-    @Transactional
+    @Transactional(readOnly = true)
     public void analyseUntrusted() {
         if (!moduleConfigService.isEnabled("untrusted-vote")) {
             return;
@@ -86,6 +86,7 @@ public class AnalyseRuleUnTrustVoteServiceImpl extends AbstractAnalyseRuleServic
         DualIPv4v6AssociativeTries<GeneratedRule> tries = new DualIPv4v6AssociativeTries<>();
         log.info("Performing untrusted vote analysis with duration: {} ms, includeModules: {}, useIPv4: {}, ipv4MinUserAppsVote: {}, ipv4MinBanCountVote: {}, useIPv6: {}, ipv6MinUserAppsVote: {}, ipv6MinBanCountVote: {}",
                 activeDuration, includeModules, useV4, minV4UserApps, minV4Bans, useV6, minV6UserApps, minV6Bans);
+        this.baseMapper.setLocalWorkMem(ANALYSE_LOCAL_WORK_MEM);
         // 在 try-with-resources 块内完成所有 Cursor 操作
         try (var cursor = this.baseMapper.analyseByModule(
                 OffsetDateTime.now().minus(activeDuration, ChronoUnit.MILLIS),

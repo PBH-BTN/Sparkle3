@@ -8,12 +8,13 @@ import java.io.ByteArrayInputStream;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class AnalyseMassDownloadMapperXmlTest {
     @Test
-    void massDownloadStatementDeduplicatesAndFiltersLatestDownloads() throws Exception {
+    void analyseRuleMapperContainsOptimizedStatements() throws Exception {
         String resource = "mapper/AnalyseRuleMapper.xml";
         Configuration configuration = new Configuration();
 
@@ -28,14 +29,71 @@ class AnalyseMassDownloadMapperXmlTest {
             ).parse();
 
             String mapper = new String(xml, StandardCharsets.UTF_8);
-            assertTrue(mapper.contains("swarm.last_time_seen DESC"));
-            assertTrue(mapper.contains("GREATEST(swarm.to_peer_traffic, 0)"));
-            assertTrue(mapper.contains("WHEN #{ipv4Prefix} = 32 THEN host(latest.peer_ip)"));
-            assertTrue(mapper.contains("WHERE grouped.download_bytes &gt; #{thresholdDownload}"));
+            String byModule = extractSelect(mapper, "analyseByModule");
+            assertFalse(byModule.contains("peer_geoip"));
+            assertFalse(byModule.contains("ORDER BY"));
+
+            String massCandidates = extractSelect(mapper, "analyseMassDownloadCandidates");
+            assertFalse(massCandidates.contains("DISTINCT ON"));
+            assertFalse(massCandidates.contains("MATERIALIZED"));
+            assertTrue(massCandidates.contains("WHEN #{ipv4Prefix} = 32 THEN host(swarm.peer_ip)"));
+            assertTrue(massCandidates.contains("swarm.userapps_id IS NOT NULL"));
+            assertTrue(massCandidates.contains("HAVING SUM(swarm.to_peer_traffic) &gt; #{thresholdDownload}"));
+
+            String massRange = extractSelect(mapper, "analyseMassDownloadByRange");
+            assertTrue(massRange.contains("swarm.peer_ip &gt;= #{startIp}::inet"));
+            assertTrue(massRange.contains("swarm.peer_ip &lt;= #{endIp}::inet"));
+
+            String overCandidates = extractSelect(mapper, "analyseOverDownloadedCandidates");
+            assertTrue(overCandidates.contains("to_peer_traffic &gt; 0"));
+            assertTrue(overCandidates.contains("HAVING SUM(to_peer_traffic - from_peer_traffic) &gt; #{thresholdTraffic}"));
+
+            String overByCandidate = extractSelect(mapper, "analyseOverDownloadedByCandidate");
+            assertTrue(overByCandidate.contains("a.pure_upload &gt; #{thresholdTraffic}"));
+            assertTrue(overByCandidate.contains("a.pure_upload &gt; (t.size::numeric * #{thresholdRatio})"));
+
+            String gopeedBan = extractSelect(mapper, "analyseGopeeddevIdentityBanHistory");
+            assertTrue(gopeedBan.contains("peer_client_name LIKE 'Gopeed%'"));
+            assertTrue(gopeedBan.contains("peer_id NOT LIKE '-GP%'"));
+
+            String gopeedSwarm = extractSelect(mapper, "analyseGopeeddevIdentitySwarmTracker");
+            assertTrue(gopeedSwarm.contains("peer_client_name LIKE 'Gopeed%'"));
+            assertTrue(gopeedSwarm.contains("peer_id NOT LIKE '-GP%'"));
+
+            String rainBan = extractSelect(mapper, "analyseRain000IdentityBanHistory");
+            assertTrue(rainBan.contains("peer_client_name LIKE 'Rain 0.0.0%'"));
+            assertTrue(rainBan.contains("peer_id NOT LIKE '-RN%'"));
+
+            String dcBan = extractSelect(mapper, "analyseDatacenterHighRiskBanHistory");
+            assertTrue(dcBan.contains("peer_geoip @> '{\"netType\": \"数据中心\"}'::jsonb"));
         }
 
-        assertNotNull(configuration.getMappedStatement(
-                "com.ghostchu.btn.sparkle.mapper.AnalyseRuleMapper.analyseMassDownload"
-        ));
+        String[] requiredStatements = {
+                "setLocalWorkMem",
+                "analyseByModule",
+                "analyseMassDownloadCandidates",
+                "analyseMassDownloadByRange",
+                "analyseOverDownloadedCandidates",
+                "analyseOverDownloadedByCandidate",
+                "analyseConcurrentDownloadCandidates",
+                "analyseConcurrentDownloadByRange",
+                "analyseGopeeddevIdentityBanHistory",
+                "analyseGopeeddevIdentitySwarmTracker"
+        };
+        for (String statement : requiredStatements) {
+            assertNotNull(
+                    configuration.getMappedStatement("com.ghostchu.btn.sparkle.mapper.AnalyseRuleMapper." + statement),
+                    "Missing statement: " + statement
+            );
+        }
+    }
+
+    private String extractSelect(String xml, String id) {
+        String marker = "<select id=\"" + id + "\"";
+        int start = xml.indexOf(marker);
+        assertTrue(start >= 0, "Missing select id: " + id);
+        int end = xml.indexOf("</select>", start);
+        assertTrue(end > start, "Unterminated select id: " + id);
+        return xml.substring(start, end);
     }
 }
