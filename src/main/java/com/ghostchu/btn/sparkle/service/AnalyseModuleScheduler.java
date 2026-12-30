@@ -42,6 +42,11 @@ public class AnalyseModuleScheduler {
             "gopeeddev-identity-analyse",
             "datacenter-highrisk-analyse"
     );
+    private static final Set<String> MAINTENANCE_MODULES = Set.of(
+            CareerDeduplicationService.MODULE_ID,
+            BanSubmissionGuard.MODULE_ID,
+            AdminMetricsService.CLEANUP_MODULE_ID
+    );
     private final TaskScheduler taskScheduler;
     private final AnalyseModuleConfigService configService;
     private final AnalyseModuleExecutionService executionService;
@@ -241,7 +246,7 @@ public class AnalyseModuleScheduler {
     ) {
         return TaskDefinition.cron(
                 analysisTaskId(moduleId),
-                TaskGroup.ANALYSIS,
+                MAINTENANCE_MODULES.contains(moduleId) ? TaskGroup.MAINTENANCE : TaskGroup.ANALYSIS,
                 TaskKind.SCHEDULED,
                 "admin.modules.items." + moduleId + ".name",
                 "admin.modules.items." + moduleId + ".description",

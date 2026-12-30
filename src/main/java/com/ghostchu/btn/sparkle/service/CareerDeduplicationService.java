@@ -2,12 +2,9 @@ package com.ghostchu.btn.sparkle.service;
 
 import com.ghostchu.btn.sparkle.mapper.CareerBatchMapper;
 import com.ghostchu.btn.sparkle.service.retention.BatchDeleteExecutor;
-import com.ghostchu.btn.sparkle.service.tasks.MonitoredScheduledTask;
 import com.ghostchu.btn.sparkle.service.tasks.MonitoredTaskOutcome;
-import com.ghostchu.btn.sparkle.service.tasks.TaskGroup;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 
 import java.time.OffsetDateTime;
@@ -18,8 +15,9 @@ import java.util.concurrent.atomic.AtomicLong;
 @Service
 @Slf4j
 public class CareerDeduplicationService {
+    public static final String MODULE_ID = "career-deduplication-cleanup";
+    public static final String DEFAULT_CLEANUP_CRON = "0 * * * * *";
     public static final String RETENTION_DAYS_KEY = "sparkle.career.dedup-retention-days";
-    private static final String CLEANUP_CRON = "0 * * * * *";
 
     private final DatabaseConfigService config;
     private final CareerBatchMapper mapper;
@@ -60,14 +58,6 @@ public class CareerDeduplicationService {
         return Integer.parseInt(value);
     }
 
-    @Scheduled(cron = CLEANUP_CRON)
-    @MonitoredScheduledTask(
-            id = "career-deduplication-cleanup",
-            group = TaskGroup.MAINTENANCE,
-            nameKey = "admin.tasks.items.career-deduplication-cleanup.name",
-            descriptionKey = "admin.tasks.items.career-deduplication-cleanup.description",
-            expression = CLEANUP_CRON
-    )
     public void cleanup() {
         var cutoff = OffsetDateTime.now(ZoneOffset.UTC).minusDays(retentionDays());
         var eventsRemoved = new AtomicLong();

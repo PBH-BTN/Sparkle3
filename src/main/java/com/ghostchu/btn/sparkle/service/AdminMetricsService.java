@@ -26,6 +26,8 @@ import java.util.Set;
 @Service
 @Slf4j
 public class AdminMetricsService {
+    public static final String CLEANUP_MODULE_ID = "admin-metrics-cleanup";
+    public static final String DEFAULT_CLEANUP_CRON = "0 15 * * * *";
     private static final String HISTORY_KEY = "sparkle:admin:metrics:host:history";
     private static final Duration RETENTION = Duration.ofDays(8);
     private static final long MAX_SAMPLES = RETENTION.toMinutes();
@@ -116,14 +118,6 @@ public class AdminMetricsService {
         redisTemplate.expire(HISTORY_KEY, KEY_TTL);
     }
 
-    @Scheduled(cron = "0 15 * * * *")
-    @MonitoredScheduledTask(
-            id = "admin-metrics-cleanup",
-            group = TaskGroup.MAINTENANCE,
-            nameKey = "admin.tasks.items.admin-metrics-cleanup.name",
-            descriptionKey = "admin.tasks.items.admin-metrics-cleanup.description",
-            expression = "0 15 * * * *"
-    )
     public void cleanupHistory() {
         try {
             Long removed = trimHistory(Instant.now().toEpochMilli());

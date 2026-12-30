@@ -120,6 +120,18 @@ public class AnalyseModuleConfigService {
                     bool("enabled", "enabled", true),
                     cron("schedule", "schedule", "0 20 2 * * *")
             ),
+            module(CareerDeduplicationService.MODULE_ID, CareerDeduplicationService.MODULE_ID,
+                    bool("enabled", "enabled", true),
+                    cron("schedule", "schedule", CareerDeduplicationService.DEFAULT_CLEANUP_CRON)
+            ),
+            module(BanSubmissionGuard.MODULE_ID, BanSubmissionGuard.MODULE_ID,
+                    bool("enabled", "enabled", true),
+                    cron("schedule", "schedule", BanSubmissionGuard.DEFAULT_CLEANUP_CRON)
+            ),
+            module(AdminMetricsService.CLEANUP_MODULE_ID, AdminMetricsService.CLEANUP_MODULE_ID,
+                    bool("enabled", "enabled", true),
+                    cron("schedule", "schedule", AdminMetricsService.DEFAULT_CLEANUP_CRON)
+            ),
             module("points-settings", "points-settings",
                     bool("login-enabled", "login-enabled", true),
                     bool("active-app-enabled", "active-app-enabled", true),

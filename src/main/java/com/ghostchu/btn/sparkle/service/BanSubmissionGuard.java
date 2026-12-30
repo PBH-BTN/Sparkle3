@@ -43,9 +43,10 @@ import java.util.concurrent.atomic.AtomicLong;
 
 @Service
 public class BanSubmissionGuard {
+    public static final String MODULE_ID = "ban-submission-cleanup";
+    public static final String DEFAULT_CLEANUP_CRON = "0 */10 * * * *";
     static final int REPLAY_WINDOW_DAYS = 7;
     private static final int BATCH_SIZE = 500;
-    private static final String CLEANUP_CRON = "0 */10 * * * *";
     private static final String SECTION = "syncBanHistory";
     private static final Funnel<String> TEXT = (value, sink) -> {
         if (value == null) {
@@ -230,14 +231,6 @@ public class BanSubmissionGuard {
                 .minusDays(Math.max(1, replayWindowDays) - 1L);
     }
 
-    @Scheduled(cron = CLEANUP_CRON)
-    @MonitoredScheduledTask(
-            id = "ban-submission-cleanup",
-            group = TaskGroup.MAINTENANCE,
-            nameKey = "admin.tasks.items.ban-submission-cleanup.name",
-            descriptionKey = "admin.tasks.items.ban-submission-cleanup.description",
-            expression = CLEANUP_CRON
-    )
     public void cleanup() {
         var now = OffsetDateTime.now(ZoneOffset.UTC);
         int replayWindowDays = settings().replayWindowDays();

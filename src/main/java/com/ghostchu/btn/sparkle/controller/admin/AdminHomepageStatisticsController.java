@@ -37,8 +37,8 @@ public class AdminHomepageStatisticsController {
 
     @Operation(
             summary = "Read homepage statistics refresh status",
-            description = "Returns each homepage statistics module's enable flag, interval, refresh activity, schedule, "
-                    + "and last outcome."
+            description = "Returns each homepage statistics module's enable flag, cron schedule, refresh activity, "
+                    + "next scheduled time, and last outcome."
     )
     @ApiResponse(responseCode = "200", description = "Current status of the homepage statistics modules.",
             useReturnTypeSchema = true)
@@ -49,14 +49,14 @@ public class AdminHomepageStatisticsController {
 
     @Operation(
             summary = "Update homepage refresh settings",
-            description = "Updates one or more homepage refresh modules. Each module has a refresh interval of 1 to 10080 "
-                    + "minutes. Omitted modules retain their settings."
+            description = "Updates one or more homepage refresh modules. Each module uses a Spring 6-field cron "
+                    + "expression, or '-' to disable scheduled refreshes. Omitted modules retain their settings."
     )
     @ApiResponse(responseCode = "200", description = "Current status and configuration of all homepage statistics modules.",
             useReturnTypeSchema = true)
     @ApiResponse(responseCode = "400",
-            description = "No module changes were provided, a specified module is unknown, or a refresh interval is "
-                    + "out of bounds.",
+            description = "No module changes were provided, a specified module is unknown, or a cron expression is "
+                    + "invalid.",
             content = @Content(mediaType = "application/json",
                     schema = @Schema(ref = "#/components/schemas/ApiError")))
     @AuditWrite(module = DATA, operation = UPDATE, target = Target.SETTINGS)
@@ -71,7 +71,7 @@ public class AdminHomepageStatisticsController {
                         {
                           "module": "network-charts",
                           "enabled": true,
-                          "refreshIntervalMinutes": 15
+                          "schedule": "0 */15 * * * *"
                         }
                       ]
                     }

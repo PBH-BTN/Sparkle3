@@ -42,7 +42,10 @@ public class AnalyseModuleExecutionService {
             IpTagSubscriptions subscriptions,
             BtnReportVolumeService reportVolume,
             PointsDynamicService pointsDynamic,
-            PeerInsightsService peerInsights
+            PeerInsightsService peerInsights,
+            CareerDeduplicationService careerDeduplication,
+            BanSubmissionGuard banSubmissionGuard,
+            AdminMetricsService adminMetricsService
     ) {
         runners.put("untrusted-vote", untrustedVote::analyseUntrusted);
         runners.put("overdownload-analyse", overDownload::analyseOverDownload);
@@ -62,6 +65,9 @@ public class AnalyseModuleExecutionService {
         runners.put("points-dynamic", pointsDynamic::refresh);
         runners.put("swarm-peer-distribution", peerInsights::refreshSwarm);
         runners.put("ban-peer-distribution", peerInsights::refreshBan);
+        runners.put(CareerDeduplicationService.MODULE_ID, careerDeduplication::cleanup);
+        runners.put(BanSubmissionGuard.MODULE_ID, banSubmissionGuard::cleanup);
+        runners.put(AdminMetricsService.CLEANUP_MODULE_ID, adminMetricsService::cleanupHistory);
     }
 
     public @NotNull Set<String> moduleIds() {

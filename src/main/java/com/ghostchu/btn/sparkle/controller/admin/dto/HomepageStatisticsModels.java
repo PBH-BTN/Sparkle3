@@ -13,8 +13,8 @@ public final class HomepageStatisticsModels {
             String module,
             @Schema(description = "Enabled.")
             boolean enabled,
-            @Schema(description = "Refresh Interval Minutes.")
-            int refreshIntervalMinutes
+            @Schema(description = "Spring 6-field cron expression, or '-' to disable scheduled refreshes.")
+            String schedule
     ) {
     }
 
@@ -23,8 +23,8 @@ public final class HomepageStatisticsModels {
             String module,
             @Schema(description = "Enabled.")
             boolean enabled,
-            @Schema(description = "Refresh Interval Minutes.")
-            int refreshIntervalMinutes,
+            @Schema(description = "Spring 6-field cron expression, or '-' to disable scheduled refreshes.")
+            String schedule,
             @Schema(description = "Running.")
             boolean running,
             @Schema(description = "Last Started At as an ISO 8601 date-time.")

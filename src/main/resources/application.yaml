@@ -403,25 +403,28 @@ sparkle:
     modules:
       ban-history:
         enabled: true
-        refresh-interval-minutes: 10
+        schedule: "0 */10 * * * *"
       active-apps:
         enabled: true
-        refresh-interval-minutes: 30
+        schedule: "0 */30 * * * *"
       swarm-tracker:
         enabled: true
-        refresh-interval-minutes: 20
+        schedule: "0 */20 * * * *"
       torrents:
         enabled: true
-        refresh-interval-minutes: 40
+        schedule: "0 */40 * * * *"
       network-charts:
         enabled: true
-        refresh-interval-minutes: 5
+        schedule: "0 */5 * * * *"
       companion-charts:
         enabled: true
-        refresh-interval-minutes: 5
-      bittorrent-traffic:
+        schedule: "0 */5 * * * *"
+      ip-flags:
         enabled: true
-        refresh-interval-minutes: 60
+        schedule: "0 * * * * *"
+      ban-trends:
+        enabled: true
+        schedule: "0 */10 * * * *"
   admin:
     user-ip-warning:
       duration: 1209600000
