@@ -942,7 +942,9 @@ V129 删除用户签名档功能的 `user_signature_cards`、`signature_template
 
 `external_renderer_nodes`（V127/V128 创建）和后台「应用 → 外部渲染器」入口保留，目前没有业务模块调用。`data/usersignatures` 磁盘缓存目录不再使用，可手动删除。
 
-V129 优化规则分析索引并调整 `swarm_tracker` 的表级 `autovacuum` 参数：
+### 规则分析索引优化
+
+V130 优化规则分析索引并调整 `swarm_tracker` 的表级 `autovacuum` 参数：
 - 在 `public.swarm_tracker` 上通过 `CONCURRENTLY` 新建统一的窄局部覆盖索引 `swarm_tracker_analyse_covering_idx`（包含 `peer_ip`、`torrent_id`、`userapps_id`、`to_peer_traffic`、`from_peer_traffic`、`peer_progress`），并清理未使用的旧/重复索引（`swarm_tracker_first_time_seen_idx`、`idx_swarm_tracker_peer_cidr`、`swarm_tracker_last_time_seen_asc_idx`、`swarm_tracker_overdownload_covering_idx`、`swarm_tracker_analyse_composite_idx`）。
 - 调整 `public.swarm_tracker` 的 `autovacuum_vacuum_scale_factor = 0.02` 与 `autovacuum_vacuum_insert_scale_factor = 0.05`，保持 Visibility Map 新鲜以降低 `Index Only Scan` 回表。
 - 所有索引变更均在线执行，无需停机维护窗口；构建过程会占用额外磁盘 I/O，建议在低峰期升级。
