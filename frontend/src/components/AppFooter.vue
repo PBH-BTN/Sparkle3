@@ -19,7 +19,7 @@ const props = withDefaults(
 )
 
 const { t, te, locale } = useI18n()
-const { formatRatio } = useFormatters()
+const { formatDate, formatRatio } = useFormatters()
 const data = ref<FooterResponse | null>(null)
 const now = ref(Date.now())
 const serverOffset = ref(0)
@@ -243,6 +243,36 @@ const visitorText = computed(() => {
   return parts.join(' · ')
 })
 
+const buildInfoParts = computed(() => {
+  const buildInfo = data.value?.buildInfo
+  if (!buildInfo) return []
+  const parts: Array<{ key: string; text: string; title?: string }> = []
+  if (buildInfo.branch) {
+    parts.push({
+      key: 'branch',
+      text: t('siteFooter.buildInfo.branch', { branch: buildInfo.branch }),
+    })
+  }
+  const commit = buildInfo.commitShort || buildInfo.commit
+  if (commit) {
+    parts.push({
+      key: 'commit',
+      text: t('siteFooter.buildInfo.commit', { commit }),
+      title: buildInfo.commit || undefined,
+    })
+  }
+  if (buildInfo.builtAt) {
+    const formatted = formatDate(buildInfo.builtAt)
+    if (formatted !== 'N/A') {
+      parts.push({
+        key: 'builtAt',
+        text: t('siteFooter.buildInfo.builtAt', { time: formatted }),
+      })
+    }
+  }
+  return parts
+})
+
 const rightSidebarBlocks = computed<FooterRightSidebarBlock[]>(() => {
   if (data.value?.rightSidebarBlocks?.length) {
     return data.value.rightSidebarBlocks
@@ -276,7 +306,8 @@ const hasContent = computed(
     Boolean(worldClockText.value) ||
     performanceItems.value.length > 0 ||
     httpPerformanceItems.value.length > 0 ||
-    Boolean(visitorText.value),
+    Boolean(visitorText.value) ||
+    buildInfoParts.value.length > 0,
 )
 
 function formatDecimal(value: number | null | undefined) {
@@ -433,6 +464,14 @@ onBeforeUnmount(() => {
     </div>
 
     <p v-if="visitorText" class="footer-text">{{ visitorText }}</p>
+
+    <p v-if="buildInfoParts.length" class="footer-text footer-build-info">
+      <span>{{ t('siteFooter.buildInfo.label') }}: </span>
+      <template v-for="(part, index) in buildInfoParts" :key="part.key">
+        <span v-if="index > 0"> · </span>
+        <span :title="part.title">{{ part.text }}</span>
+      </template>
+    </p>
 
     <a
       v-if="data?.icp"
@@ -621,7 +660,8 @@ onBeforeUnmount(() => {
 }
 
 .footer-clock,
-.footer-performance {
+.footer-performance,
+.footer-build-info {
   font-variant-numeric: tabular-nums;
 }
 

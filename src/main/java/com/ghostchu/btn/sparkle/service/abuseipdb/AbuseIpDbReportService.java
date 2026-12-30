@@ -96,7 +96,7 @@ public class AbuseIpDbReportService {
         if (!settings.hasApiKey()) {
             return new TestConnectionResult(false, "API key is not configured", client.currentRateLimit());
         }
-        AbuseIpDbClient.CheckCallResult result = client.check("1.1.1.1", 1, settings.apiKey(), settings.timeoutMs());
+        AbuseIpDbClient.CheckCallResult result = client.check("1.1.1.1", 1, settings.apiKey(), settings.timeoutMs(), false);
         if (result.success()) {
             return new TestConnectionResult(true, "Connection succeeded", result.rateLimit());
         }
@@ -387,6 +387,7 @@ public class AbuseIpDbReportService {
         Set<String> seenIps = new LinkedHashSet<>();
         List<PreviewItem> items = new ArrayList<>();
         boolean truncated = false;
+        String sampleComment = null;
 
         for (AbuseIpDbSourceExtractor.CandidateEntry entry : candidates) {
             IpScope scope;
@@ -403,51 +404,107 @@ public class AbuseIpDbReportService {
                 continue;
             }
             int hostPrefix = scope.version() == 4 ? 32 : 128;
+            List<SingleCandidate> toEvaluate = new ArrayList<>();
             if (scope.prefixLength() != hostPrefix) {
-                skipCidr++;
-                addPreviewItem(items, new PreviewItem(entry.rawInput(), scope.canonicalCidr(), entry.sourceType(),
-                        entry.sourceName(), "SKIPPED_CIDR", null, "CIDR ranges are not expanded"));
-                if (items.size() >= PREVIEW_LIMIT) truncated = true;
-                continue;
-            }
-            if (!seenIps.add(scope.normalizedAddress())) {
-                continue;
-            }
-            if (!scope.globallyRoutable()) {
-                skipNonPublic++;
-                addPreviewItem(items, new PreviewItem(entry.rawInput(), scope.normalizedAddress(), entry.sourceType(),
-                        entry.sourceName(), "SKIPPED_NON_PUBLIC", null, "Non-public address"));
-                if (items.size() >= PREVIEW_LIMIT) truncated = true;
-                continue;
-            }
-            if (!allowlist.isEmpty() && sourceExtractor.isAllowlisted(scope, allowlist)) {
-                skipAllow++;
-                addPreviewItem(items, new PreviewItem(entry.rawInput(), scope.normalizedAddress(), entry.sourceType(),
-                        entry.sourceName(), "SKIPPED_ALLOWLIST", null, "Matches BTN allowlist"));
-                if (items.size() >= PREVIEW_LIMIT) truncated = true;
-                continue;
-            }
-            if (!request.ignoreCooldown() && recordMapper.countActiveSince(scope.normalizedAddress(), cooldownSince) > 0) {
-                skipCooldown++;
-                addPreviewItem(items, new PreviewItem(entry.rawInput(), scope.normalizedAddress(), entry.sourceType(),
-                        entry.sourceName(), "SKIPPED_COOLDOWN", null, "Within cooldown window"));
-                if (items.size() >= PREVIEW_LIMIT) truncated = true;
-                continue;
+                if (!request.extractCidrHits()) {
+                    skipCidr++;
+                    addPreviewItem(items, new PreviewItem(entry.rawInput(), scope.canonicalCidr(), entry.sourceType(),
+                            entry.sourceName(), "SKIPPED_CIDR", null, "CIDR ranges are not expanded"));
+                    if (items.size() >= PREVIEW_LIMIT) truncated = true;
+                    continue;
+                }
+                if (!scope.globallyRoutable()) {
+                    skipNonPublic++;
+                    addPreviewItem(items, new PreviewItem(entry.rawInput(), scope.canonicalCidr(), entry.sourceType(),
+                            entry.sourceName(), "SKIPPED_NON_PUBLIC", null, "Non-public CIDR"));
+                    if (items.size() >= PREVIEW_LIMIT) truncated = true;
+                    continue;
+                }
+                int remaining = Math.max(0, MAX_MANUAL_BULK_INPUT - seenIps.size());
+                if (remaining == 0) {
+                    truncated = true;
+                    break;
+                }
+                List<String> hits = sourceExtractor.extractHitIpsInCidr(scope.canonicalCidr(), windowHours, remaining);
+                if (hits.isEmpty()) {
+                    skipCidr++;
+                    addPreviewItem(items, new PreviewItem(entry.rawInput(), scope.canonicalCidr(), entry.sourceType(),
+                            entry.sourceName(), "SKIPPED_CIDR", null,
+                            "No ban hits in CIDR within " + windowHours + "h window"));
+                    if (items.size() >= PREVIEW_LIMIT) truncated = true;
+                    continue;
+                }
+                String extractedNote = "Extracted from " + scope.canonicalCidr();
+                for (String hitIp : hits) {
+                    IpScope hitScope;
+                    try {
+                        hitScope = IpScope.parse(hitIp);
+                    } catch (BusinessException ignored) {
+                        continue;
+                    }
+                    AbuseIpDbSourceExtractor.CandidateEntry hitEntry = new AbuseIpDbSourceExtractor.CandidateEntry(
+                            hitScope.normalizedAddress(),
+                            entry.sourceType(),
+                            entry.sourceName(),
+                            entry.ruleName(),
+                            entry.ruleCategory(),
+                            entry.tagName(),
+                            entry.tagCategory()
+                    );
+                    toEvaluate.add(new SingleCandidate(hitEntry, hitScope, extractedNote));
+                }
+            } else {
+                toEvaluate.add(new SingleCandidate(entry, scope, null));
             }
 
-            ready++;
-            if (items.size() < PREVIEW_LIMIT) {
-                String comment = templateRenderer.render(template, sourceExtractor.buildContext(entry, scope, windowHours));
-                items.add(new PreviewItem(entry.rawInput(), scope.normalizedAddress(), entry.sourceType(),
-                        entry.sourceName(), "READY", comment, null));
-            } else {
-                truncated = true;
+            for (SingleCandidate candidate : toEvaluate) {
+                AbuseIpDbSourceExtractor.CandidateEntry cEntry = candidate.entry();
+                IpScope cScope = candidate.scope();
+                if (!seenIps.add(cScope.normalizedAddress())) {
+                    continue;
+                }
+                if (!cScope.globallyRoutable()) {
+                    skipNonPublic++;
+                    addPreviewItem(items, new PreviewItem(cEntry.rawInput(), cScope.normalizedAddress(), cEntry.sourceType(),
+                            cEntry.sourceName(), "SKIPPED_NON_PUBLIC", null, "Non-public address"));
+                    if (items.size() >= PREVIEW_LIMIT) truncated = true;
+                    continue;
+                }
+                if (!allowlist.isEmpty() && sourceExtractor.isAllowlisted(cScope, allowlist)) {
+                    skipAllow++;
+                    addPreviewItem(items, new PreviewItem(cEntry.rawInput(), cScope.normalizedAddress(), cEntry.sourceType(),
+                            cEntry.sourceName(), "SKIPPED_ALLOWLIST", null, "Matches BTN allowlist"));
+                    if (items.size() >= PREVIEW_LIMIT) truncated = true;
+                    continue;
+                }
+                if (!request.ignoreCooldown() && recordMapper.countActiveSince(cScope.normalizedAddress(), cooldownSince) > 0) {
+                    skipCooldown++;
+                    addPreviewItem(items, new PreviewItem(cEntry.rawInput(), cScope.normalizedAddress(), cEntry.sourceType(),
+                            cEntry.sourceName(), "SKIPPED_COOLDOWN", null, "Within cooldown window"));
+                    if (items.size() >= PREVIEW_LIMIT) truncated = true;
+                    continue;
+                }
+
+                ready++;
+                if (items.size() < PREVIEW_LIMIT) {
+                    String comment = templateRenderer.render(template, sourceExtractor.buildContext(cEntry, cScope, windowHours));
+                    if (sampleComment == null) {
+                        sampleComment = comment;
+                    }
+                    items.add(new PreviewItem(cEntry.rawInput(), cScope.normalizedAddress(), cEntry.sourceType(),
+                            cEntry.sourceName(), "READY", comment, candidate.readyReason()));
+                } else {
+                    truncated = true;
+                }
             }
+        }
+        if (sampleComment == null) {
+            sampleComment = templateRenderer.renderSample(template);
         }
         return new BulkPreviewResponse(
                 ready + skipAllow + skipCooldown + skipCidr + skipNonPublic + invalid,
                 ready, skipAllow, skipCooldown, skipCidr, skipNonPublic, invalid,
-                items, truncated
+                items, truncated, sampleComment
         );
     }
 
@@ -481,7 +538,7 @@ public class AbuseIpDbReportService {
             try {
                 executeBulkBatch(batchId, null, candidates, categories, template,
                         request.ignoreCooldown(), request.banWindowHours() > 0 ? request.banWindowHours() : 24,
-                        0, 0, operatorId, settings, false);
+                        0, 0, operatorId, settings, false, request.extractCidrHits());
                 execution.success("Completed manual bulk batch #" + batchId);
             } catch (Exception exception) {
                 log.warn("Manual bulk AbuseIPDB batch {} failed", batchId, exception);
@@ -563,7 +620,8 @@ public class AbuseIpDbReportService {
                     policy.getMinDistinctApps() == null ? 0 : policy.getMinDistinctApps(),
                     null,
                     settings,
-                    true
+                    true,
+                    false
             );
             processed++;
         }
@@ -858,7 +916,8 @@ public class AbuseIpDbReportService {
             int minDistinctApps,
             @Nullable Long operatorId,
             AbuseIpDbSettingsService.Settings settings,
-            boolean enforceQuotaReserve
+            boolean enforceQuotaReserve,
+            boolean extractCidrHits
     ) {
         OffsetDateTime now = OffsetDateTime.now(ZoneOffset.UTC);
         OffsetDateTime cooldownSince = now.minusHours(settings.reportCooldownHours());
@@ -882,52 +941,97 @@ public class AbuseIpDbReportService {
                 continue;
             }
             int hostPrefix = scope.version() == 4 ? 32 : 128;
+            List<SingleCandidate> toEvaluate = new ArrayList<>();
             if (scope.prefixLength() != hostPrefix) {
-                recordMapper.insert(skippedRecord(batchId, policyId, scope.canonicalCidr(), entry, categoriesJson,
-                        "SKIPPED_CIDR", "CIDR ranges are not expanded", operatorId, now));
-                skipped++;
-                continue;
+                if (!extractCidrHits) {
+                    recordMapper.insert(skippedRecord(batchId, policyId, scope.canonicalCidr(), entry, categoriesJson,
+                            "SKIPPED_CIDR", "CIDR ranges are not expanded", operatorId, now));
+                    skipped++;
+                    continue;
+                }
+                if (!scope.globallyRoutable()) {
+                    recordMapper.insert(skippedRecord(batchId, policyId, scope.canonicalCidr(), entry, categoriesJson,
+                            "SKIPPED_NON_PUBLIC", "Non-public CIDR", operatorId, now));
+                    skipped++;
+                    continue;
+                }
+                int maxRemaining = Math.max(0, MAX_MANUAL_BULK_INPUT - seenIps.size());
+                if (maxRemaining == 0) {
+                    break;
+                }
+                List<String> hits = sourceExtractor.extractHitIpsInCidr(scope.canonicalCidr(), banWindowHours, maxRemaining);
+                if (hits.isEmpty()) {
+                    recordMapper.insert(skippedRecord(batchId, policyId, scope.canonicalCidr(), entry, categoriesJson,
+                            "SKIPPED_CIDR", "No ban hits in CIDR within " + banWindowHours + "h window", operatorId, now));
+                    skipped++;
+                    continue;
+                }
+                for (String hitIp : hits) {
+                    IpScope hitScope;
+                    try {
+                        hitScope = IpScope.parse(hitIp);
+                    } catch (BusinessException ignored) {
+                        continue;
+                    }
+                    AbuseIpDbSourceExtractor.CandidateEntry hitEntry = new AbuseIpDbSourceExtractor.CandidateEntry(
+                            hitScope.normalizedAddress(),
+                            entry.sourceType(),
+                            entry.sourceName(),
+                            entry.ruleName(),
+                            entry.ruleCategory(),
+                            entry.tagName(),
+                            entry.tagCategory()
+                    );
+                    toEvaluate.add(new SingleCandidate(hitEntry, hitScope, null));
+                }
+            } else {
+                toEvaluate.add(new SingleCandidate(entry, scope, null));
             }
-            if (!seenIps.add(scope.normalizedAddress())) {
-                continue;
+
+            for (SingleCandidate candidate : toEvaluate) {
+                AbuseIpDbSourceExtractor.CandidateEntry cEntry = candidate.entry();
+                IpScope cScope = candidate.scope();
+                if (!seenIps.add(cScope.normalizedAddress())) {
+                    continue;
+                }
+                if (!cScope.globallyRoutable()) {
+                    recordMapper.insert(skippedRecord(batchId, policyId, cScope.normalizedAddress(), cEntry, categoriesJson,
+                            "SKIPPED_NON_PUBLIC", "Non-public address", operatorId, now));
+                    skipped++;
+                    continue;
+                }
+                if (!allowlist.isEmpty() && sourceExtractor.isAllowlisted(cScope, allowlist)) {
+                    recordMapper.insert(skippedRecord(batchId, policyId, cScope.normalizedAddress(), cEntry, categoriesJson,
+                            "SKIPPED_ALLOWLIST", "Matches BTN allowlist", operatorId, now));
+                    skipped++;
+                    continue;
+                }
+                if (!ignoreCooldown && recordMapper.countActiveSince(cScope.normalizedAddress(), cooldownSince) > 0) {
+                    recordMapper.insert(skippedRecord(batchId, policyId, cScope.normalizedAddress(), cEntry, categoriesJson,
+                            "SKIPPED_COOLDOWN", "Within cooldown window", operatorId, now));
+                    skipped++;
+                    continue;
+                }
+                AbuseIpDbTemplateRenderer.TemplateContext ctx = sourceExtractor.buildContext(cEntry, cScope, banWindowHours);
+                if (ctx.banCount() < minBanCount || ctx.distinctApps() < minDistinctApps) {
+                    recordMapper.insert(skippedRecord(batchId, policyId, cScope.normalizedAddress(), cEntry, categoriesJson,
+                            "SKIPPED_THRESHOLD", "Below ban threshold", operatorId, now));
+                    skipped++;
+                    continue;
+                }
+                String comment = templateRenderer.render(template, ctx);
+                readyRecords.add(new AbuseIpDbReportRecord()
+                        .setBatchId(batchId)
+                        .setPolicyId(policyId)
+                        .setIp(cScope.normalizedAddress())
+                        .setSourceType(cEntry.sourceType())
+                        .setSourceName(cEntry.sourceName())
+                        .setCategoriesJson(categoriesJson)
+                        .setComment(comment)
+                        .setStatus("QUEUED")
+                        .setOperatorId(operatorId)
+                        .setCreatedAt(now));
             }
-            if (!scope.globallyRoutable()) {
-                recordMapper.insert(skippedRecord(batchId, policyId, scope.normalizedAddress(), entry, categoriesJson,
-                        "SKIPPED_NON_PUBLIC", "Non-public address", operatorId, now));
-                skipped++;
-                continue;
-            }
-            if (!allowlist.isEmpty() && sourceExtractor.isAllowlisted(scope, allowlist)) {
-                recordMapper.insert(skippedRecord(batchId, policyId, scope.normalizedAddress(), entry, categoriesJson,
-                        "SKIPPED_ALLOWLIST", "Matches BTN allowlist", operatorId, now));
-                skipped++;
-                continue;
-            }
-            if (!ignoreCooldown && recordMapper.countActiveSince(scope.normalizedAddress(), cooldownSince) > 0) {
-                recordMapper.insert(skippedRecord(batchId, policyId, scope.normalizedAddress(), entry, categoriesJson,
-                        "SKIPPED_COOLDOWN", "Within cooldown window", operatorId, now));
-                skipped++;
-                continue;
-            }
-            AbuseIpDbTemplateRenderer.TemplateContext ctx = sourceExtractor.buildContext(entry, scope, banWindowHours);
-            if (ctx.banCount() < minBanCount || ctx.distinctApps() < minDistinctApps) {
-                recordMapper.insert(skippedRecord(batchId, policyId, scope.normalizedAddress(), entry, categoriesJson,
-                        "SKIPPED_THRESHOLD", "Below ban threshold", operatorId, now));
-                skipped++;
-                continue;
-            }
-            String comment = templateRenderer.render(template, ctx);
-            readyRecords.add(new AbuseIpDbReportRecord()
-                    .setBatchId(batchId)
-                    .setPolicyId(policyId)
-                    .setIp(scope.normalizedAddress())
-                    .setSourceType(entry.sourceType())
-                    .setSourceName(entry.sourceName())
-                    .setCategoriesJson(categoriesJson)
-                    .setComment(comment)
-                    .setStatus("QUEUED")
-                    .setOperatorId(operatorId)
-                    .setCreatedAt(now));
         }
 
         for (int start = 0; start < readyRecords.size(); start += BULK_CHUNK_SIZE) {
@@ -1197,6 +1301,13 @@ public class AbuseIpDbReportService {
         } catch (Exception ignored) {
             return fallback;
         }
+    }
+
+    private record SingleCandidate(
+            AbuseIpDbSourceExtractor.CandidateEntry entry,
+            IpScope scope,
+            @Nullable String readyReason
+    ) {
     }
 
     private static void addPreviewItem(List<PreviewItem> items, PreviewItem item) {

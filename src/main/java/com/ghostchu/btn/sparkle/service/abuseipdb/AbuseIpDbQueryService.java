@@ -2,6 +2,7 @@ package com.ghostchu.btn.sparkle.service.abuseipdb;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.ghostchu.btn.sparkle.constants.RedisKeyConstant;
+import com.ghostchu.btn.sparkle.controller.ui.dto.IpQueryModels.AbuseIpDbReportView;
 import com.ghostchu.btn.sparkle.controller.ui.dto.IpQueryModels.AbuseIpDbView;
 import com.ghostchu.btn.sparkle.service.ipquery.IpScope;
 import lombok.extern.slf4j.Slf4j;
@@ -66,6 +67,15 @@ public class AbuseIpDbQueryService {
         OffsetDateTime now = OffsetDateTime.now(ZoneOffset.UTC);
         if (result.success() && result.payload() != null) {
             AbuseIpDbClient.CheckPayload payload = result.payload();
+            List<AbuseIpDbReportView> reports = payload.reports().stream()
+                    .map(entry -> new AbuseIpDbReportView(
+                            entry.reportedAt(),
+                            entry.categories(),
+                            entry.comment(),
+                            entry.reporterCountryCode(),
+                            entry.reporterCountryName()
+                    ))
+                    .toList();
             AbuseIpDbView view = new AbuseIpDbView(
                     "AVAILABLE",
                     payload.ipAddress() == null ? scope.normalizedAddress() : payload.ipAddress(),
@@ -82,7 +92,8 @@ public class AbuseIpDbQueryService {
                     payload.isTor(),
                     settings.maxAgeInDays(),
                     false,
-                    now
+                    now,
+                    reports
             );
             writeCache(cacheKey, view, Duration.ofSeconds(settings.cacheTtlSeconds()));
             return view;
@@ -114,7 +125,8 @@ public class AbuseIpDbQueryService {
                 null,
                 maxAgeInDays,
                 false,
-                OffsetDateTime.now(ZoneOffset.UTC)
+                OffsetDateTime.now(ZoneOffset.UTC),
+                List.of()
         );
     }
 

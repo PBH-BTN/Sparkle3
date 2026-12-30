@@ -108,16 +108,16 @@ dependencies {
     implementation("com.fasterxml.jackson.datatype:jackson-datatype-jsr310:2.23.1")
     implementation("com.fasterxml.jackson.datatype:jackson-datatype-jdk8:2.23.0")
     implementation("com.fasterxml.jackson.datatype:jackson-datatype-guava:2.23.0")
-    implementation("com.fasterxml.jackson.module:jackson-module-parameter-names:2.22.4")
+    implementation("com.fasterxml.jackson.module:jackson-module-parameter-names:2.23.1")
     implementation("com.google.guava:guava:33.7.1-jre")
     implementation("com.vdurmont:semver4j:3.1.0")
     implementation("com.github.seancfoley:ipaddress:5.6.2")
     implementation("com.maxmind.geoip2:geoip2:5.3.0")
     implementation("org.kohsuke:github-api:1.330")
     implementation("com.baomidou:mybatis-plus-jsqlparser")
-    implementation("com.github.haifengl:smile-core:7.2.0")
+    implementation("com.github.haifengl:smile-core:7.4.0")
     runtimeOnly("org.xerial:sqlite-jdbc:3.55.0.0")
-    implementation("com.clickhouse:clickhouse-jdbc:0.11.2")
+    implementation("com.clickhouse:clickhouse-jdbc:0.11.3")
     implementation("org.springframework.boot:spring-boot-starter-mail") // mailing
 
 }
@@ -125,6 +125,41 @@ dependencies {
 tasks.named<Jar>("jar") {
 	enabled = true
 	archiveClassifier.set("plain")
+}
+
+fun gitOutput(vararg args: String): Provider<String> =
+	providers.exec {
+		commandLine("git", *args)
+		isIgnoreExitValue = true
+	}.standardOutput.asText.map { it.trim() }
+
+val ciBranch = providers.environmentVariable("GITHUB_REF_NAME").orElse("")
+val gitBranch = gitOutput("rev-parse", "--abbrev-ref", "HEAD")
+	.zip(ciBranch) { branch, fallback ->
+		when {
+			branch.isNotBlank() && branch != "HEAD" -> branch
+			fallback.isNotBlank() -> fallback.trim()
+			else -> "unknown"
+		}
+	}
+
+val ciCommit = providers.environmentVariable("GITHUB_SHA").orElse("")
+val gitCommit = gitOutput("rev-parse", "HEAD")
+	.zip(ciCommit) { commit, fallback ->
+		when {
+			commit.isNotBlank() -> commit
+			fallback.isNotBlank() -> fallback.trim()
+			else -> "unknown"
+		}
+	}
+
+springBoot {
+	buildInfo {
+		properties {
+			additional.put("git.branch", gitBranch)
+			additional.put("git.commit", gitCommit)
+		}
+	}
 }
 
 publishing {

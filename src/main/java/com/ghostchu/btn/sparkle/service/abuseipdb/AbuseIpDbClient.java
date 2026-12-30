@@ -34,7 +34,8 @@ import java.util.UUID;
 @Slf4j
 public class AbuseIpDbClient {
     public static final String DEFAULT_BASE_URL = "https://api.abuseipdb.com";
-    private static final int MAX_RESPONSE_BYTES = 512 * 1024;
+    private static final int MAX_RESPONSE_BYTES = 2 * 1024 * 1024;
+    private static final int MAX_STORED_REPORTS = 100;
     private static final Duration RATE_LIMIT_CACHE_TTL = Duration.ofHours(24);
 
     private final HttpClient httpClient;
@@ -72,8 +73,13 @@ public class AbuseIpDbClient {
     }
 
     public CheckCallResult check(String ip, int maxAgeInDays, String apiKey, int timeoutMs) {
+        return check(ip, maxAgeInDays, apiKey, timeoutMs, true);
+    }
+
+    public CheckCallResult check(String ip, int maxAgeInDays, String apiKey, int timeoutMs, boolean verbose) {
         String url = baseUrl + "/api/v2/check?ipAddress="
-                + urlEncode(ip) + "&maxAgeInDays=" + maxAgeInDays;
+                + urlEncode(ip) + "&maxAgeInDays=" + maxAgeInDays
+                + (verbose ? "&verbose" : "");
         HttpRequest request = HttpRequest.newBuilder(URI.create(url))
                 .timeout(Duration.ofMillis(timeoutMs))
                 .header("Accept", "application/json")
@@ -103,6 +109,31 @@ public class AbuseIpDbClient {
                     }
                 }
             }
+            List<ReportEntry> reports = new ArrayList<>();
+            JsonNode reportsNode = data.path("reports");
+            if (reportsNode.isArray()) {
+                for (JsonNode node : reportsNode) {
+                    if (reports.size() >= MAX_STORED_REPORTS) {
+                        break;
+                    }
+                    List<Integer> categories = new ArrayList<>();
+                    JsonNode catNode = node.path("categories");
+                    if (catNode.isArray()) {
+                        for (JsonNode item : catNode) {
+                            if (item.isInt()) {
+                                categories.add(item.asInt());
+                            }
+                        }
+                    }
+                    reports.add(new ReportEntry(
+                            parseDateTime(textOrNull(node, "reportedAt")),
+                            textOrNull(node, "comment"),
+                            List.copyOf(categories),
+                            textOrNull(node, "reporterCountryCode"),
+                            textOrNull(node, "reporterCountryName")
+                    ));
+                }
+            }
             OffsetDateTime lastReportedAt = parseDateTime(textOrNull(data, "lastReportedAt"));
             CheckPayload payload = new CheckPayload(
                     textOrNull(data, "ipAddress"),
@@ -116,7 +147,8 @@ public class AbuseIpDbClient {
                     List.copyOf(hostnames),
                     textOrNull(data, "countryCode"),
                     data.path("isWhitelisted").isBoolean() ? data.path("isWhitelisted").asBoolean() : null,
-                    data.path("isTor").isBoolean() ? data.path("isTor").asBoolean() : null
+                    data.path("isTor").isBoolean() ? data.path("isTor").asBoolean() : null,
+                    List.copyOf(reports)
             );
             return CheckCallResult.ok(payload, rateLimit);
         } catch (InterruptedException exception) {
@@ -362,6 +394,18 @@ public class AbuseIpDbClient {
     ) {
     }
 
+    public record ReportEntry(
+            @Nullable OffsetDateTime reportedAt,
+            @Nullable String comment,
+            List<Integer> categories,
+            @Nullable String reporterCountryCode,
+            @Nullable String reporterCountryName
+    ) {
+        public ReportEntry {
+            categories = categories == null ? List.of() : List.copyOf(categories);
+        }
+    }
+
     public record CheckPayload(
             String ipAddress,
             Integer abuseConfidenceScore,
@@ -374,8 +418,13 @@ public class AbuseIpDbClient {
             List<String> hostnames,
             String countryCode,
             Boolean isWhitelisted,
-            Boolean isTor
+            Boolean isTor,
+            List<ReportEntry> reports
     ) {
+        public CheckPayload {
+            hostnames = hostnames == null ? List.of() : List.copyOf(hostnames);
+            reports = reports == null ? List.of() : List.copyOf(reports);
+        }
     }
 
     public record CheckCallResult(

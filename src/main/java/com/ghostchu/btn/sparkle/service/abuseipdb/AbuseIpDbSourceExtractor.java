@@ -89,7 +89,7 @@ public class AbuseIpDbSourceExtractor {
         int limit = Math.max(1, Math.min(maxItems, MAX_TAG_EXTRACT));
         return switch (sourceType) {
             case "RULE_PROVIDER" -> extractFromRuleProvider(sourceKey, limit);
-            case "RULE_CATEGORY" -> extractFromRuleCategory(sourceKey, limit);
+            case "RULE_CATEGORY" -> extractFromRuleCategory(sourceKey, includeUserTags, includeSubscriptions, limit);
             case "IP_TAG" -> extractFromIpTag(parseLong(sourceKey), includeUserTags, includeSubscriptions, limit);
             case "IP_TAG_CATEGORY" -> extractFromIpTagCategory(parseLong(sourceKey), includeUserTags, includeSubscriptions, limit);
             default -> List.of();
@@ -220,28 +220,89 @@ public class AbuseIpDbSourceExtractor {
         return entries;
     }
 
-    private List<CandidateEntry> extractFromRuleCategory(String category, int limit) {
+    public List<String> extractHitIpsInCidr(String canonicalCidr, int banWindowHours, int limit) {
+        int window = Math.max(1, Math.min(banWindowHours, 720));
+        int safeLimit = Math.max(1, Math.min(limit, 500));
+        OffsetDateTime since = OffsetDateTime.now(ZoneOffset.UTC).minusHours(window);
+        return recordMapper.selectHitIpsInCidr(canonicalCidr, since, safeLimit);
+    }
+
+    private List<CandidateEntry> extractFromRuleCategory(
+            String category,
+            boolean includeUserTags,
+            boolean includeSubscriptions,
+            int limit
+    ) {
         OffsetDateTime now = OffsetDateTime.now(ZoneOffset.UTC);
         List<Rule> rules = ruleMapper.selectList(
                 new QueryWrapper<Rule>()
                         .eq("category", category)
-                        .eq("type", "ip")
+                        .in("type", List.of("ip_denylist", "ip_tag"))
                         .last("LIMIT " + limit)
         );
         List<CandidateEntry> entries = new ArrayList<>();
+        Set<String> seen = new LinkedHashSet<>();
         for (Rule rule : rules) {
+            if (entries.size() >= limit) {
+                break;
+            }
             if (!rule.activeAt(now) || rule.getContent() == null || rule.getContent().isBlank()) {
                 continue;
             }
-            entries.add(new CandidateEntry(
-                    rule.getContent().trim(),
-                    "RULE_CATEGORY",
-                    category,
-                    category,
-                    category,
-                    "",
-                    ""
-            ));
+            if ("ip_tag".equals(rule.getType())) {
+                Long tagId = parseLong(rule.getContent());
+                if (tagId == null || tagId <= 0) {
+                    continue;
+                }
+                IpTagModels.TagInfo info = ipTagMapper.find(tagId);
+                String tagName = info != null && info.name() != null ? info.name() : "tag:" + tagId;
+                String tagCategory = info != null && info.categoryName() != null ? info.categoryName() : "";
+                int remaining = limit - entries.size();
+                for (String subnet : recordMapper.selectTagManualSubnets(tagId, includeUserTags, remaining)) {
+                    if (seen.add(subnet)) {
+                        entries.add(new CandidateEntry(
+                                subnet, "RULE_CATEGORY", category, category, category, tagName, tagCategory
+                        ));
+                    }
+                    if (entries.size() >= limit) {
+                        break;
+                    }
+                }
+                if (includeSubscriptions && entries.size() < limit) {
+                    int subRemaining = limit - entries.size();
+                    for (String subnet : recordMapper.selectTagSubscriptionSubnets(tagId, subRemaining)) {
+                        if (seen.add(subnet)) {
+                            entries.add(new CandidateEntry(
+                                    subnet, "RULE_CATEGORY", category, category, category, tagName, tagCategory
+                            ));
+                        }
+                        if (entries.size() >= limit) {
+                            break;
+                        }
+                    }
+                }
+            } else {
+                for (String line : rule.getContent().split("\\R")) {
+                    String trimmed = stripComment(line);
+                    if (trimmed.isEmpty()) {
+                        continue;
+                    }
+                    if (seen.add(trimmed)) {
+                        entries.add(new CandidateEntry(
+                                trimmed,
+                                "RULE_CATEGORY",
+                                category,
+                                category,
+                                category,
+                                "",
+                                ""
+                        ));
+                    }
+                    if (entries.size() >= limit) {
+                        break;
+                    }
+                }
+            }
         }
         return entries;
     }

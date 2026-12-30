@@ -106,7 +106,7 @@ public class AdminAbuseIpDbController {
     @GetMapping("/metadata")
     @Operation(
             summary = "Read AbuseIPDB categories, placeholders, rules, and IP tags",
-            description = "Administrator only. Returns the official category catalog, supported comment placeholders, rule providers, rule categories, and approved IP tags for UI selection."
+            description = "Administrator or moderator. Returns the official category catalog, supported comment placeholders, rule providers, rule categories, and approved IP tags for UI selection."
     )
     public MetadataView metadata() {
         return reportService.metadata();
@@ -116,7 +116,7 @@ public class AdminAbuseIpDbController {
     @PostMapping("/templates/preview")
     @Operation(
             summary = "Preview a rendered AbuseIPDB report comment template",
-            description = "Administrator only. Read-only preview that substitutes template placeholders using either live BTN context for the supplied IP or built-in sample values."
+            description = "Administrator or moderator. Read-only preview that substitutes template placeholders using either live BTN context for the supplied IP or built-in sample values."
     )
     public TemplatePreviewResponse previewTemplate(
             @io.swagger.v3.oas.annotations.parameters.RequestBody(
@@ -138,7 +138,7 @@ public class AdminAbuseIpDbController {
     @GetMapping("/templates")
     @Operation(
             summary = "List manual AbuseIPDB report templates",
-            description = "Administrator only. Returns all preset manual report templates ordered by sortOrder and ID."
+            description = "Administrator or moderator. Returns all preset manual report templates ordered by sortOrder and ID."
     )
     public List<TemplateView> listTemplates() {
         return reportService.listTemplates();
@@ -291,7 +291,7 @@ public class AdminAbuseIpDbController {
     @PostMapping("/reports/single")
     @Operation(
             summary = "Submit a single IP report to AbuseIPDB",
-            description = "Administrator only. Evaluates public-IP, allowlist, and cooldown guardrails before calling AbuseIPDB /api/v2/report (or recording DRY_RUN when enabled)."
+            description = "Administrator or moderator. Evaluates public-IP, allowlist, and cooldown guardrails before calling AbuseIPDB /api/v2/report (or recording DRY_RUN when enabled)."
     )
     public ManualSingleReportResponse submitSingle(
             @io.swagger.v3.oas.annotations.parameters.RequestBody(
@@ -332,7 +332,8 @@ public class AdminAbuseIpDbController {
                                       "categories": [19],
                                       "commentTemplate": "[PeerBanHelper BTN] Malicious peer {{ip}}",
                                       "ignoreCooldown": false,
-                                      "banWindowHours": 24
+                                      "banWindowHours": 24,
+                                      "extractCidrHits": false
                                     }
                                     """)))
             @RequestBody ManualBulkRequest request
@@ -360,7 +361,8 @@ public class AdminAbuseIpDbController {
                                       "categories": [19],
                                       "commentTemplate": "[PeerBanHelper BTN] Malicious peer {{ip}}",
                                       "ignoreCooldown": false,
-                                      "banWindowHours": 24
+                                      "banWindowHours": 24,
+                                      "extractCidrHits": false
                                     }
                                     """)))
             @RequestBody ManualBulkRequest request,

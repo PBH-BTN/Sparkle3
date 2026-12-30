@@ -103,6 +103,23 @@ public final class IpQueryModels {
         }
     }
 
+    public record AbuseIpDbReportView(
+            @Schema(description = "Timestamp when the report was submitted to AbuseIPDB.", nullable = true)
+            OffsetDateTime reportedAt,
+            @Schema(description = "Official AbuseIPDB category IDs associated with this report.")
+            List<Integer> categories,
+            @Schema(description = "Reporter comment text.", nullable = true)
+            String comment,
+            @Schema(description = "ISO 3166-1 alpha-2 country code of the reporter.", nullable = true)
+            String reporterCountryCode,
+            @Schema(description = "Display country name of the reporter.", nullable = true)
+            String reporterCountryName
+    ) {
+        public AbuseIpDbReportView {
+            categories = categories == null ? List.of() : List.copyOf(categories);
+        }
+    }
+
     public record AbuseIpDbView(
             @Schema(description = "Lookup state: AVAILABLE, SKIPPED_CIDR, SKIPPED_NON_PUBLIC, RATE_LIMITED, or UNAVAILABLE.")
             String status,
@@ -135,12 +152,19 @@ public final class IpQueryModels {
             @Schema(description = "Whether this result was served from Redis cache.")
             boolean cached,
             @Schema(description = "Timestamp when this view was fetched or evaluated.")
-            OffsetDateTime fetchedAt
+            OffsetDateTime fetchedAt,
+            @Schema(description = "Recent report records returned by AbuseIPDB within maxAgeInDays.")
+            List<AbuseIpDbReportView> reports
     ) {
+        public AbuseIpDbView {
+            hostnames = hostnames == null ? List.of() : List.copyOf(hostnames);
+            reports = reports == null ? List.of() : List.copyOf(reports);
+        }
+
         public AbuseIpDbView withCached(boolean value) {
             return new AbuseIpDbView(status, ipAddress, abuseConfidenceScore, totalReports, numDistinctUsers,
                     lastReportedAt, usageType, isp, domain, hostnames, countryCode, isWhitelisted, isTor,
-                    maxAgeInDays, value, fetchedAt);
+                    maxAgeInDays, value, fetchedAt, reports);
         }
     }
 

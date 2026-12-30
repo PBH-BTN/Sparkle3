@@ -1,6 +1,7 @@
 package com.ghostchu.btn.sparkle.service;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.ghostchu.btn.sparkle.controller.ui.dto.FooterModels.FooterAudience;
 import com.ghostchu.btn.sparkle.controller.ui.dto.FooterModels.FooterConfigView;
 import com.ghostchu.btn.sparkle.controller.ui.dto.FooterModels.FooterRightSidebarBlock;
 import com.ghostchu.btn.sparkle.controller.ui.dto.FooterModels.FooterRightSidebarBlockType;
@@ -20,12 +21,26 @@ class FooterConfigServiceTest {
             mock(DatabaseConfigService.class), new ObjectMapper());
 
     private FooterConfigView config(List<FooterSupportButton> buttons) {
-        return new FooterConfigView("", "", null, "", null, List.of(), null, null, null, List.of(), buttons, null);
+        return new FooterConfigView("", "", null, "", null, List.of(), null, null, null, null, List.of(), buttons, null);
     }
 
     private FooterConfigView configWithBlocks(List<FooterSupportButton> buttons,
                                               List<FooterRightSidebarBlock> blocks) {
-        return new FooterConfigView("", "", null, "", null, List.of(), null, null, null, List.of(), buttons, blocks);
+        return new FooterConfigView("", "", null, "", null, List.of(), null, null, null, null, List.of(), buttons, blocks);
+    }
+
+    @Test
+    void buildInfoAudienceDefaultsToModeratorAndPersistsConfiguredValue() throws Exception {
+        assertEquals(FooterAudience.MODERATOR, service.update(config(List.of()), 1L).buildInfoAudience());
+        assertEquals(FooterAudience.AUTHENTICATED, service.update(new FooterConfigView(
+                "", "", null, "", null, List.of(), null, null, null, FooterAudience.AUTHENTICATED, List.of(), List.of(), List.of()
+        ), 1L).buildInfoAudience());
+        assertEquals(FooterAudience.MODERATOR, service.update(new FooterConfigView(
+                "", "", null, "", null, List.of(), null, null, null, FooterAudience.MODERATOR, List.of(), List.of(), List.of()
+        ), 1L).buildInfoAudience());
+        assertEquals(FooterAudience.ADMIN, service.update(new FooterConfigView(
+                "", "", null, "", null, List.of(), null, null, null, FooterAudience.ADMIN, List.of(), List.of(), List.of()
+        ), 1L).buildInfoAudience());
     }
 
     @Test

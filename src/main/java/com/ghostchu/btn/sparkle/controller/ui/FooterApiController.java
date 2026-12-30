@@ -10,6 +10,7 @@ import com.ghostchu.btn.sparkle.controller.ui.dto.FooterModels.HttpResponsePerfo
 import com.ghostchu.btn.sparkle.controller.ui.dto.FooterModels.WorldTimeView;
 import com.ghostchu.btn.sparkle.security.AdminPolicy;
 import com.ghostchu.btn.sparkle.security.SparkleUserDetails;
+import com.ghostchu.btn.sparkle.service.FooterBuildInfoService;
 import com.ghostchu.btn.sparkle.service.FooterConfigService;
 import com.ghostchu.btn.sparkle.service.FooterMetricsService;
 import com.ghostchu.btn.sparkle.service.FooterVisitorService;
@@ -41,11 +42,12 @@ public class FooterApiController {
     private final FooterConfigService configService;
     private final FooterMetricsService metricsService;
     private final FooterVisitorService visitorService;
+    private final FooterBuildInfoService buildInfoService;
     private final IUserService userService;
 
     @GetMapping
     @Operation(summary = "Read footer links and service information",
-        description = "Returns the footer links, service metrics, time and visitor data visible to the caller. Support buttons and right sidebar blocks are visible to all visitors. The response varies by authentication.")
+        description = "Returns the footer links, service metrics, time, visitor data and build information visible to the caller. Support buttons and right sidebar blocks are visible to all visitors. The response varies by authentication.")
     @ApiResponse(responseCode = "200", description = "OK",
         headers = {
             @Header(name = "Cache-Control", description = "Prevents caching account-specific footer data.", schema = @Schema(type = "string", example = "no-store")),
@@ -71,6 +73,7 @@ public class FooterApiController {
         boolean columnsVisible = canView(config.columnsAudience(), authenticated, admin);
         boolean timeVisible = canView(config.timeAudience(), authenticated, admin);
         boolean loginVisible = canView(config.loginAudience(), authenticated, admin);
+        boolean buildInfoVisible = canView(config.buildInfoAudience(), authenticated, admin);
         boolean anyPerformanceVisible = metricSettings.values().stream()
                 .anyMatch(setting -> setting.enabled()
                         && canView(setting.audience(), authenticated, admin));
@@ -95,6 +98,7 @@ public class FooterApiController {
                         : null,
                 performance,
                 loginVisible ? visitorService.visitor(request) : null,
+                buildInfoVisible ? buildInfoService.buildInfo() : null,
                 config.supportButtons() == null ? List.of() : config.supportButtons(),
                 config.rightSidebarBlocks() == null ? List.of() : config.rightSidebarBlocks()
         );
