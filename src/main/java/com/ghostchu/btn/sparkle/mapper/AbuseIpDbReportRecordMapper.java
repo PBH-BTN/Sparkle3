@@ -71,10 +71,26 @@ public interface AbuseIpDbReportRecordMapper extends BaseMapper<AbuseIpDbReportR
 
     @Select("""
             SELECT DISTINCT category FROM rules
-            WHERE category IS NOT NULL AND category <> ''
+            WHERE type IN ('ip_denylist', 'ip_tag')
+              AND category IS NOT NULL AND category <> ''
             ORDER BY category
             """)
     List<String> selectRuleCategories();
+
+    @Select("""
+            SELECT host(peer_ip)
+            FROM ban_history
+            WHERE peer_ip <<= #{cidr}::inet
+              AND populate_time >= #{since}
+            GROUP BY peer_ip
+            ORDER BY COUNT(*) DESC, MAX(populate_time) DESC
+            LIMIT #{limit}
+            """)
+    List<String> selectHitIpsInCidr(
+            @Param("cidr") String cidr,
+            @Param("since") OffsetDateTime since,
+            @Param("limit") int limit
+    );
 
     @Select("""
             SELECT COUNT(*) AS banCount,

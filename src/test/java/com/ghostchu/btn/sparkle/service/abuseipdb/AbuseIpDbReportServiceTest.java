@@ -159,7 +159,7 @@ class AbuseIpDbReportServiceTest {
         BulkPreviewResponse preview = service.previewManualBulk(new ManualBulkRequest(
                 "MANUAL",
                 "1.1.1.1\n8.8.8.8\n9.9.9.9\n10.0.0.1\n1.2.3.0/24\nnot-an-ip",
-                null, false, false, List.of(19), "Abuse from {{ip}}", false, 24
+                null, false, false, List.of(19), "Abuse from {{ip}}", false, 24, false
         ));
         assertEquals(6, preview.totalCount());
         assertEquals(1, preview.readyCount());
@@ -168,6 +168,43 @@ class AbuseIpDbReportServiceTest {
         assertEquals(1, preview.skippedNonPublic());
         assertEquals(1, preview.skippedCidr());
         assertEquals(1, preview.invalidCount());
+        assertEquals("Abuse from 1.1.1.1", preview.sampleComment());
+    }
+
+    @Test
+    void bulkPreviewExtractsHitIpsFromCidrAndPopulatesSampleComment() throws Exception {
+        when(settingsService.get()).thenReturn(settings(true));
+        when(sourceExtractor.extractHitIpsInCidr(eq("1.1.1.0/24"), eq(48), anyInt()))
+                .thenReturn(List.of("1.1.1.10", "1.1.1.20"));
+        when(sourceExtractor.extractHitIpsInCidr(eq("8.8.8.0/24"), eq(48), anyInt()))
+                .thenReturn(List.of());
+        when(recordMapper.countActiveSince(anyString(), any())).thenReturn(0L);
+
+        BulkPreviewResponse preview = service.previewManualBulk(new ManualBulkRequest(
+                "MANUAL",
+                "1.1.1.0/24\n8.8.8.0/24\n1.1.1.10",
+                null, false, false, List.of(19), "Ban {{ip}} ({{banWindow}})", false, 48, true
+        ));
+        assertEquals(3, preview.totalCount());
+        assertEquals(2, preview.readyCount());
+        assertEquals(1, preview.skippedCidr());
+        assertEquals("Ban 1.1.1.10 (24h)", preview.sampleComment());
+        assertTrue(preview.items().stream()
+                .filter(i -> "READY".equals(i.status()))
+                .allMatch(i -> "Extracted from 1.1.1.0/24".equals(i.reason())));
+        assertTrue(preview.items().stream()
+                .anyMatch(i -> "SKIPPED_CIDR".equals(i.status())
+                        && "8.8.8.0/24".equals(i.ip())
+                        && "No ban hits in CIDR within 48h window".equals(i.reason())));
+
+        BulkPreviewResponse emptyReady = service.previewManualBulk(new ManualBulkRequest(
+                "MANUAL",
+                "8.8.8.0/24",
+                null, false, false, List.of(19), "Sample {{ip}}", false, 48, true
+        ));
+        assertEquals(0, emptyReady.readyCount());
+        assertNotNull(emptyReady.sampleComment());
+        assertFalse(emptyReady.sampleComment().contains("{{ip}}"));
     }
 
     @Test

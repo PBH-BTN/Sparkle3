@@ -5,16 +5,19 @@ import com.ghostchu.btn.sparkle.plugin.api.PluginAdminHttpHandler;
 import com.ghostchu.btn.sparkle.plugin.api.PluginContext;
 import com.ghostchu.btn.sparkle.plugin.api.PluginDescriptor;
 import com.ghostchu.btn.sparkle.plugin.api.PluginMenuItem;
+import com.ghostchu.btn.sparkle.plugin.api.PluginPingHttpHandler;
 import com.ghostchu.btn.sparkle.plugin.api.ReadOnlyIpTagProvider;
 import com.ghostchu.btn.sparkle.plugin.api.SwarmIngestionListener;
 import com.ghostchu.btn.sparkle.plugin.api.mq.PluginMqClient;
 import com.ghostchu.btn.sparkle.service.ReadOnlyIpTagRegistry;
 import com.ghostchu.btn.sparkle.service.SwarmIngestionEventBus;
+import com.ghostchu.btn.sparkle.service.btnability.BtnAbilityRegistry;
 import com.ghostchu.btn.sparkle.service.btnability.IPAllowListRuleProvider;
 import com.ghostchu.btn.sparkle.service.btnability.IPDenyListRuleProvider;
 import com.ghostchu.btn.sparkle.service.btnability.IPPermissiveListRuleProvider;
 import com.ghostchu.btn.sparkle.service.btnability.RuleProviderRegistry;
 import com.ghostchu.btn.sparkle.service.btnability.RuleSnapshotCache;
+import com.ghostchu.btn.sparkle.service.btnability.SparkleBtnAbility;
 import com.ghostchu.btn.sparkle.service.tasks.TaskStatusService;
 import org.jetbrains.annotations.Nullable;
 import org.slf4j.Logger;
@@ -55,6 +58,7 @@ public class DefaultPluginContext implements PluginContext {
     private final TaskScheduler taskScheduler;
     private final @Nullable RuleSnapshotCache ruleSnapshotCache;
     private final RuleProviderRegistry ruleProviderRegistry;
+    private final BtnAbilityRegistry btnAbilityRegistry;
     private final ReadOnlyIpTagRegistry readOnlyIpTagRegistry;
     private final SwarmIngestionEventBus swarmIngestionEventBus;
     private final @Nullable PluginMqClient mqClient;
@@ -81,6 +85,33 @@ public class DefaultPluginContext implements PluginContext {
             @Nullable PluginMqClient mqClient,
             ManagedPlugin managedPlugin
     ) {
+        this(descriptor, dataDirectory, pluginsDirectory, pluginClassLoader, applicationContext,
+                dataSource, transactionManager, stringRedisTemplate, objectRedisTemplate, longRedisTemplate,
+                taskStatusService, taskScheduler, ruleSnapshotCache, ruleProviderRegistry,
+                new BtnAbilityRegistry(List.of()), readOnlyIpTagRegistry, swarmIngestionEventBus, mqClient, managedPlugin);
+    }
+
+    public DefaultPluginContext(
+            PluginDescriptor descriptor,
+            Path dataDirectory,
+            Path pluginsDirectory,
+            ClassLoader pluginClassLoader,
+            ApplicationContext applicationContext,
+            DataSource dataSource,
+            PlatformTransactionManager transactionManager,
+            @Nullable RedisTemplate<String, String> stringRedisTemplate,
+            @Nullable RedisTemplate<String, Object> objectRedisTemplate,
+            @Nullable RedisTemplate<String, Long> longRedisTemplate,
+            TaskStatusService taskStatusService,
+            TaskScheduler taskScheduler,
+            @Nullable RuleSnapshotCache ruleSnapshotCache,
+            RuleProviderRegistry ruleProviderRegistry,
+            BtnAbilityRegistry btnAbilityRegistry,
+            ReadOnlyIpTagRegistry readOnlyIpTagRegistry,
+            SwarmIngestionEventBus swarmIngestionEventBus,
+            @Nullable PluginMqClient mqClient,
+            ManagedPlugin managedPlugin
+    ) {
         this.descriptor = descriptor;
         this.dataDirectory = dataDirectory;
         this.pluginsDirectory = pluginsDirectory;
@@ -97,6 +128,7 @@ public class DefaultPluginContext implements PluginContext {
         this.taskScheduler = taskScheduler;
         this.ruleSnapshotCache = ruleSnapshotCache;
         this.ruleProviderRegistry = ruleProviderRegistry;
+        this.btnAbilityRegistry = btnAbilityRegistry;
         this.readOnlyIpTagRegistry = readOnlyIpTagRegistry;
         this.swarmIngestionEventBus = swarmIngestionEventBus;
         this.mqClient = mqClient;
@@ -287,6 +319,16 @@ public class DefaultPluginContext implements PluginContext {
     @Override
     public void registerAdminHttpHandler(PluginAdminHttpHandler handler) {
         managedPlugin.setHttpHandler(Objects.requireNonNull(handler, "handler"));
+    }
+
+    @Override
+    public void registerBtnAbility(SparkleBtnAbility ability) {
+        btnAbilityRegistry.register(descriptor.id(), ability);
+    }
+
+    @Override
+    public void registerPingHttpHandler(PluginPingHttpHandler handler) {
+        managedPlugin.setPingHttpHandler(Objects.requireNonNull(handler, "handler"));
     }
 
     @Override

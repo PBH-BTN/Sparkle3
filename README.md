@@ -936,10 +936,11 @@ V123 新增独立的种子分类结果表和分类器配置。升级不改动种
 
 V125 将 `bt_extension_samples` 从旧 JSONB 结构迁移为规范化的 TimescaleDB 超表，并新增小时连续聚合视图 `public.bt_extension_hourly_agg`（均为 7 天以上自动压缩、35 天保留策略，每 15 分钟刷新近 3 天聚合）。
 
-### 用户签名档与外部渲染器
+### 移除用户签名档
 
-V127 新增 `signature_templates`、`user_signature_cards` 和 `signature_renderer_nodes` 三张表（仅新增表，无需维护窗口或历史回填）。
-V128 将 `signature_renderer_nodes` 重命名为通用的 `external_renderer_nodes`，新增 `delivery_mode`（`PROXY` / `DIRECT_REDIRECT`）与 `public_base_url` 字段，并将内置模板默认输出格式切换为 `webp`。
+V129 删除用户签名档功能的 `user_signature_cards`、`signature_templates` 两张表，并清理 `sparkle.signature.*` 配置项。用户创建的签名档、模板和浏览/点击统计会被永久删除，不可恢复；`/sig/**` 公开链接、设置页和后台管理页同时下线，已嵌入论坛的签名档图片将失效。升级前如需保留数据请先备份。迁移仅删除小表，无需维护窗口。
+
+`external_renderer_nodes`（V127/V128 创建）和后台「应用 → 外部渲染器」入口保留，目前没有业务模块调用。`data/usersignatures` 磁盘缓存目录不再使用，可手动删除。
 
 V129 优化规则分析索引并调整 `swarm_tracker` 的表级 `autovacuum` 参数：
 - 在 `public.swarm_tracker` 上通过 `CONCURRENTLY` 新建统一的窄局部覆盖索引 `swarm_tracker_analyse_covering_idx`（包含 `peer_ip`、`torrent_id`、`userapps_id`、`to_peer_traffic`、`from_peer_traffic`、`peer_progress`），并清理未使用的旧/重复索引（`swarm_tracker_first_time_seen_idx`、`idx_swarm_tracker_peer_cidr`、`swarm_tracker_last_time_seen_asc_idx`、`swarm_tracker_overdownload_covering_idx`、`swarm_tracker_analyse_composite_idx`）。

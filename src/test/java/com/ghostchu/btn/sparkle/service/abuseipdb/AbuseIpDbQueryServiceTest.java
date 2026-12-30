@@ -2,6 +2,7 @@ package com.ghostchu.btn.sparkle.service.abuseipdb;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule;
+import com.ghostchu.btn.sparkle.controller.ui.dto.IpQueryModels.AbuseIpDbReportView;
 import com.ghostchu.btn.sparkle.controller.ui.dto.IpQueryModels.AbuseIpDbView;
 import com.ghostchu.btn.sparkle.service.ipquery.IpScope;
 import org.junit.jupiter.api.BeforeEach;
@@ -80,10 +81,14 @@ class AbuseIpDbQueryServiceTest {
     void fetchesAndCachesAvailableResult() throws Exception {
         when(settingsService.get()).thenReturn(settings("secret", true));
         when(valueOps.get(anyString())).thenReturn(null);
+        OffsetDateTime reportTime = OffsetDateTime.now(ZoneOffset.UTC).minusHours(2);
         AbuseIpDbClient.CheckPayload payload = new AbuseIpDbClient.CheckPayload(
                 "8.8.8.8", 42, 12, 5, OffsetDateTime.now(ZoneOffset.UTC),
                 "Data Center/Web Hosting/Transit", "Example ISP", "example.com",
-                List.of("host.example.com"), "US", false, false
+                List.of("host.example.com"), "US", false, false,
+                List.of(new AbuseIpDbClient.ReportEntry(
+                        reportTime, "Observed bad peer", List.of(15, 19), "DE", "Germany"
+                ))
         );
         when(client.check("8.8.8.8", 90, "secret", 3000))
                 .thenReturn(AbuseIpDbClient.CheckCallResult.ok(payload, null));
@@ -94,15 +99,24 @@ class AbuseIpDbQueryServiceTest {
         assertEquals(42, view.abuseConfidenceScore());
         assertEquals(12, view.totalReports());
         assertFalse(view.cached());
-        verify(valueOps).set(contains("8.8.8.8:90"), anyString(), eq(Duration.ofSeconds(3600)));
+        assertEquals(1, view.reports().size());
+        AbuseIpDbReportView report = view.reports().get(0);
+        assertEquals(List.of(15, 19), report.categories());
+        assertEquals("Observed bad peer", report.comment());
+        assertEquals("DE", report.reporterCountryCode());
+        assertEquals("Germany", report.reporterCountryName());
+        assertEquals(reportTime.toInstant(), report.reportedAt().toInstant());
+        verify(valueOps).set(contains("sparkle:ip-query:abuseipdb:v2:8.8.8.8:90"), anyString(), eq(Duration.ofSeconds(3600)));
     }
 
     @Test
     void returnsCachedResultWithoutCallingClient() throws Exception {
         when(settingsService.get()).thenReturn(settings("secret", true));
+        OffsetDateTime reportTime = OffsetDateTime.now(ZoneOffset.UTC).minusDays(1);
         AbuseIpDbView cached = new AbuseIpDbView(
-                "AVAILABLE", "1.1.1.1", 0, 0, 0, null, "CDN", "Cloudflare",
-                "cloudflare.com", List.of(), "US", true, false, 90, false, OffsetDateTime.now(ZoneOffset.UTC)
+                "AVAILABLE", "1.1.1.1", 0, 1, 1, reportTime, "CDN", "Cloudflare",
+                "cloudflare.com", List.of(), "US", true, false, 90, false, OffsetDateTime.now(ZoneOffset.UTC),
+                List.of(new AbuseIpDbReportView(reportTime, List.of(19), "Cached report", "JP", "Japan"))
         );
         when(valueOps.get(anyString())).thenReturn(objectMapper.writeValueAsString(cached));
 
@@ -110,6 +124,10 @@ class AbuseIpDbQueryServiceTest {
         assertNotNull(view);
         assertEquals("AVAILABLE", view.status());
         assertTrue(view.cached());
+        assertEquals(1, view.reports().size());
+        assertEquals("Cached report", view.reports().get(0).comment());
+        assertEquals(List.of(19), view.reports().get(0).categories());
+        assertEquals("JP", view.reports().get(0).reporterCountryCode());
         verifyNoInteractions(client);
     }
 

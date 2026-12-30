@@ -341,34 +341,4 @@ export const registerIdentity = (email: string, nickname: string, code: string) 
 
 export const directoryLogin = (state: string, username: string, password: string) =>
   request<{ url: string }>('/login/directory', { method: 'POST', body: JSON.stringify({ state, username, password }) })
-
-export const signatureApi = {
-  catalog: () => request<import('./types').SignatureCatalogResponse>('/api/ui/signatures/catalog'),
-  list: () => request<import('./types').SignatureCardListResponse>('/api/ui/signatures'),
-  create: (data: import('./types').SignatureCardRequest) =>
-    request<import('./types').SignatureCardView>('/api/ui/signatures', {
-      method: 'POST',
-      body: JSON.stringify(data),
-    }),
-  update: (id: string, data: import('./types').SignatureCardRequest) =>
-    request<import('./types').SignatureCardView>(`/api/ui/signatures/${encodeURIComponent(id)}`, {
-      method: 'PUT',
-      body: JSON.stringify(data),
-    }),
-  resetToken: (id: string) =>
-    request<import('./types').SignatureCardView>(
-      `/api/ui/signatures/${encodeURIComponent(id)}/reset-token`,
-      { method: 'POST' },
-    ),
-  remove: (id: string) =>
-    request<void>(`/api/ui/signatures/${encodeURIComponent(id)}`, { method: 'DELETE' }),
-  preview: (data: import('./types').SignaturePreviewRequest) =>
-    request<import('./types').SignaturePreviewResponse>('/api/ui/signatures/preview', {
-      method: 'POST',
-      body: JSON.stringify(data),
-    }, { notifyOnError: false }),
-  embed: (id: string) =>
-    request<import('./types').SignatureEmbedCodesView>(
-      `/api/ui/signatures/${encodeURIComponent(id)}/embed`,
-    ),
-}
+

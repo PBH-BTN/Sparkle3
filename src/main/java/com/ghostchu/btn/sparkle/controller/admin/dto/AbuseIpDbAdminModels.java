@@ -176,7 +176,8 @@ public final class AbuseIpDbAdminModels {
             @Schema(description = "AbuseIPDB category IDs to attach to eligible rows.") List<Integer> categories,
             @Schema(description = "Optional comment template supporting {{placeholder}} tokens.", nullable = true) String commentTemplate,
             @Schema(description = "Bypass cooldown deduplication when true.") boolean ignoreCooldown,
-            @Schema(description = "Lookback window in hours used for placeholder enrichment.") int banWindowHours
+            @Schema(description = "Lookback window in hours used for placeholder enrichment.") int banWindowHours,
+            @Schema(description = "When true, extract distinct single IPs observed in ban_history within banWindowHours for CIDR inputs instead of skipping CIDRs.") boolean extractCidrHits
     ) {
     }
 
@@ -200,7 +201,8 @@ public final class AbuseIpDbAdminModels {
             @Schema(description = "Count skipped because address is non-public.") int skippedNonPublic,
             @Schema(description = "Count rejected as invalid IP syntax.") int invalidCount,
             @Schema(description = "Sampled preview rows capped for UI responsiveness.") List<PreviewItem> items,
-            @Schema(description = "Whether the preview list was truncated.") boolean truncated
+            @Schema(description = "Whether the preview list was truncated.") boolean truncated,
+            @Schema(description = "Rendered comment preview after placeholder substitution (uses the first READY item when present, otherwise sample values).", nullable = true) String sampleComment
     ) {
     }
 

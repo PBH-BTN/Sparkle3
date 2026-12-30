@@ -7,7 +7,6 @@ import {
   IconCode,
   IconLink,
   IconPalette,
-  IconIdcard,
   IconHeart,
   IconLock,
   IconNotification,
@@ -34,11 +33,6 @@ const items = computed(() => [
     key: '/user/settings/privacy',
     label: t('settings.menu.privacy'),
     icon: IconLock,
-  },
-  {
-    key: '/user/settings/signatures',
-    label: t('settings.menu.signatures'),
-    icon: IconIdcard,
   },
   {
     key: '/user/settings/api-tokens',

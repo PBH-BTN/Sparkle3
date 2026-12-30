@@ -74,6 +74,7 @@ export interface FooterConfig {
   columnsAudience: FooterAudience
   timeAudience: FooterAudience
   loginAudience: FooterAudience
+  buildInfoAudience: FooterAudience
   performanceMetrics: FooterMetricSetting[]
 }
 
@@ -117,6 +118,13 @@ export interface FooterVisitor {
   proxyProvider: 'CLOUDFLARE' | 'TENCENT_EDGEONE' | 'DIRECT' | 'RELAY'
 }
 
+export interface FooterBuildInfo {
+  branch: string | null
+  commit: string | null
+  commitShort: string | null
+  builtAt: string | null
+}
+
 export interface FooterResponse {
   supportButtons: FooterSupportButton[]
   rightSidebarBlocks: FooterRightSidebarBlock[]
@@ -127,6 +135,7 @@ export interface FooterResponse {
   worldTime: FooterWorldTime | null
   performance: FooterPerformance | null
   visitor: FooterVisitor | null
+  buildInfo: FooterBuildInfo | null
 }
 
 export const footerApi = {

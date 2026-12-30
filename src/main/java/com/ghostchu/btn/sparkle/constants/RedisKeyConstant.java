@@ -86,14 +86,7 @@ public enum RedisKeyConstant {
     HOME_STATISTICS_PREFIX("sparkle:home:statistics:v7:"),
     HOME_BAN_TRENDS_PREFIX("sparkle:home:ban-trends:v1:"),
     NAVIGATION_ITEMS("sparkle:navigation:items:v1"),
-    SIGNATURE_IMAGE_CACHE_PREFIX("sparkle:sig:img:v1:"),
-    SIGNATURE_VISITOR_IMAGE_CACHE_PREFIX("sparkle:sig:vimg:v1:"),
-    SIGNATURE_DATA_CACHE_PREFIX("sparkle:sig:data:v1:"),
-    SIGNATURE_REDIRECT_CACHE_PREFIX("sparkle:sig:redir:v1:"),
-    SIGNATURE_REFRESH_LOCK_PREFIX("sparkle:sig:refresh:lock:v1:"),
-    SIGNATURE_VIEWS_DELTA("sparkle:sig:stats:views:v1"),
-    SIGNATURE_CLICKS_DELTA("sparkle:sig:stats:clicks:v1"),
-    ABUSEIPDB_CHECK_PREFIX("sparkle:ip-query:abuseipdb:v1:"),
+    ABUSEIPDB_CHECK_PREFIX("sparkle:ip-query:abuseipdb:v2:"),
     ABUSEIPDB_RATE_LIMIT("sparkle:ip-query:abuseipdb:rate-limit:v1");
 
     private final String key;

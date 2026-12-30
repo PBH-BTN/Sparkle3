@@ -1,6 +1,7 @@
 package com.ghostchu.btn.sparkle.controller.ui;
 
 import com.ghostchu.btn.sparkle.controller.ui.dto.FooterModels.FooterAudience;
+import com.ghostchu.btn.sparkle.controller.ui.dto.FooterModels.FooterBuildInfoView;
 import com.ghostchu.btn.sparkle.controller.ui.dto.FooterModels.FooterConfigView;
 import com.ghostchu.btn.sparkle.controller.ui.dto.FooterModels.FooterMetricSetting;
 import com.ghostchu.btn.sparkle.controller.ui.dto.FooterModels.FooterPerformanceView;
@@ -10,6 +11,7 @@ import com.ghostchu.btn.sparkle.controller.ui.dto.FooterModels.FooterRightSideba
 import com.ghostchu.btn.sparkle.controller.ui.dto.FooterModels.FooterSupportButton;
 import com.ghostchu.btn.sparkle.entity.User;
 import com.ghostchu.btn.sparkle.security.SparkleUserDetails;
+import com.ghostchu.btn.sparkle.service.FooterBuildInfoService;
 import com.ghostchu.btn.sparkle.service.FooterConfigService;
 import com.ghostchu.btn.sparkle.service.FooterMetricsService;
 import com.ghostchu.btn.sparkle.service.FooterVisitorService;
@@ -17,6 +19,8 @@ import com.ghostchu.btn.sparkle.service.IUserService;
 import jakarta.servlet.http.HttpServletRequest;
 import org.junit.jupiter.api.Test;
 
+import java.time.OffsetDateTime;
+import java.time.ZoneOffset;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -33,9 +37,9 @@ class FooterApiControllerTest {
                 new FooterSupportButton("爱发电", "Afdian", "https://ifdian.net/a/Ghost_chu", "/images/b.svg"));
         when(configService.get()).thenReturn(new FooterConfigView("", "", FooterAudience.ADMIN,
                 "", FooterAudience.ADMIN, List.of(), FooterAudience.ADMIN, FooterAudience.ADMIN,
-                FooterAudience.ADMIN, List.of(), buttons, List.of()));
+                FooterAudience.ADMIN, FooterAudience.MODERATOR, List.of(), buttons, List.of()));
         var controller = new FooterApiController(configService, mock(FooterMetricsService.class),
-                mock(FooterVisitorService.class), mock(IUserService.class));
+                mock(FooterVisitorService.class), mock(FooterBuildInfoService.class), mock(IUserService.class));
         var response = controller.footer(null, mock(HttpServletRequest.class));
         assertNotNull(response.getBody());
         assertEquals(buttons, response.getBody().supportButtons());
@@ -54,9 +58,9 @@ class FooterApiControllerTest {
         );
         when(configService.get()).thenReturn(new FooterConfigView("", "", FooterAudience.ADMIN,
                 "", FooterAudience.ADMIN, List.of(), FooterAudience.ADMIN, FooterAudience.ADMIN,
-                FooterAudience.ADMIN, List.of(), List.of(), blocks));
+                FooterAudience.ADMIN, FooterAudience.MODERATOR, List.of(), List.of(), blocks));
         var controller = new FooterApiController(configService, mock(FooterMetricsService.class),
-                mock(FooterVisitorService.class), mock(IUserService.class));
+                mock(FooterVisitorService.class), mock(FooterBuildInfoService.class), mock(IUserService.class));
         var response = controller.footer(null, mock(HttpServletRequest.class));
         assertNotNull(response.getBody());
         assertEquals(blocks, response.getBody().rightSidebarBlocks());
@@ -81,6 +85,7 @@ class FooterApiControllerTest {
                 FooterAudience.ADMIN,
                 FooterAudience.ADMIN,
                 FooterAudience.ADMIN,
+                FooterAudience.MODERATOR,
                 List.of(new FooterMetricSetting("loadAverage", true, FooterAudience.ADMIN)),
                 List.of(),
                 List.of()
@@ -96,7 +101,7 @@ class FooterApiControllerTest {
         ));
 
         FooterApiController controller =
-                new FooterApiController(configService, metricsService, visitorService, users);
+                new FooterApiController(configService, metricsService, visitorService, mock(FooterBuildInfoService.class), users);
         var response = controller.footer(principal, request);
 
         assertNotNull(response.getBody());
@@ -105,5 +110,58 @@ class FooterApiControllerTest {
 
         when(users.getById(1L)).thenReturn(new User().setRoles(new String[]{"user", "supporter"}));
         assertNull(controller.footer(principal, request).getBody().performance());
+    }
+
+    @Test
+    void buildInfoRespectsConfiguredAudience() {
+        FooterConfigService configService = mock(FooterConfigService.class);
+        FooterBuildInfoService buildInfoService = mock(FooterBuildInfoService.class);
+        IUserService users = mock(IUserService.class);
+        HttpServletRequest request = mock(HttpServletRequest.class);
+        var buildInfo = new FooterBuildInfoView(
+                "master",
+                "b4e0db30a86487ea975432950bb33469d8f84a0e",
+                "b4e0db3",
+                OffsetDateTime.of(2026, 12, 29, 12, 14, 50, 0, ZoneOffset.UTC)
+        );
+        when(buildInfoService.buildInfo()).thenReturn(buildInfo);
+
+        var principal = new SparkleUserDetails(new User().setId(1L).setRole("user"), null);
+        FooterApiController controller =
+                new FooterApiController(configService, mock(FooterMetricsService.class), mock(FooterVisitorService.class), buildInfoService, users);
+
+        // MODERATOR audience
+        when(configService.get()).thenReturn(configWithBuildInfoAudience(FooterAudience.MODERATOR));
+        assertNull(controller.footer(null, request).getBody().buildInfo());
+        when(users.getById(1L)).thenReturn(new User().setRoles(new String[]{"user"}));
+        assertNull(controller.footer(principal, request).getBody().buildInfo());
+        when(users.getById(1L)).thenReturn(new User().setRoles(new String[]{"user", "moderator"}));
+        assertEquals(buildInfo, controller.footer(principal, request).getBody().buildInfo());
+        when(users.getById(1L)).thenReturn(new User().setRoles(new String[]{"user", "admin"}));
+        assertEquals(buildInfo, controller.footer(principal, request).getBody().buildInfo());
+
+        // ADMIN audience
+        when(configService.get()).thenReturn(configWithBuildInfoAudience(FooterAudience.ADMIN));
+        when(users.getById(1L)).thenReturn(new User().setRoles(new String[]{"user", "moderator"}));
+        assertNull(controller.footer(principal, request).getBody().buildInfo());
+        when(users.getById(1L)).thenReturn(new User().setRoles(new String[]{"user", "admin"}));
+        assertEquals(buildInfo, controller.footer(principal, request).getBody().buildInfo());
+
+        // AUTHENTICATED audience
+        when(configService.get()).thenReturn(configWithBuildInfoAudience(FooterAudience.AUTHENTICATED));
+        assertNull(controller.footer(null, request).getBody().buildInfo());
+        when(users.getById(1L)).thenReturn(new User().setRoles(new String[]{"user"}));
+        assertEquals(buildInfo, controller.footer(principal, request).getBody().buildInfo());
+    }
+
+    private FooterConfigView configWithBuildInfoAudience(FooterAudience audience) {
+        return new FooterConfigView(
+                "", "", FooterAudience.ADMIN,
+                "", FooterAudience.ADMIN,
+                List.of(), FooterAudience.ADMIN,
+                FooterAudience.ADMIN, FooterAudience.ADMIN,
+                audience,
+                List.of(), List.of(), List.of()
+        );
     }
 }

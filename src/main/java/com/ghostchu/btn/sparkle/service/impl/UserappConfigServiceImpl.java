@@ -5,6 +5,7 @@ import com.ghostchu.btn.sparkle.entity.Userapp;
 import com.ghostchu.btn.sparkle.exception.UserApplicationNotFoundException;
 import com.ghostchu.btn.sparkle.service.IUserappConfigService;
 import com.ghostchu.btn.sparkle.service.btn.BtnRuntimeConfigService;
+import com.ghostchu.btn.sparkle.service.btnability.BtnAbilityRegistry;
 import com.ghostchu.btn.sparkle.service.btnability.SparkleBtnAbility;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
@@ -15,8 +16,10 @@ import java.util.Map;
 
 @Service
 public class UserappConfigServiceImpl implements IUserappConfigService {
-    @Autowired
+    @Autowired(required = false)
     private List<SparkleBtnAbility> btnAbilities;
+    @Autowired(required = false)
+    private BtnAbilityRegistry btnAbilityRegistry;
     @Autowired
     private BtnRuntimeConfigService configService;
 
@@ -35,7 +38,10 @@ public class UserappConfigServiceImpl implements IUserappConfigService {
                 configService.intValue("protocol", "maxProtocolVersion")
         );
         Map<String, SparkleBtnAbility> ability = new LinkedHashMap<>();
-        for (SparkleBtnAbility btnAbility : btnAbilities) {
+        List<SparkleBtnAbility> effectiveAbilities = btnAbilityRegistry != null
+                ? btnAbilityRegistry.allAbilities()
+                : (btnAbilities == null ? List.of() : btnAbilities);
+        for (SparkleBtnAbility btnAbility : effectiveAbilities) {
             if (btnAbility.isEnabled()) {
                 ability.put(btnAbility.getConfigKey(), btnAbility);
             }

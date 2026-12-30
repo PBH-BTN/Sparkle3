@@ -1635,14 +1635,6 @@ export interface BtClassifier {
   rules: BtClassifierRule[]
 }
 
-export interface AdminSignatureSettings {
-  mode: import('./types').SignatureGlobalMode
-  fixedImageUrl: string
-  fixedCardToken: string
-  cacheTtlSeconds: number
-  maxCardsPerUser: number
-}
-
 export type ExternalRendererDeliveryMode = 'PROXY' | 'DIRECT_REDIRECT'
 
 export interface ExternalRendererNodeView {
@@ -1688,42 +1680,6 @@ export interface ExternalRendererTestResult {
   maxConcurrency: number
   queueDepth: number
   error: string | null
-}
-
-export interface AdminSignatureTemplateView {
-  id: string
-  code: string
-  name: string
-  description: string
-  width: number
-  height: number
-  scaleFactor: number
-  outputFormat: string
-  slots: import('./types').SignatureSlotSchema[]
-  htmlTemplate: string
-  cssContent: string
-  jsContent: string
-  builtIn: boolean
-  enabled: boolean
-  sortOrder: number
-  version: number
-  updatedAt: string
-}
-
-export interface AdminSignatureTemplateRequest {
-  code: string
-  name: string
-  description: string
-  width: number
-  height: number
-  scaleFactor: number
-  outputFormat: string
-  slots: import('./types').SignatureSlotSchema[]
-  htmlTemplate: string
-  cssContent: string
-  jsContent: string
-  enabled: boolean
-  sortOrder: number
 }
 
 export interface AbuseIpDbRateLimit {
@@ -1916,6 +1872,7 @@ export interface AbuseIpDbManualBulkRequest {
   commentTemplate?: string | null
   ignoreCooldown: boolean
   banWindowHours: number
+  extractCidrHits: boolean
 }
 
 export interface AbuseIpDbPreviewItem {
@@ -1938,4 +1895,5 @@ export interface AbuseIpDbBulkPreviewResponse {
   invalidCount: number
   items: AbuseIpDbPreviewItem[]
   truncated: boolean
+  sampleComment?: string | null
 }
