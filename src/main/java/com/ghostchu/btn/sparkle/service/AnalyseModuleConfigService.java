@@ -28,6 +28,7 @@ import java.util.Set;
 @Slf4j
 public class AnalyseModuleConfigService {
     private static final String PREFIX = "sparkle.analyse.";
+    public static final String SERIALIZE_HEAVY_DB_TASKS_KEY = PREFIX + "serialize-heavy-db-tasks";
     private static final Duration CACHE_TTL = Duration.ofSeconds(5);
     private static final long HOUR_MILLIS = 3_600_000L;
     private static final long GIB_BYTES = 1_073_741_824L;
@@ -286,6 +287,14 @@ public class AnalyseModuleConfigService {
                 .orElseThrow();
     }
 
+    public boolean isSerializeHeavyDbTasks() {
+        String value = rawValues().get(SERIALIZE_HEAVY_DB_TASKS_KEY);
+        if (value == null || value.isBlank()) {
+            return true;
+        }
+        return Boolean.parseBoolean(value.trim());
+    }
+
     public boolean isEnabled(String moduleId) {
         ModuleDefinition module = requireModule(moduleId);
         Map<String, String> values = rawValues();
@@ -402,10 +411,11 @@ public class AnalyseModuleConfigService {
     }
 
     private Map<String, String> loadValues() {
-        List<String> keys = MODULES.stream()
+        List<String> keys = new ArrayList<>(MODULES.stream()
                 .flatMap(module -> module.fields().stream())
                 .map(ModuleFieldDefinition::key)
-                .toList();
+                .toList());
+        keys.add(SERIALIZE_HEAVY_DB_TASKS_KEY);
         try {
             return databaseConfigService.getRawValues(keys);
         } catch (Exception exception) {

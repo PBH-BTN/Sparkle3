@@ -196,7 +196,8 @@ public class AnalyseModuleScheduler {
         );
         long startedNanos = System.nanoTime();
         log.info("Starting analysis module {} ({})", moduleId, trigger);
-        boolean serialized = SERIALIZED_HEAVY_DB_MODULES.contains(moduleId);
+        boolean serialized = SERIALIZED_HEAVY_DB_MODULES.contains(moduleId)
+                && configService.isSerializeHeavyDbTasks();
         if (serialized) {
             heavyDbAnalysisLock.lock();
         }

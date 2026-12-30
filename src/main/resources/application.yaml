@@ -244,6 +244,7 @@ sparkle:
       comment-count-requests-per-minute: 12
       comment-count-cache-seconds: 300
   analyse:
+    serialize-heavy-db-tasks: true
     untrusted-vote:
       enabled: true
       schedule: "0 0 * * * *"

@@ -130,6 +130,7 @@ class AnalyseModuleSchedulerTest {
         AnalyseModuleConfigService configService = mock(AnalyseModuleConfigService.class);
         AnalyseModuleExecutionService executionService = mock(AnalyseModuleExecutionService.class);
         when(configService.isEnabled(any())).thenReturn(true);
+        when(configService.isSerializeHeavyDbTasks()).thenReturn(true);
 
         CountDownLatch firstStarted = new CountDownLatch(1);
         CountDownLatch allowFirstFinish = new CountDownLatch(1);
@@ -179,5 +180,62 @@ class AnalyseModuleSchedulerTest {
         allowFirstFinish.countDown();
         assertTrue(secondStarted.await(2, TimeUnit.SECONDS));
         assertEquals(1, maxConcurrentHeavy.get());
+    }
+
+    @Test
+    void heavyDbModulesRunConcurrentlyWhenSerializationDisabled() throws Exception {
+        AnalyseModuleConfigService configService = mock(AnalyseModuleConfigService.class);
+        AnalyseModuleExecutionService executionService = mock(AnalyseModuleExecutionService.class);
+        when(configService.isEnabled(any())).thenReturn(true);
+        when(configService.isSerializeHeavyDbTasks()).thenReturn(false);
+
+        CountDownLatch firstStarted = new CountDownLatch(1);
+        CountDownLatch secondStarted = new CountDownLatch(1);
+        CountDownLatch allowFinish = new CountDownLatch(1);
+        AtomicInteger activeHeavy = new AtomicInteger();
+        AtomicInteger maxConcurrentHeavy = new AtomicInteger();
+
+        when(executionService.runner("mass-download-monitor")).thenReturn(() -> {
+            int current = activeHeavy.incrementAndGet();
+            maxConcurrentHeavy.accumulateAndGet(current, Math::max);
+            firstStarted.countDown();
+            try {
+                allowFinish.await(5, TimeUnit.SECONDS);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+            } finally {
+                activeHeavy.decrementAndGet();
+            }
+        });
+        when(executionService.runner("gopeeddev-identity-analyse")).thenReturn(() -> {
+            int current = activeHeavy.incrementAndGet();
+            maxConcurrentHeavy.accumulateAndGet(current, Math::max);
+            secondStarted.countDown();
+            try {
+                allowFinish.await(5, TimeUnit.SECONDS);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+            } finally {
+                activeHeavy.decrementAndGet();
+            }
+        });
+
+        AnalyseModuleScheduler scheduler = new AnalyseModuleScheduler(
+                mock(TaskScheduler.class),
+                configService,
+                executionService,
+                mock(PointToggleService.class),
+                new TaskStatusService(new MockEnvironment())
+        );
+
+        try {
+            scheduler.triggerNow("mass-download-monitor");
+            assertTrue(firstStarted.await(2, TimeUnit.SECONDS));
+            scheduler.triggerNow("gopeeddev-identity-analyse");
+            assertTrue(secondStarted.await(2, TimeUnit.SECONDS));
+            assertEquals(2, maxConcurrentHeavy.get());
+        } finally {
+            allowFinish.countDown();
+        }
     }
 }
