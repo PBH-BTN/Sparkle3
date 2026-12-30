@@ -28,6 +28,8 @@ import java.util.List;
 public interface AnalyseRuleMapper extends BaseMapper<AnalyseRule> {
     String setLocalWorkMem(@Param("workMem") @NotNull String workMem);
 
+    String setLocalHashMemMultiplier(@Param("multiplier") @NotNull String multiplier);
+
     @NotNull
     Cursor<AnalyseByModuleResult> analyseByModule(@NotNull OffsetDateTime afterTimestamp, @NotNull List<String> moduleName);
 
@@ -57,18 +59,7 @@ public interface AnalyseRuleMapper extends BaseMapper<AnalyseRule> {
     void refreshOverDownloadMaterializedView();
 
     @NotNull
-    Cursor<AnalyseConcurrentDownloadResult> analyseConcurrentDownload(@NotNull OffsetDateTime afterTimestamp);
-
-    @NotNull
-    List<String> analyseConcurrentDownloadCandidates(
-            @Param("afterTimestamp") @NotNull OffsetDateTime afterTimestamp,
-            @Param("thresholdConcurrent") long thresholdConcurrent
-    );
-
-    AnalyseConcurrentDownloadResult analyseConcurrentDownloadByRange(
-            @Param("peerIpCidr") @NotNull String peerIpCidr,
-            @Param("startIp") @NotNull String startIp,
-            @Param("endIp") @NotNull String endIp,
+    Cursor<AnalyseConcurrentDownloadResult> analyseConcurrentDownload(
             @Param("afterTimestamp") @NotNull OffsetDateTime afterTimestamp,
             @Param("thresholdConcurrent") long thresholdConcurrent,
             @Param("thresholdUserapps") long thresholdUserapps

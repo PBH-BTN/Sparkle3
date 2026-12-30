@@ -20,6 +20,8 @@ import java.util.Map;
 
 public abstract class AbstractAnalyseRuleServiceImpl extends ServiceImpl<AnalyseRuleMapper, AnalyseRule> implements IAnalyseRuleService {
     protected static final String ANALYSE_LOCAL_WORK_MEM = "32MB";
+    protected static final String ANALYSE_HEAVY_LOCAL_WORK_MEM = "64MB";
+    protected static final String ANALYSE_OVERDOWNLOAD_HASH_MEM_MULTIPLIER = "4";
 
     public AbstractAnalyseRuleServiceImpl() {
     }

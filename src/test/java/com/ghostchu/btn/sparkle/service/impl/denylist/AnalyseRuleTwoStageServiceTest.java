@@ -7,6 +7,7 @@ import com.ghostchu.btn.sparkle.mapper.customresult.AnalyseMassDownloadResult;
 import com.ghostchu.btn.sparkle.mapper.customresult.AnalyseOverDownloadedCandidate;
 import com.ghostchu.btn.sparkle.mapper.customresult.AnalyseOverDownloadedResult;
 import com.ghostchu.btn.sparkle.service.AnalyseModuleConfigService;
+import org.apache.ibatis.cursor.Cursor;
 import org.junit.jupiter.api.Test;
 import org.springframework.data.redis.core.RedisTemplate;
 import org.springframework.data.redis.core.ValueOperations;
@@ -133,7 +134,8 @@ class AnalyseRuleTwoStageServiceTest {
 
         service.analyseOverDownload();
 
-        verify(mapper).setLocalWorkMem("32MB");
+        verify(mapper).setLocalWorkMem("64MB");
+        verify(mapper).setLocalHashMemMultiplier("4");
         verify(valueOps).set(
                 eq(RedisKeyConstant.ANALYSE_OVER_DOWNLOAD_VOTE_VALUE.getKey()),
                 argThat(content -> content.contains("198.51.100.7") && content.contains("490.00%"))
@@ -141,11 +143,11 @@ class AnalyseRuleTwoStageServiceTest {
     }
 
     @Test
-    void concurrentDownloadRunsTwoStageQueriesAndSortsMatches() {
+    @SuppressWarnings("unchecked")
+    void concurrentDownloadRunsSinglePassWithPushedDownThresholdsAndLocalWorkMem() throws Exception {
         AnalyseRuleConcurrentDownloadServiceImpl service = new AnalyseRuleConcurrentDownloadServiceImpl();
         AnalyseRuleMapper mapper = mock(AnalyseRuleMapper.class);
         AnalyseModuleConfigService config = mock(AnalyseModuleConfigService.class);
-        @SuppressWarnings("unchecked")
         ValueOperations<String, String> valueOps = mock(ValueOperations.class);
 
         ReflectionTestUtils.setField(service, "baseMapper", mapper);
@@ -160,8 +162,12 @@ class AnalyseRuleTwoStageServiceTest {
         when(config.decimalValue(eq("concurrent-download-analyse"), eq("threshold-concurrent"), anyDouble())).thenReturn(80.0);
         when(config.decimalValue(eq("concurrent-download-analyse"), eq("threshold-userapps"), anyDouble())).thenReturn(3.0);
 
-        when(mapper.analyseConcurrentDownloadCandidates(any(), eq(80L)))
-                .thenReturn(List.of("192.0.2.10", "2001:db8::/56"));
+        AnalyseConcurrentDownloadResult high = new AnalyseConcurrentDownloadResult();
+        high.setPeerIp("2001:db8::/56");
+        high.setTorrentCount(120L);
+        high.setUserappsCount(6L);
+        high.setTotalToPeerTraffic(2000L);
+        high.setTotalFromPeerTraffic(200L);
 
         AnalyseConcurrentDownloadResult low = new AnalyseConcurrentDownloadResult();
         low.setPeerIp("192.0.2.10");
@@ -170,23 +176,15 @@ class AnalyseRuleTwoStageServiceTest {
         low.setTotalToPeerTraffic(1000L);
         low.setTotalFromPeerTraffic(100L);
 
-        AnalyseConcurrentDownloadResult high = new AnalyseConcurrentDownloadResult();
-        high.setPeerIp("2001:db8::/56");
-        high.setTorrentCount(120L);
-        high.setUserappsCount(6L);
-        high.setTotalToPeerTraffic(2000L);
-        high.setTotalFromPeerTraffic(200L);
-
-        when(mapper.analyseConcurrentDownloadByRange(
-                eq("192.0.2.10"), eq("192.0.2.10"), eq("192.0.2.10"), any(), eq(80L), eq(3L)
-        )).thenReturn(low);
-        when(mapper.analyseConcurrentDownloadByRange(
-                eq("2001:db8::/56"), eq("2001:db8::"), eq("2001:db8::ff:ffff:ffff:ffff:ffff"), any(), eq(80L), eq(3L)
-        )).thenReturn(high);
+        Cursor<AnalyseConcurrentDownloadResult> cursor = mock(Cursor.class);
+        when(cursor.iterator()).thenReturn(List.of(high, low).iterator());
+        when(mapper.analyseConcurrentDownload(any(), eq(80L), eq(3L))).thenReturn(cursor);
 
         service.analyseConcurrentDownload();
 
-        verify(mapper).setLocalWorkMem("32MB");
+        verify(mapper).setLocalWorkMem("64MB");
+        verify(mapper).analyseConcurrentDownload(any(), eq(80L), eq(3L));
+        verify(cursor).close();
         verify(valueOps).set(
                 eq(RedisKeyConstant.ANALYSE_CONCURRENT_DOWNLOAD_VALUE.getKey()),
                 argThat(content -> {

@@ -52,6 +52,11 @@ class AnalyseMassDownloadMapperXmlTest {
             assertTrue(overByCandidate.contains("a.pure_upload &gt; #{thresholdTraffic}"));
             assertTrue(overByCandidate.contains("a.pure_upload &gt; (t.size::numeric * #{thresholdRatio})"));
 
+            String concurrent = extractSelect(mapper, "analyseConcurrentDownload");
+            assertTrue(concurrent.contains("to_peer_traffic &gt; 0"));
+            assertTrue(concurrent.contains("HAVING COUNT(DISTINCT torrent_id) &gt;= #{thresholdConcurrent}"));
+            assertTrue(concurrent.contains("AND COUNT(DISTINCT userapps_id) &gt;= #{thresholdUserapps}"));
+
             String gopeedBan = extractSelect(mapper, "analyseGopeeddevIdentityBanHistory");
             assertTrue(gopeedBan.contains("peer_client_name LIKE 'Gopeed%'"));
             assertTrue(gopeedBan.contains("peer_id NOT LIKE '-GP%'"));
@@ -70,13 +75,13 @@ class AnalyseMassDownloadMapperXmlTest {
 
         String[] requiredStatements = {
                 "setLocalWorkMem",
+                "setLocalHashMemMultiplier",
                 "analyseByModule",
                 "analyseMassDownloadCandidates",
                 "analyseMassDownloadByRange",
                 "analyseOverDownloadedCandidates",
                 "analyseOverDownloadedByCandidate",
-                "analyseConcurrentDownloadCandidates",
-                "analyseConcurrentDownloadByRange",
+                "analyseConcurrentDownload",
                 "analyseGopeeddevIdentityBanHistory",
                 "analyseGopeeddevIdentitySwarmTracker"
         };

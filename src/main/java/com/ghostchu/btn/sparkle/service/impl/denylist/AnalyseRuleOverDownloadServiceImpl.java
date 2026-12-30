@@ -69,7 +69,8 @@ public class AnalyseRuleOverDownloadServiceImpl extends AbstractAnalyseRuleServi
             long activeThresholdTraffic
     ) {
         OffsetDateTime afterTimestamp = OffsetDateTime.now().minus(activeDuration, ChronoUnit.MILLIS);
-        this.baseMapper.setLocalWorkMem(ANALYSE_LOCAL_WORK_MEM);
+        this.baseMapper.setLocalWorkMem(ANALYSE_HEAVY_LOCAL_WORK_MEM);
+        this.baseMapper.setLocalHashMemMultiplier(ANALYSE_OVERDOWNLOAD_HASH_MEM_MULTIPLIER);
         List<AnalyseOverDownloadedCandidate> candidates =
                 this.baseMapper.analyseOverDownloadedCandidates(afterTimestamp, activeThresholdTraffic);
 
