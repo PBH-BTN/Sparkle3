@@ -2001,9 +2001,13 @@ export default {
           name: 'AbuseIPDB 手动批量举报',
           description: '异步执行管理员发起的手动批量举报批次。',
         },
+        'homepage-statistics-schedule-startup': {
+          name: '首页统计计划注册',
+          description: '在应用启动完成后为首页各统计模块注册 Cron 定时刷新计划，不立即执行刷新。',
+        },
         'homepage-statistics-dispatch': {
           name: '首页统计调度器',
-          description: '检查首页各统计模块是否到期，并分派异步刷新任务。',
+          description: '定期同步首页各统计模块的启停状态与 Cron 刷新计划。',
         },
         'ban-module-name-cache': {
           name: '封禁模块名称缓存',
@@ -2109,7 +2113,7 @@ export default {
       refreshAll: '刷新全部',
       hotReloadTitle: '配置即时生效',
       hotReloadText:
-        '开关和刷新间隔保存后立即生效。关闭模块后停止自动刷新，重新加载首页时隐藏对应统计。',
+        '开关和 Cron 计划保存后立即生效。关闭模块或将 Cron 设为 "-" 后停止自动刷新；关闭模块会在重新加载首页时隐藏对应统计。',
       tasks: '刷新任务',
       runningCount: '正在刷新 {count} 项',
       allIdle: '当前空闲',
@@ -2117,6 +2121,9 @@ export default {
       updateAndDisplay: '更新与首页显示',
       interval: '刷新间隔',
       minutes: '分钟',
+      schedule: 'Cron 表达式',
+      schedulePlaceholder: '0 */10 * * * * 或 -',
+      scheduleHint: 'Spring 六段 Cron（UTC），填 - 停用定时刷新',
       running: '刷新中',
       lastFinished: '最近完成',
       nextRefresh: '下次刷新',
@@ -2125,6 +2132,7 @@ export default {
       manualTrigger: '手动',
       scheduledTrigger: '定时',
       invalidInterval: '刷新间隔必须在 1 到 10080 分钟之间。',
+      invalidSchedule: '请填写有效的 Spring 六段 Cron 表达式，或填写 - 停用自动刷新。',
       saved: '首页刷新配置已保存。',
       refreshStarted: '刷新任务已在后台启动。',
       refreshNow: '立即刷新',
@@ -2832,6 +2840,18 @@ export default {
           name: '封禁记录 Peer 分布',
           description:
             '定期汇总 ban_history 在 24 小时、3 天和 7 天窗口内的 IPv4 / IPv6 Peer 数量。',
+        },
+        'career-deduplication-cleanup': {
+          name: '生涯统计去重清理',
+          description: '按计划分批清理过期去重记录，保留已累计的生涯和每日统计。',
+        },
+        'ban-submission-cleanup': {
+          name: '清理封禁上报记录',
+          description: '按计划清理已过期的封禁指纹和检测摘要。',
+        },
+        'admin-metrics-cleanup': {
+          name: '主机指标历史清理',
+          description: '按计划清理过期和超量保存的主机资源趋势采样。',
         },
         'points-settings': {
           name: '积分获取来源开关',

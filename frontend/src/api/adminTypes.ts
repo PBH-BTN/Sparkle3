@@ -205,7 +205,7 @@ export interface TaskTriggerResponse {
 export interface HomepageStatisticsModuleConfig {
   module: string
   enabled: boolean
-  refreshIntervalMinutes: number
+  schedule: string
 }
 
 export interface HomepageStatisticsModuleStatus extends HomepageStatisticsModuleConfig {

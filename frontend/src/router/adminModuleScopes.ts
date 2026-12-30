@@ -10,6 +10,9 @@ export const taskManagedModuleIds = [
   'btn-heartbeat-ip-scan',
   'swarm-peer-distribution',
   'ban-peer-distribution',
+  'career-deduplication-cleanup',
+  'ban-submission-cleanup',
+  'admin-metrics-cleanup',
 ] as const
 
 export const reportingRiskModuleIds = [

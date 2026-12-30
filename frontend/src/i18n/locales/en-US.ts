@@ -2026,9 +2026,13 @@ export default {
           name: 'AbuseIPDB manual bulk report',
           description: 'Executes administrator-initiated bulk report batches asynchronously.',
         },
+        'homepage-statistics-schedule-startup': {
+          name: 'Homepage statistics schedule registration',
+          description: 'Registers cron schedules for homepage statistics modules after startup without triggering an immediate refresh.',
+        },
         'homepage-statistics-dispatch': {
           name: 'Homepage statistics dispatcher',
-          description: 'Checks due homepage statistic modules and dispatches asynchronous refreshes.',
+          description: 'Synchronizes enable flags and cron schedules for homepage statistics modules.',
         },
         'ban-module-name-cache': {
           name: 'Ban module name cache',
@@ -2136,7 +2140,7 @@ export default {
       refreshAll: 'Refresh all',
       hotReloadTitle: 'Configuration applies immediately',
       hotReloadText:
-        'Switches and intervals apply immediately after saving. Disabling a module stops scheduled refreshes and hides its statistics when the homepage is reloaded.',
+        'Switches and cron schedules apply immediately after saving. Disabling a module or setting cron to "-" stops scheduled refreshes; disabling a module also hides its statistics when the homepage is reloaded.',
       tasks: 'Refresh jobs',
       runningCount: 'Refreshing {count} jobs',
       allIdle: 'All idle',
@@ -2144,6 +2148,9 @@ export default {
       updateAndDisplay: 'Updates & homepage display',
       interval: 'Refresh interval',
       minutes: 'min',
+      schedule: 'Cron schedule',
+      schedulePlaceholder: '0 */10 * * * * or -',
+      scheduleHint: 'Spring 6-field cron (UTC); enter - to disable',
       running: 'Refreshing',
       lastFinished: 'Last finished',
       nextRefresh: 'Next refresh',
@@ -2152,6 +2159,7 @@ export default {
       manualTrigger: 'Manual',
       scheduledTrigger: 'Scheduled',
       invalidInterval: 'Refresh intervals must be between 1 and 10,080 minutes.',
+      invalidSchedule: 'Enter a valid Spring 6-field cron expression, or "-" to disable scheduled refreshes.',
       saved: 'Homepage refresh settings saved.',
       refreshStarted: 'The refresh job started in the background.',
       refreshNow: 'Refresh now',
@@ -2876,6 +2884,18 @@ export default {
           name: 'Ban peer distribution',
           description:
             'Periodically aggregates IPv4 and IPv6 peer counts from ban_history over 24-hour, 3-day, and 7-day windows.',
+        },
+        'career-deduplication-cleanup': {
+          name: 'Career statistics deduplication cleanup',
+          description: 'Removes expired deduplication records in batches on schedule while preserving accumulated career and daily statistics.',
+        },
+        'ban-submission-cleanup': {
+          name: 'Clean up ban submission records',
+          description: 'Removes expired ban fingerprints and detection summaries on schedule.',
+        },
+        'admin-metrics-cleanup': {
+          name: 'Host metric history cleanup',
+          description: 'Removes expired and excess host resource trend samples on schedule.',
         },
         'points-settings': {
           name: 'Point acquisition source toggles',

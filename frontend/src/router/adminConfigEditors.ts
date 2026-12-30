@@ -19,13 +19,14 @@ const groups: Array<[string, string[], string]> = [
   ['sparkle.afdian.', ['access-token', 'api-base-url', 'sync-enabled', 'user-id'], '/admin/membership-providers'],
   ['sparkle.memberships.', ['base-currency', 'exchange-rate-api-url', 'supporter-threshold-cny'], '/admin/membership-policy'],
   ['sparkle.flarum-integration.', ['token'], '/admin/flarum-integration'],
-  ['sparkle.homepage-statistics-refresh.modules.ban-history.', ['enabled', 'refresh-interval-minutes'], '/admin/homepage-statistics'],
-  ['sparkle.homepage-statistics-refresh.modules.active-apps.', ['enabled', 'refresh-interval-minutes'], '/admin/homepage-statistics'],
-  ['sparkle.homepage-statistics-refresh.modules.swarm-tracker.', ['enabled', 'refresh-interval-minutes'], '/admin/homepage-statistics'],
-  ['sparkle.homepage-statistics-refresh.modules.torrents.', ['enabled', 'refresh-interval-minutes'], '/admin/homepage-statistics'],
-  ['sparkle.homepage-statistics-refresh.modules.network-charts.', ['enabled', 'refresh-interval-minutes'], '/admin/homepage-statistics'],
-  ['sparkle.homepage-statistics-refresh.modules.companion-charts.', ['enabled', 'refresh-interval-minutes'], '/admin/homepage-statistics'],
-  ['sparkle.homepage-statistics-refresh.modules.ip-flags.', ['enabled', 'refresh-interval-minutes'], '/admin/homepage-statistics'],
+  ['sparkle.homepage-statistics-refresh.modules.ban-history.', ['enabled', 'schedule', 'refresh-interval-minutes'], '/admin/homepage-statistics'],
+  ['sparkle.homepage-statistics-refresh.modules.active-apps.', ['enabled', 'schedule', 'refresh-interval-minutes'], '/admin/homepage-statistics'],
+  ['sparkle.homepage-statistics-refresh.modules.swarm-tracker.', ['enabled', 'schedule', 'refresh-interval-minutes'], '/admin/homepage-statistics'],
+  ['sparkle.homepage-statistics-refresh.modules.torrents.', ['enabled', 'schedule', 'refresh-interval-minutes'], '/admin/homepage-statistics'],
+  ['sparkle.homepage-statistics-refresh.modules.network-charts.', ['enabled', 'schedule', 'refresh-interval-minutes'], '/admin/homepage-statistics'],
+  ['sparkle.homepage-statistics-refresh.modules.companion-charts.', ['enabled', 'schedule', 'refresh-interval-minutes'], '/admin/homepage-statistics'],
+  ['sparkle.homepage-statistics-refresh.modules.ip-flags.', ['enabled', 'schedule', 'refresh-interval-minutes'], '/admin/homepage-statistics'],
+  ['sparkle.homepage-statistics-refresh.modules.ban-trends.', ['enabled', 'schedule', 'refresh-interval-minutes'], '/admin/homepage-statistics'],
 ]
 
 export const adminConfigEditors = Object.fromEntries(groups.flatMap(([prefix, fields, path]) => fields.map((field) => [prefix + field, path])))

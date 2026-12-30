@@ -177,10 +177,12 @@ const taskSettingsPaths: Record<string, string> = {
 
 function ownerPath(task: BackgroundTaskStatus) {
   if (!task.moduleId) {
+    if (task.id.startsWith('homepage-statistics-')) return ['/admin/homepage-statistics']
     const settingsPath = taskSettingsPaths[task.id]
     return settingsPath ? [settingsPath] : []
   }
-  if (['swarm-peer-distribution', 'ban-peer-distribution'].includes(task.moduleId)) return []
+  if (['swarm-peer-distribution', 'ban-peer-distribution', 'admin-metrics-cleanup'].includes(task.moduleId)) return []
+  if (['career-deduplication-cleanup', 'ban-submission-cleanup'].includes(task.moduleId)) return ['/admin/btn/retention']
   if (task.moduleId.startsWith('points-')) return ['/admin/points-modules']
   if (task.moduleId === 'geoip-city-blacklist') return ['/admin/rules?tab=geoip']
   if (task.moduleId === 'geoip-permissive') return ['/admin/geoip-permissive']

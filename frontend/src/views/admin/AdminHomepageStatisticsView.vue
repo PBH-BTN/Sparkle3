@@ -54,7 +54,7 @@ function applyResponse(response: HomepageStatisticsAdminResponse) {
     configs.value = response.modules.map((module) => ({
       module: module.module,
       enabled: module.enabled,
-      refreshIntervalMinutes: module.refreshIntervalMinutes,
+      schedule: module.schedule,
     }))
   }
 }
@@ -90,12 +90,9 @@ function schedulePoll() {
 }
 
 async function save() {
-  const invalid = configs.value.some((module) => {
-    const interval = Number(module.refreshIntervalMinutes)
-    return !Number.isFinite(interval) || interval < 1 || interval > 10_080
-  })
+  const invalid = configs.value.some((module) => !module.schedule || !module.schedule.trim())
   if (invalid) {
-    Message.warning(t('admin.homepageStatistics.invalidInterval'))
+    Message.warning(t('admin.homepageStatistics.invalidSchedule'))
     return
   }
 
@@ -104,9 +101,10 @@ async function save() {
     const response = await adminApi.updateHomepageStatisticsConfig({
       modules: configs.value.map((module) => ({
         ...module,
-        refreshIntervalMinutes: Number(module.refreshIntervalMinutes),
+        schedule: module.schedule.trim(),
       })),
     })
+    configs.value = []
     applyResponse(response)
     Message.success(t('admin.homepageStatistics.saved'))
   } catch (error) {
@@ -196,15 +194,12 @@ onBeforeUnmount(() => window.clearTimeout(pollTimer))
                 <a-switch v-model="config.enabled" />
               </label>
               <label>
-                <span>{{ t('admin.homepageStatistics.interval') }}</span>
-                <a-input-number
-                  v-model="config.refreshIntervalMinutes"
-                  :min="1"
-                  :max="10080"
-                  :precision="0"
-                >
-                  <template #suffix>{{ t('admin.homepageStatistics.minutes') }}</template>
-                </a-input-number>
+                <span>{{ t('admin.homepageStatistics.schedule') }}</span>
+                <a-input
+                  v-model="config.schedule"
+                  :placeholder="t('admin.homepageStatistics.schedulePlaceholder')"
+                />
+                <small class="schedule-hint">{{ t('admin.homepageStatistics.scheduleHint') }}</small>
               </label>
             </div>
 
@@ -361,8 +356,14 @@ onBeforeUnmount(() => window.clearTimeout(pollTimer))
   font-size: 11px;
 }
 
-.task-settings :deep(.arco-input-number) {
-  width: 128px;
+.task-settings :deep(.arco-input-wrapper) {
+  width: 176px;
+}
+
+.schedule-hint {
+  color: var(--color-text-4);
+  font-size: 11px;
+  line-height: 1.3;
 }
 
 .task-state {
