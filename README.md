@@ -942,8 +942,8 @@ V127 新增 `signature_templates`、`user_signature_cards` 和 `signature_render
 V128 将 `signature_renderer_nodes` 重命名为通用的 `external_renderer_nodes`，新增 `delivery_mode`（`PROXY` / `DIRECT_REDIRECT`）与 `public_base_url` 字段，并将内置模板默认输出格式切换为 `webp`。
 
 V129 优化规则分析索引并调整 `swarm_tracker` 的表级 `autovacuum` 参数：
-- 在 `public.swarm_tracker` 上通过 `CONCURRENTLY` 新建统一的窄局部覆盖索引 `swarm_tracker_analyse_covering_idx` 和 `gopeeddev-identity-analyse` 局部索引，并清理未使用的旧/重复索引（`swarm_tracker_first_time_seen_idx`、`idx_swarm_tracker_peer_cidr`、`swarm_tracker_last_time_seen_asc_idx`、`swarm_tracker_overdownload_covering_idx`、`swarm_tracker_analyse_composite_idx`）。
-- 在 `public.ban_history` 上使用 `timescaledb.transaction_per_chunk` 新建局部索引 `ban_history_gopeeddev_identity_idx`。
+- 在 `public.swarm_tracker` 上通过 `CONCURRENTLY` 新建统一的窄局部覆盖索引 `swarm_tracker_analyse_covering_idx`（包含 `peer_ip`、`torrent_id`、`userapps_id`、`to_peer_traffic`、`from_peer_traffic`、`peer_progress`），并清理未使用的旧/重复索引（`swarm_tracker_first_time_seen_idx`、`idx_swarm_tracker_peer_cidr`、`swarm_tracker_last_time_seen_asc_idx`、`swarm_tracker_overdownload_covering_idx`、`swarm_tracker_analyse_composite_idx`）。
+- 调整 `public.swarm_tracker` 的 `autovacuum_vacuum_scale_factor = 0.02` 与 `autovacuum_vacuum_insert_scale_factor = 0.05`，保持 Visibility Map 新鲜以降低 `Index Only Scan` 回表。
 - 所有索引变更均在线执行，无需停机维护窗口；构建过程会占用额外磁盘 I/O，建议在低峰期升级。
 
 - **用户入口**：`设置 → 签名档`（`/user/settings/signatures`），支持创建多个签名档、独立/合并查看与点击统计、可视化拖拽槽位编辑、实时预览，以及生成 WebP 格式的 BBCode / HTML / Markdown / IMG 四种嵌入代码。
