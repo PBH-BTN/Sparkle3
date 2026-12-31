@@ -34,7 +34,7 @@ async function verify(key: string) {
     await verifyLogin(key)
     window.location.assign('/oauth2/authorization/' + encodeURIComponent(key))
   } catch {
-    Message.error(t('social.relogin'))
+    Message.error(t('catalog.failed'))
     busy.value = false
   }
 }

@@ -112,7 +112,7 @@ async function run(item: LoginVersion, action: 'verify' | 'publish' | 'archive')
     if (action === 'verify') window.location.assign('/login/social/' + item.key)
     else emit('reload')
   } catch {
-    Message.error(t(action === 'verify' ? 'social.relogin' : 'catalog.changeFailed'))
+    Message.error(t(action === 'verify' ? 'catalog.failed' : 'catalog.changeFailed'))
   } finally {
     busy.value = false
   }
