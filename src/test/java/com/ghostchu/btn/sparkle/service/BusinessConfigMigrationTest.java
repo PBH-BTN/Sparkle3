@@ -97,6 +97,9 @@ class BusinessConfigMigrationTest {
         ).getContentAsString(StandardCharsets.UTF_8)
                 + new ClassPathResource(
                 "db/migration/V130__optimize_analyse_rule_indexes.sql"
+        ).getContentAsString(StandardCharsets.UTF_8)
+                + new ClassPathResource(
+                "db/migration/V131__homepage_statistics_refresh_schedule_defaults.sql"
         ).getContentAsString(StandardCharsets.UTF_8);
         Matcher matcher = SQL_DEFAULT_KEY.matcher(sql);
         Set<String> sqlKeys = new HashSet<>();
@@ -106,6 +109,7 @@ class BusinessConfigMigrationTest {
         sqlKeys.removeIf(DatabaseConfigService::isRemovedPointConfigKey);
         sqlKeys.removeIf(DatabaseConfigService::isRemovedHeartbeatQueueKey);
         sqlKeys.removeIf(DatabaseConfigService::isRemovedUnimplementedConfigKey);
+        sqlKeys.removeIf(DatabaseConfigService::isRemovedHomepageStatisticsRefreshKey);
 
         assertEquals(yamlKeys, sqlKeys);
     }

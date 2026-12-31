@@ -359,7 +359,14 @@ public class DatabaseConfigService {
                 || "sparkle.swarm-statistics-track.cron".equals(key)
                 || "sparkle.swarm-statistics-track.duration".equals(key)
                 || isRemovedPointConfigKey(key)
-                || isRemovedHeartbeatQueueKey(key);
+                || isRemovedHeartbeatQueueKey(key)
+                || isRemovedHomepageStatisticsRefreshKey(key);
+    }
+
+    public static boolean isRemovedHomepageStatisticsRefreshKey(String key) {
+        return key.startsWith("sparkle.homepage-statistics-refresh.modules.")
+                && (key.endsWith(".refresh-interval-minutes")
+                || "sparkle.homepage-statistics-refresh.modules.bittorrent-traffic.enabled".equals(key));
     }
 
     public static boolean isRemovedUnimplementedConfigKey(String key) {
