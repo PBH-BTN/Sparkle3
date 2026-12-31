@@ -68,8 +68,8 @@ public class SocialBindingController {
         long now = Instant.now().getEpochSecond();
         if (principal == null || session.getAttribute(SessionImpersonationService.ORIGINAL_USER_ID_ATTR) != null
                 || session.getAttribute(UserAccountDeletionService.REAUTH_SESSION_ATTRIBUTE) != null
-                || !(session.getAttribute(RECENT) instanceof Intent recent)
-                || recent.userId() != principal.getUserId() || recent.expiry() < now
+                || (!verify && (!(session.getAttribute(RECENT) instanceof Intent recent)
+                || recent.userId() != principal.getUserId() || recent.expiry() < now))
                 || service.options(principal.getUserId(), verify).stream().noneMatch(o -> o.key().equals(key) && !o.bound())) {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN);
         }

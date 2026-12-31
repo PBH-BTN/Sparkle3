@@ -105,9 +105,7 @@ public class SocialCatalogController {
         long now = Instant.now().getEpochSecond();
         if (version <= 0 || principal == null || session.getAttribute(SessionImpersonationService.ORIGINAL_USER_ID_ATTR) != null
                 || session.getAttribute(SocialBindingController.INTENT) != null
-                || session.getAttribute(UserAccountDeletionService.REAUTH_SESSION_ATTRIBUTE) != null
-                || !(session.getAttribute(SocialBindingController.RECENT) instanceof SocialBindingController.Intent recent)
-                || recent.userId() != principal.getUserId() || recent.expiry() < now) {
+                || session.getAttribute(UserAccountDeletionService.REAUTH_SESSION_ATTRIBUTE) != null) {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN);
         }
         catalog.version(key,version);
