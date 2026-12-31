@@ -95,15 +95,21 @@ public class SocialCatalog {
     static URI endpoint(String value, boolean ldap) {
         URI uri;
         try { uri = URI.create(value); } catch (RuntimeException bad) { throw invalid(); }
+        String scheme = uri.getScheme() == null ? null : uri.getScheme().toLowerCase(Locale.ROOT);
         String host = uri.getHost();
-        if (host == null || uri.getUserInfo() != null || uri.getFragment() != null || uri.getQuery() != null
-                || (ldap ? !Set.of("ldap","ldaps").contains(uri.getScheme()) : !"https".equals(uri.getScheme()))) {
+        if (scheme == null || host == null || uri.getUserInfo() != null || uri.getFragment() != null || uri.getQuery() != null
+                || (ldap ? !Set.of("ldap","ldaps").contains(scheme) : !"https".equals(scheme))) {
             throw invalid();
         }
+        String lowerHost = host.toLowerCase(Locale.ROOT);
+        int port = uri.getPort();
+        String authority = port == -1 ? lowerHost : lowerHost + ":" + port;
+        String normalizedOrigin = scheme + "://" + authority;
         String allowed = System.getenv().getOrDefault("SPARKLE_SOCIAL_ALLOWED_ORIGINS", "");
-        if (!(!ldap && TRUSTED.contains(host) && uri.getPort() == -1)
-                && Arrays.stream(allowed.split(",")).map(String::strip).noneMatch(
-                        (uri.getScheme() + "://" + uri.getRawAuthority())::equals)) throw invalid();
+        if (!(!ldap && TRUSTED.contains(lowerHost) && port == -1)
+                && Arrays.stream(allowed.split(",")).map(String::strip)
+                .map(entry -> entry.toLowerCase(Locale.ROOT))
+                .noneMatch(normalizedOrigin::equals)) throw invalid();
         return uri;
     }
 

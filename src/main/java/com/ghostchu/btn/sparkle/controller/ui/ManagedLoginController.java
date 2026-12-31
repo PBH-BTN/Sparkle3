@@ -63,6 +63,80 @@ public class ManagedLoginController {
         return Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
     }
 
+    private static String firstHeaderToken(String value) {
+        if (value == null || value.isBlank()) return null;
+        int comma = value.indexOf(',');
+        String first = (comma >= 0 ? value.substring(0, comma) : value).strip();
+        return first.isEmpty() ? null : first;
+    }
+
+    private static Integer parsePort(String raw) {
+        if (raw == null || !raw.matches("[0-9]{1,5}")) return null;
+        int port = Integer.parseInt(raw);
+        return port >= 1 && port <= 65535 ? port : null;
+    }
+
+    static String resolveRequestOrigin(HttpServletRequest request) {
+        String rawScheme = firstHeaderToken(request.getHeader("X-Forwarded-Proto"));
+        if (rawScheme == null) rawScheme = request.getScheme();
+        if (rawScheme == null) return null;
+        String scheme = rawScheme.toLowerCase(Locale.ROOT);
+        if (!"http".equals(scheme) && !"https".equals(scheme)) return null;
+
+        String rawHost = firstHeaderToken(request.getHeader("X-Forwarded-Host"));
+        if (rawHost == null) rawHost = firstHeaderToken(request.getHeader("Host"));
+        String host;
+        int port = -1;
+        if (rawHost != null) {
+            if (rawHost.chars().anyMatch(ch -> ch <= 32 || ch == '/' || ch == '\\' || ch == '@' || ch == '?' || ch == '#')) {
+                return null;
+            }
+            if (rawHost.startsWith("[")) {
+                int close = rawHost.indexOf(']');
+                if (close < 2) return null;
+                host = rawHost.substring(0, close + 1).toLowerCase(Locale.ROOT);
+                if (close + 1 < rawHost.length()) {
+                    if (rawHost.charAt(close + 1) != ':') return null;
+                    Integer parsed = parsePort(rawHost.substring(close + 2));
+                    if (parsed == null) return null;
+                    port = parsed;
+                }
+            } else {
+                int colon = rawHost.indexOf(':');
+                if (colon >= 0) {
+                    if (rawHost.indexOf(':', colon + 1) >= 0) return null;
+                    host = rawHost.substring(0, colon).toLowerCase(Locale.ROOT);
+                    Integer parsed = parsePort(rawHost.substring(colon + 1));
+                    if (parsed == null) return null;
+                    port = parsed;
+                } else {
+                    host = rawHost.toLowerCase(Locale.ROOT);
+                }
+            }
+            if (host.isEmpty()) return null;
+            if (port == -1) {
+                String forwardedPort = firstHeaderToken(request.getHeader("X-Forwarded-Port"));
+                if (forwardedPort != null) {
+                    Integer parsed = parsePort(forwardedPort);
+                    if (parsed == null) return null;
+                    port = parsed;
+                }
+            }
+        } else {
+            String serverName = request.getServerName();
+            if (serverName == null || serverName.isBlank()) return null;
+            host = serverName.toLowerCase(Locale.ROOT);
+            int serverPort = request.getServerPort();
+            if (serverPort >= 1 && serverPort <= 65535) port = serverPort;
+        }
+        boolean defaultPort = port == -1 || ("https".equals(scheme) && port == 443) || ("http".equals(scheme) && port == 80);
+        return scheme + "://" + host + (defaultPort ? "" : ":" + port);
+    }
+
+    static boolean matchesOriginAndPath(HttpServletRequest request, String expectedOrigin, String expectedPath) {
+        return expectedOrigin.equals(resolveRequestOrigin(request)) && expectedPath.equals(request.getRequestURI());
+    }
+
     @GetMapping("/login/social/{key}")
     @Operation(summary = "Begin a sign-in, linking, verification or reauthorization flow")
     public void start(@PathVariable String key, HttpServletRequest request, HttpServletResponse response) throws IOException {
@@ -82,7 +156,12 @@ public class ManagedLoginController {
                     || deletion != null && !key.equals(deletion.instance())) throw invalid();
             var version = catalog.version(key,test == null ? 0 : test.version());
             if (test == null) bindings.requireEnabled(key);
-            if (!request.getRequestURL().toString().equals(catalog.origin() + request.getRequestURI())) throw invalid();
+            String expectedOrigin = catalog.origin();
+            if (!matchesOriginAndPath(request, expectedOrigin, request.getRequestURI())) {
+                log.warn("Managed login start origin mismatch for provider {} (resolved={}, expected={})",
+                        key, resolveRequestOrigin(request), expectedOrigin);
+                throw invalid();
+            }
             String state = random();
             var flow = new Flow(key,version.version(),random(),test,link,deletion);
             session.removeAttribute(Test.class.getName());
@@ -124,16 +203,32 @@ public class ManagedLoginController {
         try {
             HttpSession session = request.getSession(false);
             String state = params.get("state");
-            if (session == null || !(session.getAttribute(FLOW) instanceof Flow flow)
-                    || state == null || !state.matches("[A-Za-z0-9_-]{43}")
-                    || !flow.verifier().equals(redis.opsForValue().getAndDelete(FLOW + state))
-                    || session.getAttribute(SessionImpersonationService.ORIGINAL_USER_ID_ATTR) != null
+            if (session == null || !(session.getAttribute(FLOW) instanceof Flow flow)) {
+                log.warn("Managed login callback missing session or pending flow (path={})", request.getRequestURI());
+                throw invalid();
+            }
+            if (state == null || !state.matches("[A-Za-z0-9_-]{43}")
+                    || !flow.verifier().equals(redis.opsForValue().getAndDelete(FLOW + state))) {
+                log.warn("Managed login callback state mismatch for provider {}", flow.key());
+                throw invalid();
+            }
+            if (session.getAttribute(SessionImpersonationService.ORIGINAL_USER_ID_ATTR) != null
                     || session.getAttribute(REAUTH_SESSION_ATTRIBUTE) != null
-                    || session.getAttribute(SocialBindingController.INTENT) != null) throw invalid();
+                    || session.getAttribute(SocialBindingController.INTENT) != null) {
+                log.warn("Managed login callback rejected due to conflicting session state for provider {}", flow.key());
+                throw invalid();
+            }
             session.removeAttribute(FLOW);
             var version = catalog.version(flow.key(),flow.version());
-            if (ldap != (version.type() == Provider.LDAP)
-                    || !request.getRequestURL().toString().equals(catalog.origin() + (ldap ? "/login/directory" : version.callback()))) {
+            String expectedPath = ldap ? "/login/directory" : version.callback();
+            if (ldap != (version.type() == Provider.LDAP)) {
+                log.warn("Managed login callback protocol mismatch for provider {}", flow.key());
+                throw invalid();
+            }
+            String expectedOrigin = catalog.origin();
+            if (!matchesOriginAndPath(request, expectedOrigin, expectedPath)) {
+                log.warn("Managed login callback origin/path mismatch for provider {} (resolved={}, expected={}, path={}, expectedPath={})",
+                        flow.key(), resolveRequestOrigin(request), expectedOrigin, request.getRequestURI(), expectedPath);
                 throw invalid();
             }
             if (ldap) {
@@ -148,21 +243,36 @@ public class ManagedLoginController {
             Long current = authentication != null && authentication.getPrincipal() instanceof SparkleUserDetails details
                     ? details.getUserId() : null;
             if (flow.test() != null) {
-                if (flow.test().deadline() < now || !Objects.equals(current,flow.test().uid())
-                        || !AdminPolicy.isAdmin(users.getById(current))) throw invalid();
+                if (flow.test().deadline() < now) {
+                    log.warn("Managed login verification expired for provider {}", flow.key());
+                    throw invalid();
+                }
+                if (!Objects.equals(current,flow.test().uid()) || !AdminPolicy.isAdmin(users.getById(current))) {
+                    log.warn("Managed login verification user/role mismatch for provider {}", flow.key());
+                    throw invalid();
+                }
                 catalog.verified(version);
                 response.sendRedirect("/admin/social-login");
                 return;
             }
-            if (!version.active()) throw invalid();
+            if (!version.active()) {
+                log.warn("Managed login version {} is not active for provider {}", flow.version(), flow.key());
+                throw invalid();
+            }
             bindings.requireEnabled(flow.key());
             Long owner = null;
             if (flow.link() != null) {
-                if (flow.link().expiry() < now || !Objects.equals(current,flow.link().userId())) throw invalid();
+                if (flow.link().expiry() < now || !Objects.equals(current,flow.link().userId())) {
+                    log.warn("Managed login link intent expired or user mismatch for provider {}", flow.key());
+                    throw invalid();
+                }
                 owner = current;
             }
             if (flow.deletion() != null) {
-                if (flow.deletion().expiresAtEpochSecond() < now) throw invalid();
+                if (flow.deletion().expiresAtEpochSecond() < now) {
+                    log.warn("Managed login deletion reauth expired for provider {}", flow.key());
+                    throw invalid();
+                }
                 session.setAttribute(REAUTH_SESSION_ATTRIBUTE,flow.deletion());
             }
             if (success.deletion(request,response,authentication,identity,flow.link())) return;
@@ -177,7 +287,7 @@ public class ManagedLoginController {
     }
 
     private void fail(HttpServletResponse response, Exception failure) throws IOException {
-        log.warn("Managed identity flow failed ({})",failure.getClass().getSimpleName());
+        log.warn("Managed identity flow failed ({})", failure.getClass().getSimpleName());
         if (!response.isCommitted()) response.sendRedirect("/oauth/error?retryable=true");
     }
 }
