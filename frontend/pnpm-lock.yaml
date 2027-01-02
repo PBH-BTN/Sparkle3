@@ -175,6 +175,9 @@ importers:
       '@fortawesome/free-brands-svg-icons':
         specifier: 6.7.2
         version: 6.7.2
+      '@sentry/vue':
+        specifier: ^11.30.0
+        version: 11.30.0(vue@3.5.45(typescript@5.9.3))
       dayjs:
         specifier: 1.11.23
         version: 1.11.23
@@ -620,6 +623,44 @@ packages:
 
   '@rrweb/utils@2.2.2':
     resolution: {integrity: sha512-C078kPGG4iJ6uuSPELy/RkXZ6Ge3rUsSrX0KYzbtSjoCwMErrqF0RMbWjxpUROI0Hx7ewKeiDTp+Og9AYzYzjg==}
+
+  '@sentry/browser-utils@11.30.0':
+    resolution: {integrity: sha512-RDtZIP4dg0mocyVzWz69usuOhh7CG0dKQ7nag3jqAAd2wbSm3C61kaYsxXynDfQ9gYbfOWF+ZUoTvxjbjqtpKw==}
+    engines: {node: '>=20.19.0 <22.0.0 || >=22.12.0 <23.0.0 || >=23.2.0'}
+
+  '@sentry/browser@11.30.0':
+    resolution: {integrity: sha512-sDKqv5H5LGef0xfG97xZverlAMbyx3GaHFVC0ISKWFtRz4MPBrX9+YINoX/n3wbHTKMgu2qMEwXnWrJjIq334Q==}
+    engines: {node: '>=20.19.0 <22.0.0 || >=22.12.0 <23.0.0 || >=23.2.0'}
+
+  '@sentry/conventions@0.39.0':
+    resolution: {integrity: sha512-w1PE4ItpDwltvbxpmy8gHSwZwgKAt6z1+xJboFSPbHcnL71oeFDDKVQxXmzQiP09UDwOVxu4WIZl74fI/+NwBQ==}
+    engines: {node: '>=14'}
+
+  '@sentry/core@11.30.0':
+    resolution: {integrity: sha512-QlL8EeFfzXjFUir2rxZj3FwrXMCCePgmqZ6me9Q/2eu0j1FhGUXC/A2CT2K58kgyHQTwTy8L0gu4cCjVTQr3uA==}
+    engines: {node: '>=20.19.0 <22.0.0 || >=22.12.0 <23.0.0 || >=23.2.0'}
+
+  '@sentry/feedback@11.30.0':
+    resolution: {integrity: sha512-zh0fmbBP7kjzqjPRXC78Jiq+10RL+LZ0fqlsqkL7fq/pjdE+KhunhdaZIBUU4feIrAnJXC/2dd4GpfsLhoE5HQ==}
+    engines: {node: '>=20.19.0 <22.0.0 || >=22.12.0 <23.0.0 || >=23.2.0'}
+
+  '@sentry/replay-canvas@11.30.0':
+    resolution: {integrity: sha512-fAfqsUY1zXc8gHpMipIZKHyTqGGns0xwg0gy/vCAT7eMilcnjUxFztitbEgi9FwU49P7uaLzhp8062tfFPZRaQ==}
+    engines: {node: '>=20.19.0 <22.0.0 || >=22.12.0 <23.0.0 || >=23.2.0'}
+
+  '@sentry/replay@11.30.0':
+    resolution: {integrity: sha512-C1+f0NS+dgPs7prajQDi1z7NyCGtX69njOamMcxuXaMGo5oo6tREl+4kSpW3HkjuknWepM2O1c+1votUKgV84w==}
+    engines: {node: '>=20.19.0 <22.0.0 || >=22.12.0 <23.0.0 || >=23.2.0'}
+
+  '@sentry/vue@11.30.0':
+    resolution: {integrity: sha512-9s1FpZqHpzthML7/8M0Hwgwfvuhub8/Ck2RN5eKMkg+0V4kyRmmBZFaCpveMqGbNFe/xbb2OFw8D8JAjrF0jIA==}
+    engines: {node: '>=20.19.0 <22.0.0 || >=22.12.0 <23.0.0 || >=23.2.0'}
+    peerDependencies:
+      '@tanstack/vue-router': ^1.64.0
+      vue: 2.x || 3.x
+    peerDependenciesMeta:
+      '@tanstack/vue-router':
+        optional: true
 
   '@types/css-font-loading-module@0.0.7':
     resolution: {integrity: sha512-nl09VhutdjINdWyXxHWN/w9zlNCfr60JUqJbd24YXUuCwgeL0TpFSdElCwb6cxfB6ybE19Gjj4g0jsgkXxKv1Q==}
@@ -1359,6 +1400,49 @@ snapshots:
   '@rrweb/types@2.2.2': {}
 
   '@rrweb/utils@2.2.2': {}
+
+  '@sentry/browser-utils@11.30.0':
+    dependencies:
+      '@sentry/conventions': 0.39.0
+      '@sentry/core': 11.30.0
+      web-vitals: 6.2.3
+
+  '@sentry/browser@11.30.0':
+    dependencies:
+      '@sentry/browser-utils': 11.30.0
+      '@sentry/conventions': 0.39.0
+      '@sentry/core': 11.30.0
+      '@sentry/feedback': 11.30.0
+      '@sentry/replay': 11.30.0
+      '@sentry/replay-canvas': 11.30.0
+
+  '@sentry/conventions@0.39.0': {}
+
+  '@sentry/core@11.30.0':
+    dependencies:
+      '@sentry/conventions': 0.39.0
+
+  '@sentry/feedback@11.30.0':
+    dependencies:
+      '@sentry/core': 11.30.0
+
+  '@sentry/replay-canvas@11.30.0':
+    dependencies:
+      '@sentry/browser-utils': 11.30.0
+      '@sentry/core': 11.30.0
+      '@sentry/replay': 11.30.0
+
+  '@sentry/replay@11.30.0':
+    dependencies:
+      '@sentry/browser-utils': 11.30.0
+      '@sentry/core': 11.30.0
+
+  '@sentry/vue@11.30.0(vue@3.5.45(typescript@5.9.3))':
+    dependencies:
+      '@sentry/browser': 11.30.0
+      '@sentry/conventions': 0.39.0
+      '@sentry/core': 11.30.0
+      vue: 3.5.45(typescript@5.9.3)
 
   '@types/css-font-loading-module@0.0.7': {}
 
