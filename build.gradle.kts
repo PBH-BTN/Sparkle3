@@ -118,6 +118,7 @@ dependencies {
     implementation("com.github.haifengl:smile-core:7.4.0")
     runtimeOnly("org.xerial:sqlite-jdbc:3.55.0.0")
     implementation("com.clickhouse:clickhouse-jdbc:0.11.3")
+    implementation("io.sentry:sentry-async-profiler:8.61.0")
     implementation("org.springframework.boot:spring-boot-starter-mail") // mailing
 
 }
