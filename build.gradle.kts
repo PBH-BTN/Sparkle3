@@ -245,7 +245,7 @@ val openApiViewer = configurations.create("openApiViewer") {
 }
 
 dependencies {
-    add(openApiViewer.name, "org.webjars.npm:redoc:2.5.4")
+    add(openApiViewer.name, "org.webjars.npm:redoc:3.4.1")
 }
 
 // Export the OpenAPI contract and its offline viewer without starting backing services.
